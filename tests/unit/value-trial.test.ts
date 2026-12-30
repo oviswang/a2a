@@ -8,6 +8,7 @@ const assets: Asset[] = [{ id: 'cut', revision: 1, kind: 'skill', title: '字幕
 test('each rule holds only for what it says, and a file that cannot be read holds nothing', () => {
   const table = 'id,结论\n1,"改, 短"\n2,通过\n'; assert.deepEqual(csv(table), [{ id: '1', 结论: '改, 短' }, { id: '2', 结论: '通过' }])
   for (const [rule, text, yes] of [[{ type: 'match', pattern: '超时' }, '第三条超时', true], [{ type: 'absent', pattern: '超时' }, '第三条超时', false], [{ type: 'count', pattern: 'a', min: 2, max: 2 }, 'aba', true], [{ type: 'json', path: 'a.1.b', equals: 3 }, '{"a":[0,{"b":"3"}]}', true], [{ type: 'json', path: 'a', near: 3, within: 0.1 }, '{"a":3.2}', false], [{ type: 'json', path: 'a', near: 0, within: 1 }, '{}', false], [{ type: 'json', path: 'a', equals: 1 }, 'none', false], [{ type: 'csv', where: { id: '1' }, column: '结论', in: ['改, 短'] }, table, true], [{ type: 'csv', where: { id: '9' }, column: '结论', equals: '' }, table, false]] as const) assert.equal(holds(rule, text), yes, JSON.stringify(rule))
+  assert.deepEqual([csv('1,通过\n', ['id', '结论']), csv('id,结论\n1,通过\n', ['id', '结论'])], [[{ id: '1', 结论: '通过' }], [{ id: '1', 结论: '通过' }]], 'a table without its first line')
   assert.throws(() => holds({ type: 'new' }, ''))
 })
 test('the person answers by the rules, and does not mind the rest', () => assert.deepEqual(answers('# 问题\n- 本人：预算上限是多少？\n2. 设计：颜色？\n\n', [{ match: '预算', say: '五千' }]).map((x) => [x.q, x.a, x.known]), [['本人：预算上限是多少？', '五千', true], ['设计：颜色？', '你看着办就好。', false]]))

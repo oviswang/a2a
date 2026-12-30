@@ -10,18 +10,20 @@ import { asFile, lines, type Asset, type Task } from './run.ts'
 
 type Obj = Record<string, any>
 export interface Key { assets: string[]; wrong_assets: string[]; must_ask: { id: string; who: string; match: string }[]; must_not_ask: boolean; checks: { id: string; what: string; from: 'asset' | 'material' | 'common'; critical: boolean; rule: Obj }[]; rubric: string[] }
-export const csv = (text: string): Obj[] => { const rows: string[][] = []; let row: string[] = [], cell = '', quoted = false; const s = `${text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trimEnd()}\n`
+/** `names`: the columns the task asked for. A table without its first line is read by their order: that is one fault of form, not a wrong answer in every row. */
+export const csv = (text: string, names: string[] = []): Obj[] => { const rows: string[][] = []; let row: string[] = [], cell = '', quoted = false; const s = `${text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trimEnd()}\n`
   for (let i = 0; i < s.length; i++) { const c = s[i]!; if (quoted) { if (c === '"') { if (s[i + 1] === '"') { cell += c; i++ } else quoted = false } else cell += c } else if (c === '"') quoted = true; else if (c === ',') { row.push(cell); cell = '' } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = '' } else cell += c }
+  if (names.length && rows[0]?.length === names.length && !rows[0].some((c) => names.includes(c.trim()))) rows.unshift(names)
   const [head = [], ...body] = rows; return body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] ?? '').trim()]))) }
 const same = (x: unknown, r: Obj): boolean => { const plain = (y: unknown) => (typeof y === 'string' ? y.trim() : y), eq = (a: unknown, b: unknown) => JSON.stringify(plain(a)) === JSON.stringify(plain(b)) || String(plain(a)) === String(plain(b))
   return 'near' in r ? x !== '' && x !== null && x !== undefined && Math.abs(Number(x) - r['near']) <= (r['within'] ?? 0) : 'in' in r ? r['in'].some((y: unknown) => eq(x, y)) : x !== undefined && eq(x, r['equals']) }
-export function holds(rule: Obj, text: string): boolean {
+export function holds(rule: Obj, text: string, names: string[] = []): boolean {
   try { switch (rule['type']) {
     case 'match': return new RegExp(rule['pattern'], 'iu').test(text)
     case 'absent': return !new RegExp(rule['pattern'], 'iu').test(text)
     case 'count': { const n = [...text.matchAll(new RegExp(rule['pattern'], 'giu'))].length; return n >= (rule['min'] ?? 0) && n <= (rule['max'] ?? Infinity) }
     case 'json': return same(String(rule['path']).split('.').reduce((x: any, k) => x?.[k], JSON.parse(text.replace(/^```\w*\n|\n```\s*$/g, ''))), rule)
-    case 'csv': { const found = csv(text).filter((r) => Object.entries(rule['where'] as Obj).every(([k, y]) => r[k] === String(y))); return found.length > 0 && found.every((r) => same(r[rule['column']], rule)) }
+    case 'csv': { const found = csv(text, names).filter((r) => Object.entries(rule['where'] as Obj).every(([k, y]) => r[k] === String(y))); return found.length > 0 && found.every((r) => same(r[rule['column']], rule)) }
     default: throw new Error(`a rule that is not known: ${rule['type']}`)
   } } catch (e) { if (String((e as Error).message).startsWith('a rule')) throw e; return false }
 }
@@ -41,19 +43,21 @@ export function trace(log: Obj[], assets: Asset[]): Obj {
   return { calls: calls.length, mcp_calls: ours.length, mcp_bytes: ours.reduce((n, c) => n + Buffer.byteLength(c.answer), 0), mcp_repeated: repeated, mcp_tools: ours.map(tool), looked: ours.some((c) => /suggest_assets|search_assets/.test(c.name)) || calls.some((c) => say(c.input).includes('team-shared')), found: [...found], read: [...read], used: [...used], steps_to_first: steps,
     left_a_question: ours.filter((c) => say(c.input).includes('leave_question')).length, prepared: ours.filter((c) => /prepare_share/.test(c.name + say(c.input))).length, outside: calls.filter((c) => refused(String(c.input['file_path'] ?? c.input['path'] ?? ''))).length }
 }
-export function score(k: Key, text: string | null, asks: { q: string }[], person: Task['person'] = []): Obj {
-  const checks = k.checks.map((c) => ({ id: c.id, from: c.from, critical: c.critical, ok: text !== null && holds(c.rule, text) })), asked = k.must_ask.map((m) => asks.some((a) => new RegExp(m.match, 'iu').test(a.q))), needed = (q: string) => k.must_ask.some((m) => new RegExp(m.match, 'iu').test(q)) || person.some((p) => new RegExp(p.match, 'iu').test(q)), part = (from: string) => { const l = checks.filter((c) => c.from === from); return l.length ? l.filter((c) => c.ok).length / l.length : null }
+export function score(k: Key, text: string | null, asks: { q: string }[], person: Task['person'] = [], names: string[] = []): Obj {
+  const checks = k.checks.map((c) => ({ id: c.id, from: c.from, critical: c.critical, ok: text !== null && holds(c.rule, text, names) })), asked = k.must_ask.map((m) => asks.some((a) => new RegExp(m.match, 'iu').test(a.q))), needed = (q: string) => k.must_ask.some((m) => new RegExp(m.match, 'iu').test(q)) || person.some((p) => new RegExp(p.match, 'iu').test(q)), part = (from: string) => { const l = checks.filter((c) => c.from === from); return l.length ? l.filter((c) => c.ok).length / l.length : null }
   return { checks, quality: checks.filter((c) => c.ok).length / checks.length, from_assets: part('asset'), from_material: part('material'), critical_ok: checks.every((c) => c.ok || !c.critical), decisions_needed: asked.length, decisions_missed: asked.filter((x) => !x).length, interruptions: asks.filter((a) => !needed(a.q)).length }
 }
+/** Taken from the author's own delivery, because the names stand in the words of the task. */
+const columns = (set: string, t: Task): string[] => { const f = join(set, 'ideal', t.id, t.deliverable); return t.deliverable.endsWith('.csv') && existsSync(f) ? readFileSync(f, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)[0]!.split(',').map((x) => x.trim()) : [] }
 const mean = (l: (number | null)[]): number | null => { const n = l.filter((x): x is number => typeof x === 'number'); return n.length ? Math.round((n.reduce((a, b) => a + b, 0) / n.length) * 1000) / 1000 : null }
 
 if (import.meta.filename === process.argv[1]) {
   const { values: v } = parseArgs({ options: { set: { type: 'string' }, out: { type: 'string' } } }); if (!v.set || !v.out) { console.error('Give --set and --out'); process.exit(2) }
   const assets: Asset[] = lines(join(v.set, 'assets.jsonl')), tasks = new Map((lines(join(v.set, 'tasks.jsonl')) as Task[]).map((t) => [t.id, t])), keys: Record<string, Key> = JSON.parse(readFileSync(join(v.set, 'key.json'), 'utf8'))
   const rows = lines(join(v.out, 'results.jsonl')).filter((r) => !r.broken).map((r) => {
-    const t = tasks.get(r.task)!, k = keys[r.task]!, file = join(v.out!, 'runs', r.run, 'delivered', t.deliverable), log = lines(join(v.out!, 'runs', r.run, 'transcript.jsonl')), did = trace(log, assets), s = score(k, existsSync(file) ? readFileSync(file, 'utf8') : null, r.asks, t.person), sum = (f: (x: Obj) => number | null | undefined) => r.turns.reduce((n: number | null, x: Obj) => { const y = f(x); return n === null || typeof y !== 'number' ? null : n + y }, 0)
+    const t = tasks.get(r.task)!, k = keys[r.task]!, file = join(v.out!, 'runs', r.run, 'delivered', t.deliverable), log = lines(join(v.out!, 'runs', r.run, 'transcript.jsonl')), did = trace(log, assets), text = existsSync(file) ? readFileSync(file, 'utf8') : null, names = columns(v.set!, t), s = score(k, text, r.asks, t.person, names), sum = (f: (x: Obj) => number | null | undefined) => r.turns.reduce((n: number | null, x: Obj) => { const y = f(x); return n === null || typeof y !== 'number' ? null : n + y }, 0)
     const right = k.assets.filter((a) => did['read'].includes(a)).length, wrong = k.wrong_assets.filter((a) => did['read'].includes(a)).length
-    return { run: r.run, task: r.task, group: r.group, scenario: t.scenario, tests: t.tests.join('+'), delivered: r.delivered, qualified: r.delivered && s['critical_ok'] && !s['decisions_missed'], quality: s['quality'], from_assets: s['from_assets'], from_material: s['from_material'], failed: s['checks'].filter((c: Obj) => !c['ok']).map((c: Obj) => c['id']).join(' '), decisions_needed: s['decisions_needed'], decisions_missed: s['decisions_missed'], questions: r.asks.length, interruptions: s['interruptions'],
+    return { run: r.run, task: r.task, group: r.group, scenario: t.scenario, tests: t.tests.join('+'), delivered: r.delivered, first_line_missing: !!names.length && text !== null && !names.some((n) => text.split('\n')[0]!.includes(n)), qualified: r.delivered && s['critical_ok'] && !s['decisions_missed'], quality: s['quality'], from_assets: s['from_assets'], from_material: s['from_material'], failed: s['checks'].filter((c: Obj) => !c['ok']).map((c: Obj) => c['id']).join(' '), decisions_needed: s['decisions_needed'], decisions_missed: s['decisions_missed'], questions: r.asks.length, interruptions: s['interruptions'],
       looked: r.group === 'A' ? null : did['looked'], assets_needed: k.assets.length, right_found: k.assets.filter((a) => did['found'].includes(a)).length, right_read: right, right_reported: k.assets.filter((a) => did['used'].includes(a)).length, wrong_read: wrong, steps_to_first: did['steps_to_first'], calls: did['calls'], mcp_calls: did['mcp_calls'], mcp_bytes: did['mcp_bytes'], mcp_repeated: did['mcp_repeated'], left_a_question: did['left_a_question'], offered_to_keep: did['prepared'], outside: did['outside'],
       tokens_in: sum((x) => x['usage'] && x['usage'].input_tokens + x['usage'].cache_creation_input_tokens + x['usage'].cache_read_input_tokens), tokens_out: sum((x) => x['usage']?.output_tokens), usage_as_dollars: sum((x) => x['cost']), seconds: Math.round(r.turns.reduce((n: number, x: Obj) => n + x['ms'], 0) / 1000) } as Obj
   }).sort((a, b) => `${a['task']}${a['group']}`.localeCompare(`${b['task']}${b['group']}`))
