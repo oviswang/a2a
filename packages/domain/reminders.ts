@@ -31,12 +31,20 @@ export async function offerOnce(ctx: Ctx, kind: Reminder, seen: string[] | null 
 /** Something that waits, for the look. `mark` goes up when somebody else adds what the person has to know, `theirs` when it has become theirs to decide. */
 export interface Waiting { key: string; mark: number; theirs: boolean }
 /** What a look may tell now, the most important first, and what is left for the next one. */
-export interface Told { fresh: Set<string>; /** Told before, and changed since by somebody else. */ changed: Set<string>; tell: Set<string>; left: number; /** What this same agent was told a moment ago: it may never have arrived. */ before?: { count: number; cursor: string }; kept: boolean }
-/** One line for each: `kind:ref#` with d where it was theirs to decide, and the mark. Older ones have only the key, and stand for whatever it is now. */
-const line = (w: Waiting): string => `${w.key}#${w.theirs ? 'd' : ''}${w.mark}`, split = (x: string): [string, string | null] => { const at = x.lastIndexOf('#'); return at < 0 ? [x, null] : [x.slice(0, at), x.slice(at + 1)] }
-export const linesOf = (now: Waiting[]): string[] => now.map(line)
-/** An answer that got lost can be asked for again for so long, by the agent that asked. A line of its own: `last|when|connection|key|…`. */
-const AGAIN_MS = 10 * 60_000, LAST = 'last|'
+export interface Told { fresh: Set<string>; /** Told before, and changed since by somebody else. */ changed: Set<string>; /** Told before, unchanged, and still theirs to decide. */ open: Set<string>; tell: Set<string>; left: number; /** What this same agent was told a moment ago: it may never have arrived. */ before?: { count: number; cursor: string }; kept: boolean }
+/**
+ * Nobody knows whether an answer was read: the client may have ended, or another one may look next. So what is theirs to decide and still open is told again after three days,
+ * and from then on once a week, until it is done. Nothing else is, and nobody has to say that they have read it.
+ */
+const DAY = 86_400_000, SOON = 3 * DAY, LATER = 7 * DAY
+interface Was { theirs: boolean; mark: number; /** When it was told, and whether that was a repetition. Unknown for what an older service kept. */ at?: number; again: boolean }
+/** One line for each: `kind:ref#` with d where it was theirs to decide, the mark, and for a decision `@` with the time and r where it was told again. Older ones have only the key, and stand for whatever it is now. */
+const line = (w: Waiting, at: number, again = false): string => `${w.key}#${w.theirs ? 'd' : ''}${w.mark}${w.theirs ? `@${at}${again ? 'r' : ''}` : ''}`
+const readLine = (x: string): Was => { const [, d, mark, at, r] = /^(d?)(\d+)(?:@(\d+)(r?))?$/.exec(x) ?? []; return { theirs: d === 'd', mark: Number(mark ?? 0), ...(at ? { at: Number(at) } : {}), again: r === 'r' } }
+const split = (x: string): [string, string | null] => { const at = x.lastIndexOf('#'); return at < 0 ? [x, null] : [x.slice(0, at), x.slice(at + 1)] }
+export const linesOf = (now: Waiting[], at: Date): string[] => now.map((w) => line(w, at.getTime()))
+/** An answer that got lost can be asked for again for so long, by the agent that asked. A line of its own: `last|when|connection|key|…`. The one before stays as well: what came since must not take its place. */
+const AGAIN_MS = 10 * 60_000, KEEP = 9, LAST = 'last|'
 /** Since when they are a member this time. What was told before somebody left says nothing to them when they have come back. */
 const TERM = 'term|', termOf = async (ctx: Ctx): Promise<string> => TERM + new Date((await ctx.tx.one('SELECT joined_at FROM memberships WHERE org_id=app_org() AND user_id=$1', [ctx.user.id]))!['joined_at']).getTime()
 
@@ -50,15 +58,20 @@ export async function toTell(ctx: Ctx, now: Waiting[], goesAlong: (w: Waiting) =
   const r = stopped ? await ctx.tx.one(`SELECT seen FROM reminders WHERE ${kind}`, [ctx.user.id])
     : await ctx.tx.one(`INSERT INTO reminders AS r (org_id,user_id,kind,offered_at) VALUES (app_org(),$1,'morning',$2) ON CONFLICT (org_id,user_id,kind) DO UPDATE SET offered_at=r.offered_at RETURNING seen`, [ctx.user.id, ctx.now])
   const term = await termOf(ctx), all: string[] = r?.['seen'] ?? [], kept = all.some((x) => x.startsWith(TERM) && x !== term) ? [] : all.filter((x) => !x.startsWith(TERM))
-  const old = new Map(kept.filter((x) => !x.startsWith(LAST)).map(split)), lasts = kept.filter((x) => x.startsWith(LAST) && ctx.now.getTime() - Number(x.split('|')[1]) < AGAIN_MS), recent = lasts.map((x) => x.split('|').slice(1)).find((x) => x[1] === ctx.connection.id)
-  const isNew = (w: Waiting): boolean => { const was = old.get(w.key); return was === undefined || (was !== null && (w.mark > Number(was.replace('d', '')) || (w.theirs && !was.startsWith('d')))) }
-  if (again !== undefined && again !== recent?.[0]) return null
-  const lost = new Set(again === undefined ? [] : recent!.slice(2)), fresh = now.filter((w) => (again === undefined ? isNew(w) : lost.has(w.key))), listed = fresh.filter((w) => !goesAlong(w)), tell = [...listed.slice(0, limit), ...fresh.filter(goesAlong)], told = new Set(tell.map((w) => w.key))
-  const out: Told = { fresh: new Set(fresh.map((w) => w.key)), changed: new Set(fresh.filter((w) => old.has(w.key)).map((w) => w.key)), tell: told, left: fresh.length - tell.length, kept: !stopped, ...(recent && again === undefined ? { before: { count: recent.length - 2, cursor: recent[0]! } } : {}) }
+  const old = new Map(kept.filter((x) => !x.startsWith(LAST)).map(split)), lasts = kept.filter((x) => x.startsWith(LAST) && ctx.now.getTime() - Number(x.split('|')[1]) < AGAIN_MS), own = lasts.map((x) => x.split('|').slice(1)).filter((x) => x[1] === ctx.connection.id), recent = again === undefined ? own.at(-1) : own.find((x) => x[0] === again)
+  const time = ctx.now.getTime(), was = (w: Waiting): Was | undefined => { const x = old.get(w.key); return typeof x === 'string' ? readLine(x) : undefined }
+  const changed = (w: Waiting): boolean => { const x = was(w); return x !== undefined && (w.mark > x.mark || (w.theirs && !x.theirs)) }
+  const due = (w: Waiting): boolean => { const x = was(w); return w.theirs && x?.at !== undefined && time - x.at >= (x.again ? LATER : SOON) }
+  const isNew = (w: Waiting): boolean => !old.has(w.key) || changed(w) || due(w)
+  if (again !== undefined && !recent) return null
+  const lost = new Set(again === undefined ? [] : recent!.slice(2)), found = now.filter((w) => (again === undefined ? isNew(w) : lost.has(w.key)))
+  // What was told before gives way to what was not.
+  const repeated = (w: Waiting): boolean => again === undefined && old.has(w.key) && !changed(w), fresh = [...found.filter((w) => !repeated(w)), ...found.filter(repeated)], listed = fresh.filter((w) => !goesAlong(w)), tell = [...listed.slice(0, limit), ...fresh.filter(goesAlong)], told = new Set(tell.map((w) => w.key))
+  const out: Told = { fresh: new Set(fresh.map((w) => w.key)), changed: new Set(fresh.filter((w) => old.has(w.key) && !repeated(w)).map((w) => w.key)), open: new Set(fresh.filter(repeated).map((w) => w.key)), tell: told, left: fresh.length - tell.length, kept: !stopped, ...(recent && again === undefined ? { before: { count: recent.length - 2, cursor: recent[0]! } } : {}) }
   if (stopped || again !== undefined) return out
   // What changed and does not fit stays as it was, so that it is still new next time.
-  const lines = now.flatMap((w) => (told.has(w.key) || !isNew(w) ? [line(w)] : old.has(w.key) ? [`${w.key}#${old.get(w.key)}`] : [])), here = new Set(now.map((w) => w.key)), gone = complete ? [] : [...old].filter(([k]) => !here.has(k)).map(([k, was]) => (was === null ? k : `${k}#${was}`))
+  const lines = now.flatMap((w) => (told.has(w.key) ? [line(w, time, repeated(w))] : !isNew(w) ? [line(w, was(w)?.at ?? time, was(w)?.again)] : old.has(w.key) ? [`${w.key}#${old.get(w.key)}`] : [])), here = new Set(now.map((w) => w.key)), gone = complete ? [] : [...old].filter(([k]) => !here.has(k)).map(([k, was]) => (was === null ? k : `${k}#${was}`))
   const mine = tell.length ? [`${LAST}${ctx.now.getTime()}|${ctx.connection.id}|${tell.map((w) => w.key).join('|')}`] : []
-  await ctx.tx.run(`UPDATE reminders SET seen=$2 WHERE ${kind}`, [ctx.user.id, [term, ...lines, ...gone, ...lasts.filter((x) => !mine.length || x.split('|')[2] !== ctx.connection.id), ...mine]])
+  await ctx.tx.run(`UPDATE reminders SET seen=$2 WHERE ${kind}`, [ctx.user.id, [term, ...lines, ...gone, ...lasts.slice(-KEEP), ...mine]])
   return out
 }

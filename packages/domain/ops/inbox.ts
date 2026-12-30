@@ -16,7 +16,7 @@ import { recheckAmong } from './learning.ts'
 type Group = 'decide' | 'act' | 'waiting'
 /** `yours`: something on record names this person. `can_help`: several may do it, so it is never said that it has to be them. `unclear`: whoever looked after it is not there any more, so who decides has to be settled first. */
 type Duty = 'yours' | 'can_help' | 'unclear'
-interface Item { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string }
+interface Item { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string; /** Only in the recurring look: told before, and still open. */ still_open?: true }
 /** For the recurring look only: how far what others added has come, by key, and how it is said when that has gone on since. */
 type Marks = Map<string, { mark: number; news: string }>
 const ORDER: Group[] = ['decide', 'act', 'waiting'], DUTY: Duty[] = ['yours', 'can_help', 'unclear'], SIZE = 20, NOBODY = '维护它的人已经不在组织里，要先确认由谁负责'
@@ -70,9 +70,9 @@ async function look(ctx: Ctx, limit: number, cursor?: string): Promise<unknown> 
   const { items, complete, marks } = await everything(ctx), all = theirs(items), t = await toTell(ctx, waitingOf(all, marks, await previews(ctx)), (w) => w.key.startsWith(PREVIEW), limit, complete, cursor)
   if (!t) return fail('INVALID', '这一次的内容已经不能再取，请去掉 cursor 重新查看。')
   const now = all.filter((x) => t.fresh.has(keyOf(x))), n = [...t.fresh].filter((k) => k.startsWith(PREVIEW)).length
-  const said = (x: Item): Item => (t.changed.has(keyOf(x)) && x.group !== 'decide' && marks.get(keyOf(x))?.mark ? { ...x, why: marks.get(keyOf(x))!.news } : x)
+  const said = (x: Item): Item => (t.changed.has(keyOf(x)) && x.group !== 'decide' && marks.get(keyOf(x))?.mark ? { ...x, why: marks.get(keyOf(x))!.news } : t.open.has(keyOf(x)) ? { ...x, still_open: true } : x)
   return { org: ctx.org.name, view: 'all', quiet: !now.length && !n, complete, total: complete ? now.length : null, counts: complete ? Object.fromEntries(ORDER.map((g) => [g, now.filter((x) => x.group === g).length])) : null,
-    items: now.filter((x) => t.tell.has(keyOf(x))).map(said), has_more: t.left > 0, ...(t.left ? { rest: t.kept ? REST : REST_STOPPED } : {}), ...(t.before ? { just_told: { ...t.before, how: LOST } } : {}), ...(n ? { confirmations: { count: n, url: `${ctx.env.appOrigin}/confirm` } } : {}), note: NOTE }
+    items: [false, true].flatMap((open) => now.filter((x) => t.tell.has(keyOf(x)) && t.open.has(keyOf(x)) === open)).map(said), has_more: t.left > 0, ...(t.left ? { rest: t.kept ? REST : REST_STOPPED } : {}), ...(t.before ? { just_told: { ...t.before, how: LOST } } : {}), ...(n ? { confirmations: { count: n, url: `${ctx.env.appOrigin}/confirm` } } : {}), note: NOTE }
 }
 
 const listWaiting = defineOp<{ view?: 'all' | 'decisions'; limit?: number; cursor?: string; scheduled?: true }, unknown>({
@@ -90,7 +90,7 @@ const listWaiting = defineOp<{ view?: 'all' | 'decisions'; limit?: number; curso
     return { org: ctx.org.name, view, complete: found.complete, total: found.complete ? items.length : null, counts: found.complete ? Object.fromEntries(ORDER.map((g) => [g, items.filter((x) => x.group === g).length])) : null,
       items: items.slice(from, from + limit), has_more: items.length > from + limit, next_cursor: items.length > from + limit ? writeCursor(ctx, query, [from + limit, before(from + limit)]) : null,
       ...(n ? { confirmations: { count: n, url: `${ctx.env.appOrigin}/confirm` } } : {}), note: view === 'decisions' ? ONLY + NOTE : NOTE,
-      ...await offerOnce(ctx, 'morning', whole ? linesOf(waitingOf(theirs(items), found.marks, open)) : null) }
+      ...await offerOnce(ctx, 'morning', whole ? linesOf(waitingOf(theirs(items), found.marks, open), ctx.now) : null) }
   },
 })
 export const inboxOps: Op[] = [listWaiting]

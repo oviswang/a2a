@@ -40,7 +40,7 @@ export async function door(to: number, port: number) {
 }
 const parsed = (s: string): any => { try { return JSON.parse(s) } catch { return undefined } }
 
-export interface Place { origin: string; at: ReturnType<typeof visitors>; door: Awaited<ReturnType<typeof door>>; sql: <T = any>(text: string, params?: unknown[]) => Promise<T[]>; commit: string; close: () => Promise<void> }
+export interface Place { origin: string; at: ReturnType<typeof visitors>; door: Awaited<ReturnType<typeof door>>; sql: <T = any>(text: string, params?: unknown[]) => Promise<T[]>; commit: string; /** The service falls over in the middle of its work and starts anew, with the code of another checkout if one is given. */ crash: (other?: string) => Promise<void>; close: () => Promise<void> }
 
 /** `seed` fills the empty database as its owner. `env` goes to the service on top of the usual settings. */
 export async function place(folder: string, { code = ROOT, seed, env = {} }: { code?: string; seed?: (sql: Place['sql'], url: string) => Promise<void>; env?: Record<string, string> } = {}): Promise<Place> {
@@ -56,9 +56,10 @@ export async function place(folder: string, { code = ROOT, seed, env = {} }: { c
     if (seed) await seed(sql, url.href)
     else { const { Db } = await from('packages/domain/core/db.ts'), { seedDemo } = await from('scripts/seed.ts'), db = new Db(url.href); try { await seedDemo(db) } finally { await db.close() } }
     const inner = await freePort(), outer = await freePort(), origin = `http://127.0.0.1:${outer}`, front = await door(inner, outer); undo.push(front.close)
-    undo.push(await runService({ ...settings(origin, folder), DATABASE_URL: await (await from('scripts/service-login.ts')).serviceLogin(url.href, login), PORT: String(inner), TRUST_PROXY_HOPS: '0', ...env }, folder, code))
+    const its = { ...settings(origin, folder), DATABASE_URL: await (await from('scripts/service-login.ts')).serviceLogin(url.href, login), PORT: String(inner), TRUST_PROXY_HOPS: '0', ...env }
+    let stop = await runService(its, folder, code); undo.push(() => stop()); const crash = async (other = code) => { await stop.crash(); stop = await runService(its, folder, other) }
     const { visitors: scripted } = await from('apps/service/testing.ts')
-    return { origin, at: scripted(origin), door: front, sql, commit: commitOf(code), close }
+    return { origin, at: scripted(origin), door: front, sql, commit: commitOf(code), crash, close }
   } catch (e) { await close(); throw e }
 }
 /** What was measured, so that two results can be told apart: the commit, and whether something was changed on top of it. */

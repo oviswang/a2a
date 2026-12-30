@@ -25,11 +25,14 @@ export const settings = (origin: string, folder: string, master = randomBytes(24
   DEV_LOGIN: '1',      // the one difference from production: a stand-in for the sign-in, so no identity provider is asked
 })
 
+/** Ends it in an orderly way; `crash`: at once, with whatever it is doing. */
+export type Stop = (() => Promise<void>) & { crash: () => Promise<void> }
 /** Starts the code in `code`, waits until it is ready, and returns how to stop it. `enter` is what a shell does before it becomes the service. */
-export async function runService(env: Record<string, string>, folder: string, code = ROOT, enter = ''): Promise<() => Promise<void>> {
+export async function runService(env: Record<string, string>, folder: string, code = ROOT, enter = ''): Promise<Stop> {
   const log = join(folder, 'service.log'), c = spawn('sh', ['-c', `${enter}exec "$0" apps/service/main.ts`, process.execPath], { cwd: code, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env['PATH'], ...env } })
   for (const o of [c.stdout, c.stderr]) o.on('data', (d) => appendFileSync(log, d))
   const stop = async () => { if (c.exitCode === null && c.signalCode === null) { c.kill('SIGTERM'); await new Promise((r) => c.on('exit', r)) } }
-  for (let i = 0; i < 600 && c.exitCode === null; i++) { try { if ((await fetch(`${env['APP_ORIGIN']}/readyz`)).ok) return stop } catch { /* not yet */ } await sleep(50) }
+  const crash = async () => { c.kill('SIGKILL'); if (c.exitCode === null && c.signalCode === null) await new Promise((r) => c.on('exit', r)) }
+  for (let i = 0; i < 600 && c.exitCode === null; i++) { try { if ((await fetch(`${env['APP_ORIGIN']}/readyz`)).ok) return Object.assign(stop, { crash }) } catch { /* not yet */ } await sleep(50) }
   await stop(); throw new Error(`the service did not start: ${readFileSync(log, { encoding: 'utf8', flag: 'a+' }).slice(-500)}`)
 }

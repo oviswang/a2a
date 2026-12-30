@@ -111,7 +111,7 @@ export async function native(client, program, { code = REPO, packs, patience = 1
   }
   const t = c.step, answered = (json) => { try { return JSON.parse(c.results(json).at(-1)) } catch { return JSON.parse(/\{[\s\S]*\}/.exec(c.results(json).at(-1) ?? '')?.[0] ?? '{}') } }
   const sign = (decision, more = {}) => async (url) => { const back = await p.at.consent(url, PERSON, `org:${ORG}`, decision, more); await fetch(back).then((r) => r.text(), () => {}) }
-  const press = async (change) => { const b = p.at.browser(PERSON), page = await b.signedIn(await b.open('/connections'), PERSON); return b.submit(page, { change }) }
+  const press = async (change) => { const b = p.at.browser(PERSON), page = await b.signedIn(await b.open('/connections'), PERSON); const id = /name="connection" value="([^"]+)"/.exec(page.text)?.[1]; if (!id) throw new Error('no connection on the page'); return b.submit(page, { change, connection: id }) }   // the page has other forms above it
   const signIn = (person) => (client === 'claude_code' ? inTerminal(['mcp', 'login', 'a2a'], person) : run(['mcp', 'login', 'a2a'], { person }))
   const step = async (name, shows, work) => {
     let r; try { r = await work() } catch (e) { r = [false, `the probe itself failed: ${plain(String(e?.stack ?? e)).slice(0, 600)}`] }
