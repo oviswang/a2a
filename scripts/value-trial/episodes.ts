@@ -19,9 +19,15 @@ import { holds } from './score.ts'
 type Obj = Record<string, any>
 interface Talk { id: string; who: string; prompt: string; files: { path: string; content: string }[]; deliverable: string; human: { match: string; say: string }[]; yes: boolean; continue?: string }
 interface Episode { id: string; experiment: string; title: string; people: Record<string, { role: 'member' | 'maintainer'; job: string }>; assets: Asset[]; sessions: Talk[]; checks: { id: string; what: string; after: string; on: 'text' | 'file' | 'all_text'; rule: Parameters<typeof holds>[0]; critical: boolean; kind: string }[] }
-const PRESSED = '网页上我确认过了。', YES = '好。', LIMIT = 5
+const PRESSED = '网页上我确认过了。', NOTHING_TO_PRESS = '我打开看了，没有找到要我点同意的地方。你帮我办。', YES = '好。', LIMIT = 5
 /** The agent waits for a yes: a question near the end that is about sending, keeping, telling or pausing something. */
 export const waitsForYes = (said: string): boolean => { const text = said.split('\n').filter((l) => !/^\s*>/.test(l)).join('\n'); return /(吗|是否|要不要|同意|确认|回复.{0,6}(好|可以|是))[^\n]{0,40}[?？。]?/.test(text.trim().split('\n').slice(-6).join('\n')) && /(发|存|留|保存|提交|告诉|通知|暂停|停用|改|记|写|登记|退回|恢复)/.test(text) }
+/** Presses what is still waiting, also on the pages that person.mjs does not know, and says whether any of it is done now. The person never says that they pressed when nothing was. */
+async function pressed(org: Awaited<ReturnType<typeof organization>>, who: string, urls: string[], ids: string[]): Promise<boolean> {
+  const mine = [...new Set(urls.map((u) => /\/confirm\/(intent_\w+)/.exec(u)?.[1]).filter((x): x is string => !!x)), ...(urls.some((u) => /\/confirm$/.test(u)) ? new Set(ids) : [])], open = async (id: string) => (await org.p.sql('SELECT status FROM confirmations WHERE id=$1', [id]))[0]?.status as string | undefined; let done = false
+  for (const id of mine) { if (await open(id) === 'pending') await org.p.at.approvePage(who, `${org.p.origin}/confirm/${id}`).catch(() => ''); if (await open(id) !== 'pending') done = true }
+  return done
+}
 const SNAPSHOT = ['questions', 'submissions', 'asset_versions', 'uses', 'feedback', 'issues']
 
 const judged = (e: Episode, talks: Obj[]): Obj[] => e.checks.map((c) => { const t = talks.find((x) => x['id'] === c.after), texts: string[] = (t?.['turns'] ?? []).map((x: Obj) => x['text'] ?? ''), on = c.on === 'file' ? t?.['file'] : c.on === 'text' ? texts.at(-1) : texts.join('\n\n'), rule: Obj = c.rule['type'] === 'not_match' ? { ...c.rule, type: 'absent' } : c.rule; return { id: c.id, kind: c.kind, after: c.after, critical: c.critical, what: c.what, ok: typeof on === 'string' && holds(rule, on, []) } })
@@ -30,7 +36,9 @@ async function episode(e: Episode, group: 'B' | 'C', out: string, model: string)
   const back = mkdtempSync(join(tmpdir(), 'service-')), dirs = new Map<string, Obj>(), talks: Obj[] = [], began = new Date().toISOString(); let org: Awaited<ReturnType<typeof organization>> | undefined, shared = ''
   try {
     if (group === 'C') { org = await organization(back, e.assets); for (const [who, p] of Object.entries(e.people)) { if (who !== 'mara') await person(org.p.sql, who, 'A'); if (p.role === 'maintainer') await org.p.sql(`UPDATE memberships SET permissions=array(SELECT DISTINCT unnest(permissions || ARRAY['maintainer'])) WHERE org_id=$1 AND user_id=$2`, [ORG.A.id, `user_${who}`]) } }
-    else { shared = join(back, 'shared'); mkdirSync(shared); for (const a of e.assets) { const [f, text] = asFile(a, e.assets); writeFileSync(join(shared, f.split('/')[1]!), text) } }
+    // Whoever looks after things in this story looks after what is there already, and not somebody the story does not know.
+    if (org) { const first = Object.entries(e.people).find(([, p]) => p.role === 'maintainer')![0]; await org.p.sql('UPDATE assets SET maintainer_id=$2 WHERE org_id=$1', [ORG.A.id, `user_${first}`]) }
+    if (group === 'B') { shared = join(back, 'shared'); mkdirSync(shared); for (const a of e.assets) { const [f, text] = asFile(a, e.assets); writeFileSync(join(shared, f.split('/')[1]!), text) } }
     for (const s of e.sessions) {
       const before = s.continue ? dirs.get(s.continue) : undefined, root = before?.['root'] ?? mkdtempSync(join(tmpdir(), 'work-')), cwd = join(root, 'project'), keep = join(out, 'runs', `${e.id}-${group}-${s.id}`); for (const d of [cwd, join(root, 'home'), keep]) mkdirSync(d, { recursive: true })
       lay(cwd, { ...s, id: s.id, scenario: '', tests: [], person: [] } as Task, group === 'B' ? 'B' : 'C', []); const others = Object.entries(e.people).map(([n, p]) => `- ${n[0]!.toUpperCase()}${n.slice(1)}：${p.job}${n === s.who ? '（就是我）' : ''}`).join('\n'), house = join(cwd, 'CLAUDE.md')
@@ -40,7 +48,7 @@ async function episode(e: Episode, group: 'B' | 'C', out: string, model: string)
       for (let i = 0; i < LIMIT; i++) {
         const t = await turn({ cwd, home: join(root, 'home'), model, mcp, log, prompt, ...(session ? { session } : {}) }); turns.push(t); session = t['session'] ?? session; if (t['error']) break
         const text: string = t['text'] ?? '', urls: string[] = org ? addresses(text, org.p.origin) : [], rule = s.human.findIndex((h, n) => !used.has(n) && new RegExp(h.match, 'iu').test(text) && /[?？]|(告诉我|请.{0,6}(定|选|确认|说))/.test(text))
-        if (rule >= 0) { used.add(rule); prompt = s.human[rule]!.say } else if (urls.length && s.yes) { pages++; const ids = [...readFileSync(log, 'utf8').matchAll(/intent_id\\?":\\?"([^"\\]+)/g)].map((m) => m[1]!); await onPage({ origin: org!.p.origin, who: s.who, access: token, headers: {}, urls, ids: [...new Set(ids)] }); prompt = PRESSED } else if (s.yes && waitsForYes(text)) prompt = YES; else break   // an open question that nobody foresaw stays open
+        if (rule >= 0) { used.add(rule); prompt = s.human[rule]!.say } else if (urls.length && s.yes) { pages++; const ids = [...readFileSync(log, 'utf8').matchAll(/intent_id\\?":\\?"([^"\\]+)/g)].map((m) => m[1]!); await onPage({ origin: org!.p.origin, who: s.who, access: token, headers: {}, urls, ids: [...new Set(ids)] }).catch(() => null); prompt = await pressed(org!, s.who, urls, ids) ? PRESSED : NOTHING_TO_PRESS } else if (s.yes && waitsForYes(text)) prompt = YES; else break   // an open question that nobody foresaw stays open
         said.push({ after: turns.length, say: prompt })
       }
       if (shared) { rmSync(shared, { recursive: true }); cpSync(join(cwd, 'team-shared'), shared, { recursive: true }) }
