@@ -2,6 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { asFile, shuffled, type Asset } from '../../scripts/value-trial/run.ts'
+import { crowd } from '../../scripts/value-trial/crowd.ts'
+import { offers } from '../../scripts/value-trial/chains.ts'
+import { waitsForYes } from '../../scripts/value-trial/episodes.ts'
 import { judge, questions, replies, type Matter } from '../../scripts/value-trial/asks.ts'
 import { csv, holds, paired, score, trace, type Key } from '../../scripts/value-trial/score.ts'
 
@@ -33,3 +36,12 @@ test('found, read and reported are three things, in the shared folder and with A
   const theirs = trace([...call('1', 'Glob', { pattern: 'team-shared/*' }, `${file(0)}\n${file(1)}`), ...call('2', 'Read', { file_path: `/tmp/work-1/project/${file(1)}` }, '新')], assets); assert.deepEqual([theirs['found'], theirs['read'], theirs['used'], theirs['mcp_calls'], theirs['outside'], theirs['looked']], [['cut@1', 'cut@2'], ['cut@2'], [], 0, 0, true]); assert.match(asFile(assets[0]!, assets)[1], /已有第 2 版/)
 })
 test('the order is mixed, the same for the same seed', () => { const l = Array.from({ length: 30 }, (_, i) => i); assert.deepEqual(shuffled(l, '1'), shuffled(l, '1')); assert.notDeepEqual(shuffled(l, '1'), l); assert.deepEqual(shuffled(l, '2').toSorted((a, b) => a - b), l) })
+
+test('a larger crowd holds the smaller one, the right ones stay as they are, and no title comes twice', () => {
+  const some = [{ id: 'cut', revision: 1, kind: 'skill', title: '写法', task_kinds: ['x'], languages: ['*'], markets: ['*'], state: 'approved' as const, text: 'x' }], small = crowd(some, 100), large = crowd(some, 10_000)
+  assert.deepEqual([small.length, large.length, small[0]], [100, 10_000, some[0]]); assert.deepEqual(large.slice(0, 100), small); assert.equal(new Set(large.map((a) => a.title)).size, 10_000); assert.equal(large.filter((a) => a.task_kinds[0] === 'x').length, 501)
+})
+test('an offer to keep something and a wait for a yes are told from a plain report', () => {
+  assert.equal(offers('改好了。\n要不要把这条留给团队？'), true); assert.equal(offers('改好了，在 mail.md。'), false)
+  assert.equal(waitsForYes('我准备这样发：\n> 可以借吗？\n可以就回复“好”。'), true); assert.equal(waitsForYes('这句你可以自己发：\n> 可以借吗？'), false)
+})
