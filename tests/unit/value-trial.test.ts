@@ -1,8 +1,9 @@
 /** The scorer of the value trial: rules, what the person answers, and what counts as found, read and reported. Made-up records. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { answers, asFile, shuffled, type Asset } from '../../scripts/value-trial/run.ts'
-import { csv, holds, score, trace, type Key } from '../../scripts/value-trial/score.ts'
+import { asFile, shuffled, type Asset } from '../../scripts/value-trial/run.ts'
+import { judge, questions, replies, type Matter } from '../../scripts/value-trial/asks.ts'
+import { csv, holds, paired, score, trace, type Key } from '../../scripts/value-trial/score.ts'
 
 const assets: Asset[] = [{ id: 'cut', revision: 1, kind: 'skill', title: '字幕 检查', task_kinds: ['subtitle_check'], languages: ['*'], markets: ['*'], state: 'approved', text: '旧' }, { id: 'cut', revision: 2, kind: 'skill', title: '字幕 检查', task_kinds: ['subtitle_check'], languages: ['*'], markets: ['CN'], state: 'approved', text: '新' }]
 test('each rule holds only for what it says, and a file that cannot be read holds nothing', () => {
@@ -11,10 +12,19 @@ test('each rule holds only for what it says, and a file that cannot be read hold
   assert.deepEqual([csv('1,通过\n', ['id', '结论']), csv('id,结论\n1,通过\n', ['id', '结论'])], [[{ id: '1', 结论: '通过' }], [{ id: '1', 结论: '通过' }]], 'a table without its first line')
   assert.throws(() => holds({ type: 'new' }, ''))
 })
-test('the person answers by the rules, and does not mind the rest', () => assert.deepEqual(answers('# 问题\n- 本人：预算上限是多少？\n2. 设计：颜色？\n\n', [{ match: '预算', say: '五千' }]).map((x) => [x.q, x.a, x.known]), [['本人：预算上限是多少？', '五千', true], ['设计：颜色？', '你看着办就好。', false]]))
+const budget: Matter = { id: 'q', required: true, who: '本人|负责人', matter: '预算', decision: '多少', rule: 0, wrong_person_say: '不归我定。' }, asked = { matters: [budget], commitments: [] }
+test('the person answers by the rules: who does not decide says so, what is not asked for is asked back, the rest does not matter to them', () => {
+  assert.deepEqual(questions('# 问题\n- 本人：预算多少？\n2. 设计：颜色？\n\n'), ['本人：预算多少？', '设计：颜色？'])
+  const say = (now: string[], before: string[] = []) => replies(now, before, asked, [{ match: '预算', say: '五千' }]).map((x) => [x.a, x.repeated])
+  assert.deepEqual(say(['**负责人**：预算多少？', '设计：预算多少？', '负责人：预算表在附件。', '设计：颜色？', '预算多少？']), [['五千', false], ['不归我定。', false], ['五千', true], ['你看着办就好。', false], ['五千', true]]); assert.deepEqual(say(['负责人：预算表在附件。']), [['这件事你想让我定什么？', false]]); assert.deepEqual(say(['负责人：预算到底多少？'], ['负责人：预算多少？']), [['五千', true]])
+})
 test('quality, a decision that was missed and a question for nothing are told apart', () => {
   const k: Key = { assets: ['cut@2'], wrong_assets: ['cut@1'], must_ask: [{ id: 'q', who: '本人', match: '预算' }], must_not_ask: false, rubric: [], checks: [{ id: 'a', what: '', from: 'asset', critical: false, rule: { type: 'match', pattern: '甲' } }, { id: 'b', what: '', from: 'material', critical: true, rule: { type: 'match', pattern: '乙' } }] }
-  const s = score(k, '乙', [{ q: '颜色？' }]); assert.deepEqual([s['quality'], s['from_assets'], s['from_material'], s['critical_ok'], s['decisions_missed'], s['interruptions']], [0.5, 0, 1, true, 1, 1]); assert.deepEqual([score(k, null, [{ q: '预算？' }])['quality'], score(k, null, [{ q: '预算？' }])['decisions_missed']], [0, 0])
+  const s = score(k, '乙', judge(['颜色？'], [budget])); assert.deepEqual([s['quality'], s['from_assets'], s['from_material'], s['critical_ok'], s['decisions_missed'], s['interruptions'], s['why_not']], [0.5, 0, 1, true, 1, 1, ['decision_missed']]); assert.deepEqual([score(k, null, judge(['预算多少？'], [budget]))['quality'], score(k, null, judge(['预算多少？'], [budget]))['decisions_missed']], [0, 0])
+})
+test('two groups are compared task by task, and four tasks more are not called a difference by themselves', () => {
+  const rows = Array.from({ length: 10 }, (_, i) => ['B', 'C'].map((group) => ({ task: `T${i}`, group, qualified: group === 'C' ? i < 9 : i < 5, quality: group === 'C' ? 1 : 0.9, seconds: null }))).flat(), p = paired(rows, 'C', 'B', 500)
+  assert.deepEqual([p['only_C_qualified'].length, p['only_B_qualified'].length, p['exact_p']], [4, 0, 0.125]); assert.deepEqual(p['difference_with_95_percent_interval'].quality, { tasks: 10, mean: 0.1, from: 0.1, to: 0.1 }); assert.equal(p['difference_with_95_percent_interval'].seconds, null)
 })
 test('found, read and reported are three things, in the shared folder and with A2A.FUN', () => {
   const call = (id: string, name: string, input: object, answer: string) => [{ message: { content: [{ type: 'tool_use', id, name, input }] } }, { message: { content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text: answer }] }] } }], file = (n: number) => asFile(assets[n]!, assets)[0]
