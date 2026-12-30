@@ -63,6 +63,8 @@ export const MESSAGES: Record<string, string> = {
   '这是新方法，还没有经过验证。工作做完后，请用一句话问本人这次合不合用，再用 give_feedback 的 outcome 告诉 A2A。本人没有回答就算了。': 'This is a new method that nobody has verified. When the work is done, ask the person in one sentence whether it worked this time, and pass their answer on with outcome of give_feedback. If they do not answer, leave it.',
   '请写一句反馈，或者说明这次合不合用。': 'Write a note, or say with outcome how it went.',
   '限定内容请在网页查看。': 'Restricted content is only shown on the page.',
+  '这里只有要由本人决定的事，不代表没有别的事。': 'This is only what the person has to decide, which does not mean that nothing else waits.',
+  '这里只有要由本人决定的事，不代表没有别的事。限定内容请在网页查看。': 'This is only what the person has to decide, which does not mean that nothing else waits. Restricted content is only shown on the page.',
   '有同事说 {n} 个方法不对，已经暂停，等你看看': 'methods held because a colleague said that they are wrong, for you to look at: {n}',
   '有同事说它不对，已经暂停。你负责维护它，请决定让它继续使用、改正还是停用': 'A colleague said that it is wrong, so it is held. You look after it: decide whether it goes on, is corrected or ends',
   '有同事说它不对，已经暂停': 'A colleague said that it is wrong, so it is held',
@@ -89,6 +91,7 @@ export const MESSAGES: Record<string, string> = {
   '你用过的这个版本现在不能继续使用': 'You used this version, and it must not be used any more',
   '你用过的方法后来改正了，可以看看以前的工作要不要重做': 'A method you used was corrected since. See whether earlier work has to be done again',
   '你提交的，等一位维护人处理': 'You submitted it, and it waits for a maintainer',
+  '你提交的，但现在没有人能处理它。请告诉所有者': 'You submitted it, but nobody can deal with it now. Please tell an owner',
   '你的内容，等别人检查和批准': 'Yours, waiting for others to check and approve it',
   // confirmations
   '没有找到这次确认。': 'This confirmation was not found.', '授权已变化，请重新预览并确认。': 'The authorization has changed. Start again, so that the person can look at it and confirm it again. For a share, call prepare_share or propose_change again. For anything else, repeat the first call without intent_id.', '这次确认已经使用过。': 'This confirmation was already used.', '确认已过期，请重新预览。': 'This confirmation has expired. Start again. For a share, call prepare_share or propose_change again. For anything else, repeat the first call without intent_id.',

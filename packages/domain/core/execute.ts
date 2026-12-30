@@ -294,7 +294,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
         const took = place?.took.length ? { took: place.took } : {}, shown = place?.replaces.length ? { ...ask.preview, replaces: place.replaces as unknown as Json } : ask.preview
         const opened = await openConfirmation(ctx, op.name, { ...input as object, ...took }, shown, ask.ttlMinutes), others = await alsoWaiting(ctx, opened.intent_id), left = place?.left.length ? LEFT_OVER : ''
         const next = `${ctx.connection.mode === 'single_org' ? doesIt(!!others) : left && '请本人打开 confirm_url，核对全部内容并确认。确认后带 intent_id 再调用一次。'}${others}${left}`
-        out = { ...opened, ...(notice ? { notice } : {}), ...more, ...(next ? { next } : {}) }
+        out = { ...opened, ...ask.beside, ...(notice ? { notice } : {}), ...more, ...(next ? { next } : {}) }
       } else {
         // The trusted page did it already, or is at it: once its row is free, this call gets the same answer. So does the page when the agent was faster.
         const used = intentId !== undefined && (await tx.one('SELECT status FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id]))?.['status'] === 'consumed'

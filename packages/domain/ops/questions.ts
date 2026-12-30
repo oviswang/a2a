@@ -38,6 +38,30 @@ const sameQuestion = (i: Leave, was: Leave): Relation => {
   const terms = (x: Leave) => canonical([x.text, x.task_kind ?? null, x.audience ?? null, x.about_ref ?? null])
   return was.question_id !== i.question_id || !alike(was.text, i.text) ? null : terms(was) === terms(i) ? 'same' : 'changed'
 }
+const FIRST = 'Tell the person this in one sentence, with confirm_url. They choose: read the method first, if one is given; add to their own open question instead, if one is given, by calling again with its question_id; or leave the question all the same. The method is for the same kind of work and may still not fit: only its text tells. Do not choose for them, and do not ask twice.'
+/**
+ * What may spare the person the question: one method that is filed under this very kind of work, and their own question about the same that is still open. Another person's question
+ * is never told, nor that there is one. The method only where this client may look things up by itself. Whatever goes wrong here, the question can be left.
+ */
+async function sooner(ctx: Ctx, i: Leave): Promise<Record<string, Json>> {
+  const own = (await ctx.tx.rows(`SELECT q.* FROM questions q WHERE q.org_id=app_org() AND ${OWN} AND q.status IN ('waiting','being_looked_at','needs_more') AND q.audience=$2 ORDER BY q.updated_at DESC`, [ctx.user.id, i.audience ?? 'maintainers'])).find((q) => plain(q['task_kind']) === plain(i.task_kind!) && aboutOf(q) === (i.about_ref ?? null))
+  const method = await aside(ctx, async () => {
+    await ctx.tx.run("SET LOCAL statement_timeout = '3s'")
+    const quiet = { ...ctx, connection: { ...ctx.connection, id: '' }, audit: async () => {} }, r = await findOps.find((o) => o.name === 'suggest_assets')!.handler(quiet, { task_kind: i.task_kind! }) as { cards: Obj[]; omitted?: Obj[]; too_wide?: unknown }
+    if (!r.cards.length || r.too_wide) return null
+    // What holds for any kind of work says nothing of this question, and of several nobody here knows which.
+    const near = [...r.cards, ...r.omitted ?? []].map((c) => fixedRef(c['ref'])), filed = (await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.applicability->'task_kinds' AS kinds FROM unnest($1::text[],$2::int[]) AS n(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r`, [near.map((n) => n.id), near.map((n) => n.revision)]))
+      .filter((v) => (v['kinds'] as string[]).some((k) => plain(k) === plain(i.task_kind!))).map((v) => `${v['asset_id']}@${v['revision']}`)
+    const only = filed.length === 1 && filed[0] !== i.about_ref ? r.cards.find((c) => c['ref'] === filed[0]) : null
+    return only && { ref: only['ref'], title: only['title'], why: only['why'], limits: only['limits'] }
+  })
+  return method || own ? { before_sending: { ...(method ? { method } : {}), ...(own ? { your_open_question: own['question_id'] } : {}), how: FIRST } } : {}
+}
+/** Only looks, and leaves the transaction as it was. */
+async function aside<T>(ctx: Ctx, look: () => Promise<T>): Promise<T | null> {
+  await ctx.tx.run('SAVEPOINT sooner')
+  try { return await look() } catch (e) { if ((e as { fatal?: boolean }).fatal) throw e; return null } finally { await ctx.tx.run('ROLLBACK TO SAVEPOINT sooner') }
+}
 const leaveQuestion = defineOp<Leave, unknown>({
   name: 'leave_question', title: '给维护人或所有者留下问题', scope: 'org', write: true, orgLearning: true,
   description: 'Use only when the person asks to leave a question for the organization. Never offer it by yourself, and not after a lookup that failed or was not answered. If it is in their own words, do not ask again whether to send it: call this at once, then give the text, who can see it and confirm_url in one message. If you changed the words, show them first. About a method they used, use give_feedback. Send the question alone, without names, customers, secrets or conversation text. A new question needs task_kind. With question_id, one of their own from my_feedback_receipts, the text is added to it, or opens it again after an answer that did not help; give nothing else then. The person\'s name is not shown. Several previews may wait side by side, each for its own yes: a corrected text names its earlier preview in replaces_intent_id. withdraw_question takes back the question.',
@@ -48,7 +72,7 @@ const leaveQuestion = defineOp<Leave, unknown>({
     const { prior, about } = await admissible(ctx, i), audience = prior?.['audience'] ?? i.audience ?? 'maintainers'
     await roomForText(ctx)
     const before = prior ? (await eventsOf(ctx, [prior['question_id']])).filter((e) => e['mine'] && e['text']).map((e) => e['text'] as string) : []
-    return { ttlMinutes: LONG, preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',
+    return { ttlMinutes: LONG, ...(prior ? {} : { beside: await sooner(ctx, i) }), preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',
       说明: ['不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。', ...(await nobodyThere(ctx, audience) ? ['现在没有可以处理它的人。它会一直等着，不会给更多人看。'] : [])] } }
   },
   stillPossible: async (ctx, i: Leave) => { await admissible(ctx, i) },
@@ -138,6 +162,15 @@ async function leadsTo(ctx: Ctx, name: string, ref: string): Promise<Method[]> {
   return items.filter((x) => x['ref'] !== ref).map((x) => ({ ref: x['ref'], title: x['title'] }))
 }
 const WORDS: Partial<Record<Handle['action'], string>> = { ask: '请提问的人补充', merge: '合并处理', answer: '答复', erase: '清除文字' }
+const KEEP = 'Whoever asked filed it under a name that does not lead to this method, so the next person may not find it either. Offer once, and leave it at a no: propose_change with the name colleagues use in details.search_words, everything else unchanged. Never a customer, a person, a project or a sentence of the question.'
+/** After an answer with a method that is not found under the name the question came with. Nothing is written: a change of the method goes the usual way. */
+async function keepName(ctx: Ctx, q: Row, ref: string): Promise<Obj> {
+  const n = fixedRef(ref), v = await ctx.tx.one(`SELECT v.applicability->'task_kinds' AS kinds, d.details->'search_words' AS words FROM asset_versions v LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2`, [n.id, n.revision])
+  const has = (x: unknown): boolean => Array.isArray(x) && x.some((k) => typeof k === 'string' && plain(k) === plain(q['task_kind']))
+  // One that is on its way already is not proposed twice.
+  if (!v || has(v['kinds']) || has(v['words']) || await ctx.tx.one(`SELECT 1 FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND status='submitted' AND purpose='change' AND audience='org'`, [n.id])) return {}
+  return { not_found_under: { task_kind: q['task_kind'], ref, how: KEEP } }
+}
 const handleQuestion = defineOp<Handle, unknown>({
   name: 'handle_question', title: '处理成员留下的问题', scope: 'org', allow: ['maintainer', 'owner'], write: true, sensitive: true, page: (i) => (/^[\w-]{1,80}$/.test(String(i['question_id'] ?? '')) ? `question/${i['question_id']}` : ''), orgLearning: (i) => i['action'] !== 'release' && i['action'] !== 'erase', confirmSometimes: true,
   description: 'Maintainers and owners, for a question from list_questions, with its version. claim takes it so that nobody else works on it, release gives it back. ask: text for whoever asked. answer: outcome with ref to an approved version of the whole organization. already_answered: that method covers it. other_name: name is another wording that already finds it; if it does not, propose a change first. condition_corrected: ref is the corrected version, or none while the correction is not approved. conflict, and no_conclusion (no method yet): text says why; the question stays open. merge: with_question_id and the reason as text, only for the same question; split takes one out again. erase: for a secret or personal data in the text. An answer reaches everybody whose question is in the group. Never write that somebody may have asked, and name nothing that only some people can see.',
@@ -167,7 +200,7 @@ const handleQuestion = defineOp<Handle, unknown>({
     if (i.action === 'erase') { await set(`status=CASE status WHEN 'answered' THEN status ELSE 'needs_more' END`); await record(ctx, ids, 'erased'); await forget(ctx, ids) }
     await ctx.audit(`question.${i.action}`, id, i.outcome ? { outcome: i.outcome } : {})
     const now = (await ctx.tx.one(`SELECT q.version, q.status, ${HELD_BY} AS held_by FROM questions q WHERE q.org_id=app_org() AND q.question_id=$1`, [id]))!
-    return { question_id: id, status: stateOf(now), version: now['version'] }
+    return { question_id: id, status: stateOf(now), version: now['version'], ...(i.outcome === 'already_answered' ? await keepName(ctx, q, i.ref!) : {}) }
   },
 })
 

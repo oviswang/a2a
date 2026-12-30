@@ -35,3 +35,9 @@ export async function awaited(ctx: Ctx, s: Record<string, any>): Promise<boolean
     if (await ctx.tx.one(`SELECT 1 FROM submissions s WHERE ${WAITING} AND s.submission_id=$5`, [m['user_id'], m['keeper'], true, ctx.now, s['submission_id']])) return true
   return false
 }
+/** Those of these own proposals that are on nobody's list, for example since the only person who could take them has left. */
+export async function unattended(ctx: Ctx, ids: string[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const s of ids.length ? await ctx.tx.rows('SELECT submission_id, status, reviewer_id FROM submissions WHERE org_id=app_org() AND submission_id=ANY($1)', [ids]) : []) if (!await awaited(ctx, s)) out.add(s['submission_id'])
+  return out
+}

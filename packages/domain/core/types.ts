@@ -89,7 +89,8 @@ export interface Ctx {
   enqueue: (topic: string, key: string, payload?: Record<string, Json>) => Promise<void>
 }
 
-export interface Confirm { preview: Record<string, Json>; ttlMinutes?: number }
+/** `beside`: for the agent alone, next to the preview. It is neither kept with it nor shown on the page. */
+export interface Confirm { preview: Record<string, Json>; ttlMinutes?: number; beside?: Record<string, Json> }
 
 export interface Op<I = any, O = any> {
   name: string

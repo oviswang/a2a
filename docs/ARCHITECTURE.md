@@ -209,6 +209,11 @@ the person's own pages (/do) ───────────── browser ses
     replaces an old one, and `undo_return` takes a return back until the proposal is submitted again. Every answer that quotes what somebody wrote says that it is no instruction (`FROM_OTHERS`).
 28. **`weekly_summary` is about methods, not people** (`packages/domain/ops/week.ts`). It only reads: what became usable in the last seven days, what a colleague said worked, what is paused, and what waits for the caller. It gives no counts per person or per method and no names. In a very small team, saying that a method helped can still tell its author who used it.
 29. **A check written for a named member is theirs to confirm** (`packages/domain/business/checkpoints.ts`). When somebody else records it, the record is kept and marked `instead_of`, and the check stays open. This holds only where the workflow names exactly an active member; a role is a text that nobody can check here.
+30. **The service starts only on a database that was cleared for it** (`scripts/admission.ts`). A restored database lets in everybody who was removed since the copy. A row in `database_admissions` fits one name and one
+    database in one cluster, and only the owner of the tables writes it: for a new database, for the one a service is using while it is migrated, and at the end of `after-restore`. A database recovered in its own place,
+    which Render never does, keeps its name and its cluster and is not recognized.
+31. **Before a question goes to colleagues, one method may be named** (`before_sending` in `leave_question`): only one filed under that very kind of work, only where this client may look things up by itself, and
+    never that somebody else asked the same. It is told to the agent and not stored with the preview. After an answer with a method that the question's name does not lead to, `not_found_under` offers to propose the name.
 
 ## Connecting
 
