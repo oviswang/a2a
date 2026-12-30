@@ -102,6 +102,22 @@ rehearse() {
   ok=0; wait "$job" || ok=$?; job=""; echo; exit "$ok"
 }
 
+# Asks for a connection string until there is one, without showing it. Sets url. With an argument, that word instead of one leaves url empty.
+connection() {
+  url=""; while [ -z "$url" ]; do
+    read -rs line || { echo "没有收到连接串，已停下。"; exit 1; }
+    [ -n "${line//[[:space:]]/}" ] || continue
+    [ -z "${1:-}" ] || [ "${line//[[:space:]]/}" != "$1" ] || { url=""; return 0; }
+    url=$(URL_IN="$line" node -e '
+    const u = URL.parse(process.env.URL_IN.trim())
+    const no = (why) => { console.error(why + " 请重新复制，粘贴后按回车："); process.exit(1) }
+    if (!u || !/^postgres(ql)?:$/.test(u.protocol) || !u.password) no("这不是数据库连接串，应以 postgresql:// 开头。")
+    if (!u.hostname.includes(".") && u.hostname !== "localhost") no("这是内部连接串，请改为复制 External Database URL。")
+    if (!u.searchParams.has("sslmode")) u.searchParams.set("sslmode", "require")
+    console.log(u.href)') || url=""
+  done
+}
+
 case "${1:-}" in
   keys)
     out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX); node scripts/make-jwks.ts > "$out/OAUTH_JWKS.txt"
@@ -121,17 +137,7 @@ case "${1:-}" in
     [ -z "$ip" ] || echo "   请从头到尾核对整个地址，四段数字都要和这里一样。只对开头或结尾不够。"
     echo "2. 复制 External Database URL，粘贴到这里后按回车（屏幕上不会显示）："
     # Ask again after an empty or wrong line: pasting the command often brings an extra line break along.
-    url=""; while [ -z "$url" ]; do
-      read -rs line || { echo "没有收到连接串，已停下。"; exit 1; }
-      [ -n "${line//[[:space:]]/}" ] || continue
-      url=$(URL_IN="$line" node -e '
-      const u = URL.parse(process.env.URL_IN.trim())
-      const no = (why) => { console.error(why + " 请重新复制，粘贴后按回车："); process.exit(1) }
-      if (!u || !/^postgres(ql)?:$/.test(u.protocol) || !u.password) no("这不是数据库连接串，应以 postgresql:// 开头。")
-      if (!u.hostname.includes(".") && u.hostname !== "localhost") no("这是内部连接串，请改为复制 External Database URL。")
-      if (!u.searchParams.has("sslmode")) u.searchParams.set("sslmode", "require")
-      console.log(u.href)') || url=""
-    done; echo "已收到连接串。"
+    connection; echo "已收到连接串。"
     export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
     [ "$1" != rehearse-restore ] || rehearse
     case "$1" in stop-writes|resume-writes|status|retry-jobs|reviews|forget-reports)
@@ -140,7 +146,15 @@ case "${1:-}" in
       exit "$done" ;;
     esac
     # Asks by itself, one owner after the other.
-    if [ "$1" = after-restore ]; then echo; done=0; node scripts/after-restore.ts || done=1; exit "$done"; fi
+    if [ "$1" = after-restore ]; then
+      echo; echo "3. 出问题之前一直在用的旧库，如果还能打开，在它的网络访问设置里也加入上面的地址，再粘贴它的 External Database URL。"
+      echo "   只会读取它，用来找出备份之后移除、撤回和删除了什么。旧库已经没有了，就输入 none。然后按回车（屏幕上不会显示）："
+      new="$url"; connection none; [ "$url" != "$new" ] || { echo "✗ 两次粘贴的是同一个库，什么都没有改动。"; exit 1; }
+      export OLD_DATABASE_URL="$url"; [ -z "$url" ] && echo "没有旧库。" || echo "已收到旧库的连接串。"
+      echo; done=0; node scripts/after-restore.ts || done=1
+      [ -z "$OLD_DATABASE_URL" ] || echo "旧库里加入的地址也要删掉。"
+      exit "$done"
+    fi
     if [ "$1" = admit ]; then echo; done=0; node scripts/admission.ts || done=1; exit "$done"; fi
     # First shows what would go, then asks. What to delete is typed in and not an argument: an address does not belong in the history of a terminal.
     case "$1" in delete-org|delete-account)

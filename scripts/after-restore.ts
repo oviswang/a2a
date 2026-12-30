@@ -3,6 +3,7 @@
  * What the operator does with a restored database before any service uses it, whichever way it came back: from a backup file or by the host's point-in-time recovery.
  * First it ends every old way in and pauses every organization, unless that is done already. The pause lets owners in, and an owner who was removed after the copy
  * was made is an owner again. So it lists the owners, and the operator removes whoever is none any more. It asks on standard input and changes nothing without an answer.
+ * With the address of the database that was in use before, it first compares the two and does again by itself whatever was taken back since. See compare-old.ts.
  * Refuses while a service is connected, because then this is the database in use. Uses MIGRATE_DATABASE_URL, the table owner.
  */
 import { createInterface } from 'node:readline'
@@ -13,6 +14,7 @@ import type { Env } from '#core/types.ts'
 import { removeOwnerRestored } from '#domain/connect.ts'
 import { admitRestored, SERVICES } from './admission.ts'
 import { paused, READING, shutOut, withClient } from './backup.ts'
+import { compare, left, NoEvidence, summary, takeBackAgain, type Difference } from './compare-old.ts'
 
 const time = (d: Date): string => `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`
 /** Enough to know somebody by, and no address on a screen that may be photographed. */
@@ -23,7 +25,7 @@ export const inUse = (url: string): Promise<number> => withClient(url, async (c)
 export const owners = (url: string): Promise<Owner[]> => withClient(url, async (c) => (await c.query(`SELECT m.org_id, o.name AS org, m.user_id, m.alias, u.verified_email AS email, m.joined_at FROM memberships m JOIN orgs o ON o.id=m.org_id JOIN users u ON u.id=m.user_id
   WHERE m.status='active' AND 'owner'=ANY(m.permissions) ORDER BY o.created_at, o.id, m.joined_at, m.user_id`)).rows, READING)
 /** The last thing the ledger knows of: whatever happened later is missing here. */
-const until = (url: string): Promise<Date | null> => withClient(url, async (c) => (await c.query('SELECT max(at) AS at FROM audit_log')).rows[0].at, READING)
+const until = (url: string): Promise<Date | null> => withClient(url, async (c) => (await c.query(`SELECT max(at) AS at FROM audit_log WHERE actor<>'operator'`)).rows[0].at, READING)
 const members = (url: string, org: string, email: string): Promise<{ user_id: string }[]> => withClient(url, async (c) => (await c.query(`SELECT m.user_id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=$1 AND m.status='active' AND lower(u.verified_email)=lower($2)`, [org, email])).rows, READING)
 export async function remove(url: string, o: Pick<Owner, 'org_id' | 'user_id'>, next: string | null, stays = false): Promise<void> {
   const db = new Db(url, 1), env = { db, now: () => new Date(), log: () => {} } as unknown as Env
@@ -31,8 +33,21 @@ export async function remove(url: string, o: Pick<Owner, 'org_id' | 'user_id'>, 
 }
 
 const LIVE = '✗ 有服务正连着这个数据库，说明它正在使用，不是刚恢复、还没有启用的库。什么都没有改动。\n请核对粘贴的是新库的 External Database URL。如果已经把服务指向了新库，先在 Render 暂停服务 a2a-api，再运行同一条命令。'
-/** `ask` shows a question and gives the answer, or null when nobody is there any more. True: the operator has confirmed every owner. */
-export async function afterRestore(url: string, say: (line: string) => void, ask: (question: string) => Promise<string | null>): Promise<boolean> {
+/** Whether nothing differs any more. Changes only what the operator agreed to. */
+async function settle(old: string, url: string, say: (line: string) => void, ask: (question: string) => Promise<string | null>): Promise<Difference | null> {
+  for (;;) {
+    let d: Difference; try { d = await compare(old, url) } catch (e) { if (!(e instanceof NoEvidence)) throw e; say(`\n✗ 不能用旧库核对：${e.message}。\n先不要让服务使用这个库。`); return null }
+    const todo = left(d) - d.open.length
+    say(`\n已和旧库比对。旧库的记录到 ${d.upTo ? time(d.upTo) : '—'} 为止。${left(d) ? '备份之后撤回、停用或删除的，在这里还有：' : '✓ 备份之后撤回、停用或删除的，这里都一致，没有遗漏。'}`); for (const l of summary(d)) say(l)
+    if (d.missing) say(`  备份之后才加入的 ${d.missing} 位成员不在这个库里，开放以后要重新邀请。`)
+    if (!todo) return d
+    if ((await ask(`按旧库把这 ${todo} 项在这个库里再做一遍。确定就输入 again 再按回车：`))?.trim() !== 'again') { say('没有改动。'); return d }
+    if (await inUse(url)) { say(LIVE); return null }
+    await takeBackAgain(url, d); say('✓ 已照旧库做完，再比对一次。')
+  }
+}
+/** `ask` shows a question and gives the answer, or null when nobody is there any more. `old`: the database that was in use before, if it can still be read. True: nothing is left open and the operator has confirmed every owner. */
+export async function afterRestore(url: string, say: (line: string) => void, ask: (question: string) => Promise<string | null>, old?: string): Promise<boolean> {
   const free = async (): Promise<boolean> => { if (!await inUse(url)) return true; say(LIVE); return false }
   if (!await free()) return false
   const at = await until(url); say(`这个数据库里最后一条操作记录：${at ? time(at) : '没有'}。之后发生的事，这里都没有。`)
@@ -43,6 +58,8 @@ export async function afterRestore(url: string, say: (line: string) => void, ask
     if (!await free()) return false
     say(`✓ 已断开、作废并暂停，逐项核对过：${await shutOut(url)} 个组织`)
   }
+  if (old) { if (!await settle(old, url, say, ask)) return false }
+  else say('\n没有旧库可以比对。上面那个时间之后撤回、停用或删除的，要由每个组织的所有者在开放之前自己再做一遍。')
   for (;;) {
     const all = await owners(url); let last = ''
     say(`\n现在能进入的只有下面 ${all.length} 位所有者。上面那个时间之后才被移除、退出或收回所有者权限的人，也会在里面：`)
@@ -52,8 +69,10 @@ export async function afterRestore(url: string, say: (line: string) => void, ask
     if (said === undefined) { say('\n✗ 还没有核对完。先不要让服务使用这个库。再运行同一条命令可以接着核对。'); return false }
     if (said.toLowerCase() === 'ok') {
       if (!await free()) return false
+      const d = old ? await settle(old, url, say, ask) : undefined; if (d === null) return false
+      if (d && left(d)) { say('✗ 和旧库还有没处理完的差别，不能启用。'); continue }
       await paused(url)      // read back once more: nothing may have opened in the meantime
-      say(`✓ 已记下核对结果，编号 ${await admitRestored(url)}。没有这条记录，服务不会在这个库上启动。`); return true
+      say(`✓ 已记下核对结果，编号 ${await admitRestored(url, { compared: !!d, ...(d ? { old_until: d.upTo } : {}), copy_until: at })}。没有这条记录，服务不会在这个库上启动。`); return true
     }
     const [, n, only] = /^(\d{1,6})(\s*member)?$/i.exec(said) ?? [], o = n ? all[Number(n) - 1] : undefined, stays = !!only
     if (!o) { if (said) say('没有这个数字，什么都没有改动。'); continue }
@@ -77,7 +96,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const input = createInterface({ input: process.stdin }), lines = input[Symbol.asyncIterator]()
   const ask = async (q: string): Promise<string | null> => { process.stdout.write(`\n${q}`); const l = await lines.next(); return l.done ? null : l.value }
   try {
-    const done = await afterRestore(url, (l) => console.log(l), ask); input.close(); if (!done) process.exit(1)
+    const done = await afterRestore(url, (l) => console.log(l), ask, process.env['OLD_DATABASE_URL'] || undefined); input.close(); if (!done) process.exit(1)
     console.log('\n✓ 核对完了。现在可以把服务指向这个库。其他成员还进不来，要等每个组织的所有者登录、重做备份之后的撤销，再自己开放。\n步骤见 docs/deploy.md 第六节。')
   } catch (e) { console.error(`\n✗ 没有完成：${(e as Error).message}\n先不要让服务使用这个库。再运行同一条命令可以接着做。`); process.exit(1) }
 }

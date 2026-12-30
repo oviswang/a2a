@@ -44,8 +44,13 @@ export const SERVICES = `SELECT count(*)::int AS n FROM pg_stat_activity a JOIN 
   WHERE a.datname=current_database() AND a.pid<>pg_backend_pid() AND a.usename<>current_user AND NOT r.rolsuper AND pg_has_role(r.oid,'a2a_app','MEMBER')`
 
 /** After every owner was confirmed. Whatever was cleared before is gone: it was about the database this one was copied from. */
-export const admitRestored = (url: string): Promise<string> => withOwner(url, async (c) => {
-  await c.query('BEGIN'); await c.query('DELETE FROM database_admissions'); const { name, cluster } = await look(c, url), batch = await write(c, 'restored', name, cluster); await c.query('COMMIT'); return batch
+export interface Evidence { compared: boolean; old_until?: Date | null; copy_until: Date | null }
+export const admitRestored = (url: string, by: Evidence): Promise<string> => withOwner(url, async (c) => {
+  await c.query('BEGIN'); await c.query('DELETE FROM database_admissions'); const { name, cluster } = await look(c, url), batch = await write(c, 'restored', name, cluster)
+  // In the ledger of every organization: which check it was, up to when it knew, and that nothing was left open.
+  await c.query(`SELECT set_config('a2a.backup','on',true)`)
+  for (const { id } of (await c.query('SELECT id FROM orgs ORDER BY id')).rows) { await c.query(`SELECT set_config('app.org',$1,true)`, [id]); await c.query(`INSERT INTO audit_log(org_id,actor,action,object_ref,detail) VALUES ($1,'operator','restore.admitted',$2,$3)`, [id, `restore:${batch}`, JSON.stringify({ after_restore: true, open: 0, ...by })]) }
+  await c.query('COMMIT'); return batch
 })
 /** While migrating, and only where nothing was ever cleared: a new database, or the one a service works on right now. A copy has organizations and no service. */
 export const admitFirst = (url: string, waitMs = 45_000): Promise<How | Standing> => withOwner(url, async (c) => {

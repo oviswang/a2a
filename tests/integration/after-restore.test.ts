@@ -14,14 +14,15 @@ import { adminUrl } from '../harness.ts'
 const c = new pg.Client({ connectionString: adminUrl }), home = mkdtempSync(join(tmpdir(), 'a2a-after-')); let p: Shape
 const sql = (text: string, values: unknown[] = []): Promise<any[]> => withClient(p.at(p.from), async (x) => (await x.query(text, values)).rows)
 const permissions = async (org: string) => Object.fromEntries((await sql(`SELECT user_id, status, permissions FROM memberships WHERE org_id=$1`, [org])).map((m) => [m.user_id.replace(`user_${org}-`, ''), m.status === 'active' ? m.permissions.join() : m.status]))
-const everything = async () => { const out: Record<string, unknown> = {}; for (const { n } of await sql(`SELECT relname AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relname<>'database_admissions'`)) out[n] = (await sql(`SELECT count(*)::int AS n, sum(hashtextextended(x::text,0)::numeric)::text AS h FROM "${n}" x`))[0]; return out }
+/** All but what the check itself writes down. */
+const everything = async () => { const out: Record<string, unknown> = {}; for (const { n } of await sql(`SELECT relname AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relname<>'database_admissions'`)) out[n] = (await sql(`SELECT count(*)::int AS n, sum(hashtextextended(x::text,0)::numeric)::text AS h FROM "${n}" x WHERE coalesce(to_jsonb(x)->>'action','') NOT LIKE 'restore.%'`))[0]; return out }
 /** The conversation of the command, with these answers. */
 const talk = async (...answers: string[]) => { const said: string[] = [], done = await afterRestore(p.source, (l) => said.push(l), async (q) => { said.push(q); return answers.shift() ?? null }); assert.deepEqual(answers, [], 'every answer was asked for'); return { done, said: said.join('\n') } }
 const number = async (org: string, user: string) => String((await owners(p.source)).findIndex((o) => o.org_id === org && o.user_id === `user_${org}-${user}`) + 1)
 const operator = (...answers: string[]) => new Promise<{ code: number | null; said: string }>((done) => {
   const s = spawn('bash', ['scripts/operator.sh', 'after-restore'], { cwd: new URL('../..', import.meta.url).pathname, env: { PATH: `${home}:${process.env['PATH']}`, HOME: home, LANG: 'C.UTF-8' } }); let said = ''
   for (const o of [s.stdout, s.stderr]) o.on('data', (d) => { said += d })
-  s.on('close', (code) => done({ code, said })); s.stdin.end(`${p.source}?sslmode=disable\n${answers.map((a) => `${a}\n`).join('')}`)
+  s.on('close', (code) => done({ code, said })); s.stdin.end(`${p.source}?sslmode=disable\n\nnone\n${answers.map((a) => `${a}\n`).join('')}`)
 })
 
 before(async () => {

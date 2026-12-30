@@ -1,5 +1,6 @@
 /**
- * node scripts/load-test.ts [--database=basic-256mb|basic-1gb] [--steps=1,2,4,8,16] [--seconds=20] [--only=export]      (make load-test)
+ * node scripts/load-test.ts [--database=basic-256mb|basic-1gb] [--steps=1,2,4,8,16] [--seconds=20] [--only=export] [--rates=2.2,3]      (make load-test)
+ * --rates: only requests that arrive by chance, so many a second and for `seconds` each. To compare one version with another.
  * How much one instance carries, on this machine only: a PostgreSQL and the service of its own, held to about what Render gives them, with
  * made-up organizations and scripted clients. Prints Markdown for reports/load.md. Removes everything it started. Needs Linux; the limits
  * need root and cgroup v1, and without them it says that there were none. It never calls an address that is not this machine.
@@ -194,10 +195,10 @@ const table = (steps: Step[]) => {
 }
 
 async function main(args: string[]): Promise<void> {
-  const opt = (k: string, d: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d, unknown = args.find((a) => !/^--(database|steps|seconds|only)=/.test(a))
+  const opt = (k: string, d: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d, unknown = args.find((a) => !/^--(database|steps|seconds|only|rates)=/.test(a))
   if (unknown) { onlyHere(unknown); throw new Error('it starts a service of its own and takes no address') }
-  const name = opt('database', 'basic-256mb') as keyof typeof PLANS, plan = PLANS[name], seconds = Number(opt('seconds', '20')), steps = opt('steps', '1,2,4,8,16').split(',').map(Number)
-  if (!plan || !(seconds > 0) || !steps.every((n) => n > 0 && n <= 200)) throw new Error('usage: node scripts/load-test.ts [--database=basic-256mb|basic-1gb] [--steps=1,2,4] [--seconds=20] [--only=export]')
+  const name = opt('database', 'basic-256mb') as keyof typeof PLANS, plan = PLANS[name], seconds = Number(opt('seconds', '20')), steps = opt('steps', '1,2,4,8,16').split(',').map(Number), rates = opt('rates', '').split(',').filter(Boolean).map(Number)
+  if (!plan || !(seconds > 0) || !steps.every((n) => n > 0 && n <= 200) || !rates.every((n) => n > 0 && n <= 50)) throw new Error('usage: node scripts/load-test.ts [--database=basic-256mb|basic-1gb] [--steps=1,2,4] [--seconds=20] [--only=export] [--rates=2.2,3]')
   const rig = new Rig(plan), say = (s: string) => console.log(s), stop = async () => { await rig.close(); process.exit(130) }
   // Once: a closed terminal can say so twice. After that nobody is there to read, which is no reason to leave things behind.
   let stopping: Promise<void> | undefined; for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { stopping ??= stop() }); for (const o of [process.stdout, process.stderr]) o.on('error', () => {})
@@ -218,6 +219,7 @@ async function main(args: string[]): Promise<void> {
     for (const k of READS) { const first: Seen[] = [], then: Seen[] = []; await rig.timed(k, large[0]!, roll, first); const from = Date.now(); for (let i = 0; i < 3 || (i < 20 && Date.now() - from < 45_000); i++) await rig.timed(k, large[i % large.length]!, roll, then); if ([...first, ...then].some((x) => x.error)) throw new Error(`${k}: ${[...first, ...then].find((x) => x.error)!.error}`); const t = times(then, [k]); cold.push(`| ${named(k)} | ${ms(first[0]!.ms)} | ${ms(percentile(t, 0.5))} | ${ms(percentile(t, 0.95))} | ${t.length} |`) }
     say(`重启后第一次与随后最多 20 次（最大的组织，一次一个请求，毫秒）：\n\n| | 第一次 | 随后 P50 | P95 | 次数 |\n|---|---|---|---|---|\n${cold.join('\n')}\n`)
 
+    if (rates.length) { const at: Step[] = []; for (const n of rates) { at.push(await watched(rig, `每秒 ${n} 个`, seconds, arriving(rig, n, roll))); await settle(rig) } return say(table(at)) }
     const done: Step[] = []
     for (const n of steps) { const s = await watched(rig, `${n} 个并发`, seconds, busy(rig, n, roll)); done.push(s); if (!holds(s.seen)) break; await settle(rig) }
     say(`${table(done)}\n`); await settle(rig)
