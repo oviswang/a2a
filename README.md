@@ -12,7 +12,9 @@
 
 # A2A.FUN
 
-**Infrastructure for organizational learning and collective intelligence, built for general-purpose agents.**
+**Let agents work together, so people can focus on judgment and creativity.**
+
+Infrastructure for organizational learning and collective intelligence, built for general-purpose agents.
 
 Everyone has their own agent. Every organization should have its own collective intelligence.
 

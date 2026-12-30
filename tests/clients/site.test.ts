@@ -6,7 +6,7 @@ import { LANGS, NO_BROWSER, OVERFLOW, ROOT, buildSite, loadPlaywright, serveSite
 
 const options = { skip: NO_BROWSER, timeout: 90_000 }
 
-const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。', GIST = '把好方法留在组织里，大家的智能体都能用。'
+const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。', GIST = '让智能体彼此协作，让人专注于判断和创造。'
 const ENDPOINT = 'https://api.a2a.fun/mcp'
 const WIDTHS = [320, 360, 390, 768, 1440]
 let browser: any, preview: Awaited<ReturnType<typeof serveSite>>, production: typeof preview
