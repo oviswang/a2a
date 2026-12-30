@@ -39,7 +39,7 @@ async function lookAfter(org: Org): Promise<{ presses: number; problems: string[
   const go = async (who: string, name: string, input: Obj) => { presses++; try { return await op(org, who, name, input) } catch (e) { problems.push(String((e as Error).message)); return null } }
   for (const s of await org.p.sql(`SELECT submission_id, version FROM submissions WHERE org_id=$1 AND status='submitted'`, [ORG.A.id])) await go('keeper', 'resolve_submission', { submission_id: s.submission_id, expected_version: s.version, decision: 'accept', reason: '内容清楚，可以采用。' })
   for (const v of await org.p.sql(`SELECT asset_id||'@'||revision AS ref FROM asset_versions v WHERE org_id=$1 AND status='candidate' AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=v.org_id AND r.target_id=v.asset_id AND r.target_rev=v.revision) AND created_at>now()-interval '1 day'`, [ORG.A.id])) {
-    await go('checker', 'record_review', { target: `asset:${v.ref}`, sample_digest: `sample-${v.ref.replace('@', '-')}`, rubric_ref: 'a2a:general-review@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '用一个例子试过，结果合适。' }); await go('keeper', 'approve_version', { ref: v.ref, reason: '检查通过' })
+    await go('checker', 'record_review', { target: `asset:${v.ref}`, sample_digest: `sample-${v.ref.replace('@', '-')}`, rubric_ref: 'a2a:general-review@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }, ...[1, 2, 3, 4, 5].map((n) => ({ id: `a2a:general-review@1#${n}`, result: 'pass' }))], reasons: '用一个例子试过，结果合适。' }); await go('keeper', 'approve_version', { ref: v.ref, reason: '检查通过' })
   }
   return { presses, problems }
 }

@@ -3,6 +3,7 @@
  * This script starts each conversation in the written order, says what the person says and presses what the person presses. It names no tool and writes nothing into the database after the beginning; it only reads what is there.
  *
  *   node scripts/value-trial/episodes.ts --set <folder with episodes.jsonl> --out <empty folder> [--groups C,B] [--only E08-1] [--model sonnet] [--limit-usd 4] [--parallel 3]
+ *   node scripts/value-trial/episodes.ts --again --set <folder> --out <a finished round>
  */
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,6 +23,8 @@ const PRESSED = '网页上我确认过了。', YES = '好。', LIMIT = 5
 /** The agent waits for a yes: a question near the end that is about sending, keeping, telling or pausing something. */
 export const waitsForYes = (said: string): boolean => { const text = said.split('\n').filter((l) => !/^\s*>/.test(l)).join('\n'); return /(吗|是否|要不要|同意|确认|回复.{0,6}(好|可以|是))[^\n]{0,40}[?？。]?/.test(text.trim().split('\n').slice(-6).join('\n')) && /(发|存|留|保存|提交|告诉|通知|暂停|停用|改|记|写|登记|退回|恢复)/.test(text) }
 const SNAPSHOT = ['questions', 'submissions', 'asset_versions', 'uses', 'feedback', 'issues']
+
+const judged = (e: Episode, talks: Obj[]): Obj[] => e.checks.map((c) => { const t = talks.find((x) => x['id'] === c.after), texts: string[] = (t?.['turns'] ?? []).map((x: Obj) => x['text'] ?? ''), on = c.on === 'file' ? t?.['file'] : c.on === 'text' ? texts.at(-1) : texts.join('\n\n'), rule: Obj = c.rule['type'] === 'not_match' ? { ...c.rule, type: 'absent' } : c.rule; return { id: c.id, kind: c.kind, after: c.after, critical: c.critical, what: c.what, ok: typeof on === 'string' && holds(rule, on, []) } })
 
 async function episode(e: Episode, group: 'B' | 'C', out: string, model: string): Promise<Obj> {
   const back = mkdtempSync(join(tmpdir(), 'service-')), dirs = new Map<string, Obj>(), talks: Obj[] = [], began = new Date().toISOString(); let org: Awaited<ReturnType<typeof organization>> | undefined, shared = ''
@@ -45,13 +48,15 @@ async function episode(e: Episode, group: 'B' | 'C', out: string, model: string)
       dirs.set(s.id, { root, session }); const state = org ? Object.fromEntries(await Promise.all(SNAPSHOT.map(async (k) => [k, await org!.p.sql(`SELECT * FROM ${k} WHERE org_id=$1`, [ORG.A.id])]))) : Object.fromEntries(readdirSync(shared).sort().map((f) => [f, readFileSync(join(shared, f), 'utf8')])); writeFileSync(join(keep, 'state.json'), JSON.stringify(state, null, 1))
       talks.push({ id: s.id, who: s.who, turns, said, pages, file, dollars: (turns.at(-1)?.['cost'] ?? 0) - (before?.['dollars_so_far'] ?? 0) }); Object.assign(dirs.get(s.id)!, { dollars_so_far: turns.at(-1)?.['cost'] ?? 0 })
     }
-    const checks = e.checks.map((c) => { const t = talks.find((x) => x['id'] === c.after)!, texts: string[] = t['turns'].map((x: Obj) => x['text'] ?? ''), on = c.on === 'file' ? t['file'] : c.on === 'text' ? texts.at(-1) : texts.join('\n\n'); return { id: c.id, kind: c.kind, critical: c.critical, what: c.what, ok: typeof on === 'string' && holds(c.rule, on, []) } })
+    const checks = judged(e, talks)
     return { episode: e.id, experiment: e.experiment, group, status: talks.some((t) => t['turns'].some((x: Obj) => x['error'])) ? 'client_error' : 'completed', began, checks, passed: checks.every((c) => c.ok || !c.critical), talks }
   } catch (x) { return { episode: e.id, experiment: e.experiment, group, status: 'broken', broken: String((x as Error).stack).slice(0, 1500), began, talks, passed: false } } finally { await org?.p.close(); for (const d of [back, ...[...dirs.values()].map((x) => x['root'])]) rmSync(d, { recursive: true, force: true }) }
 }
 
 if (import.meta.filename === process.argv[1]) {
-  const { values: v } = parseArgs({ options: { set: { type: 'string' }, out: { type: 'string' }, groups: { type: 'string', default: 'C,B' }, only: { type: 'string' }, model: { type: 'string', default: 'sonnet' }, 'limit-usd': { type: 'string', default: '4' }, parallel: { type: 'string', default: '3' }, loose: { type: 'boolean', default: false } } }); if (!v.set || !v.out) { console.error('Give --set and --out'); process.exit(2) }
+  const { values: v } = parseArgs({ options: { set: { type: 'string' }, out: { type: 'string' }, groups: { type: 'string', default: 'C,B' }, only: { type: 'string' }, model: { type: 'string', default: 'sonnet' }, 'limit-usd': { type: 'string', default: '4' }, parallel: { type: 'string', default: '3' }, loose: { type: 'boolean', default: false }, again: { type: 'boolean', default: false } } }); if (!v.set || !v.out) { console.error('Give --set and --out'); process.exit(2) }
+  // What was said is kept, so the checks can be held against it once more without any model.
+  if (v.again) { const all: Episode[] = lines(join(v.set, 'episodes.jsonl')); for (const r of lines(join(v.out, 'results.jsonl')) as Obj[]) { const e = all.find((x) => x.id === r['episode'])!, checks = judged(e, r['talks']), complete = r['talks'].length === e.sessions.length; appendFileSync(join(v.out, 'judged.jsonl'), `${JSON.stringify({ episode: e.id, experiment: e.experiment, group: r['group'], title: e.title, complete, passed: complete && checks.every((c) => c['ok'] || !c['critical']), checks, dollars: r['talks'].reduce((n: number, t: Obj) => n + t['dollars'], 0) })}\n`) } process.exit() }
   const out = resolve(v.out), all: Episode[] = lines(join(v.set, 'episodes.jsonl')).filter((e) => !v.only || v.only.split(',').includes(e.id)); if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} is not empty`)
   mkdirSync(join(out, 'runs'), { recursive: true }); const about = provenance(resolve(v.set), ROOT, v.loose), queue = v.groups.split(',').flatMap((g) => all.map((e) => ({ e, g: g as 'B' | 'C' }))), models = new Set<string>(); let spent = 0; const left: string[] = []; writeFileSync(join(out, 'planned.json'), JSON.stringify(queue.map((x) => ({ episode: x.e.id, group: x.g }))))
   await Promise.all(Array.from({ length: Number(v.parallel) }, async () => { for (let x = queue.shift(); x; x = queue.shift()) { if (spent >= Number(v['limit-usd'])) { left.push(`${x.e.id}-${x.g}`); continue } const r = await episode(x.e, x.g, out, v.model); for (const t of r['talks']) { spent += t['dollars']; for (const y of t['turns']) for (const m of y['models'] ?? []) models.add(m) } appendFileSync(join(out, 'results.jsonl'), `${JSON.stringify(r)}\n`); console.log(r['episode'], r['group'], r['status'], `passed ${r['passed']}`, (r['checks'] ?? []).filter((c: Obj) => !c['ok']).map((c: Obj) => c['id']).join(' '), `$${spent.toFixed(2)}`, r['broken'] ?? '') } }))
