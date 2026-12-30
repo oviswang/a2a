@@ -1,7 +1,7 @@
 /** Before a question goes to colleagues: one method for the same work, or the person's own open question. And what is said when nobody decides, or nobody can. Made-up people and content. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { accept, approve, complete, LICENSE, applicability, share, submit } from './assets-fixtures.ts'
+import { accept, approve, complete, LICENSE, applicability, share, submit, judgeAll } from './assets-fixtures.ts'
 import { sha256 } from '#core/util.ts'
 import { world, type Session, type World } from '../harness.ts'
 
@@ -9,7 +9,7 @@ type Obj = Record<string, any>
 async function method(w: World, id: string, kinds: string[], over: Obj = {}): Promise<string> {
   const v = { org: 'studio', scope: 'org', status: 'verified', ...over }
   await w.sql('INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ($1,$2,$3,$4)', [v.org, id, 'skill', 'user_mei'])
-  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,status,verified_at) VALUES ($1,$2,1,'skill',$3,'user_mei','mei',$4,'r',$5,true,$6,$7,$8,$9,$10)`, [v.org, id, `${id} 的做法`, v.scope, LICENSE, complete.skill.payload, sha256(id), { ...applicability, task_kinds: kinds }, v.status, w.clock])
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,status,verified_at) VALUES ($1,$2,1,'skill',$3,'user_mei','mei',$4,'r',$5,true,$6,$7,$8,$9,$10)`, [v.org, id, `${id} 的做法`, v.scope, LICENSE, complete.skill.payload, sha256(id), { ...applicability, markets: ['*'], task_kinds: kinds }, v.status, w.clock])
   await w.sql('INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ($1,$2,1,$3)', [v.org, id, complete.skill.details]); return `${id}@1`
 }
 const ask = (s: Session, kind: string, more: Obj = {}): Promise<Obj> => s.call('leave_question', { task_kind: kind, text: `关于 ${kind} 的虚构问题 ${more['n'] ?? ''}`, ...Object.fromEntries(Object.entries(more).filter(([k]) => k !== 'n')) })
@@ -50,7 +50,7 @@ test('nothing to decide is not told as nothing to do, and a proposal that nobody
 })
 
 test('a name of the house: not found after the answer, offered to be kept, found once the change is approved, and gone when that version is stopped', async () => {
-  const { w, lin, kim } = await studio(); await w.sql(`INSERT INTO orgs(id,name,created_by,auto_suggest) SELECT 'other_house','别的组织',created_by,true FROM orgs WHERE id='studio' ON CONFLICT DO NOTHING`); await w.join('sela', 'other_house', ['member', 'owner'])
+  const { w, lin, kim } = await studio(); await judgeAll(w); await w.sql(`INSERT INTO orgs(id,name,created_by,auto_suggest) SELECT 'other_house','别的组织',created_by,true FROM orgs WHERE id='studio' ON CONFLICT DO NOTHING`); await w.join('sela', 'other_house', ['member', 'owner'])
   const ref = await method(w, 'final-look', ['subtitle_check']), mei = await w.session('mei', 'claude_code', 'studio'), finds = async (s: Session): Promise<string[]> => (await s.call('search_assets', { query: '青柠验片' })).items.filter((x: Obj) => x.usable).map((x: Obj) => x.ref)
   const p = await ask(lin, '青柠验片'); assert.equal(p['before_sending'], undefined); await lin.approve(p['intent_id']); const { question_id: id } = await lin.call('leave_question', {}, { intentId: p['intent_id'] })
   const answer = (over: Obj) => mei.confirmed('handle_question', { question_id: id, version: 1, action: 'answer', ref, ...over })

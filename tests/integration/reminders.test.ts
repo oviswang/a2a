@@ -21,7 +21,7 @@ test('a look says what is new and then nothing; what was heard with the offer is
   assert.equal((await look(await on(w, 'mei')))['quiet'], true, 'another of their agents does not say it again'); assert.ok(refs(await ask(mei)).includes(id), 'asked by the person, all of it is there')
   // Gone and back again is new. What waits for others is never told.
   assert.equal((await look(lin))['items'].some((x: Obj) => x['group'] === 'waiting'), false)
-  await w.sql(`UPDATE reminders SET seen=array_remove(seen,$1) WHERE user_id='user_mei'`, [`proposal:${id}`]); assert.deepEqual(refs(await look(mei)), [id])
+  await w.sql(`UPDATE reminders SET seen=ARRAY(SELECT x FROM unnest(seen) x WHERE x NOT LIKE $1) WHERE user_id='user_mei'`, [`proposal:${id}#%`]); assert.deepEqual(refs(await look(mei)), [id])
 })
 test('set up without an offer: the first look tells all, and no offer follows', async () => {
   const w = await world(), mei = await on(w, 'mei'), all = refs(await ask(await on(w, 'zhou'))), lin = await on(w, 'lin'); await offer(lin, '甲'); await offer(lin, '乙')

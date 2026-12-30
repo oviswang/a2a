@@ -93,8 +93,8 @@ test('the Codex adapter never reads output and uses the exit-code record instead
 })
 
 test('capabilities are off unless this exact client, version and runtime was observed', () => {
-  const all = records()
-  for (const [c, v] of [['claude_code', '2.1.358'], ['codex', '0.180.0']]) assert.ok(CAPABILITIES.every((k) => capabilitiesOf(c, v, 'local_cli', all)[k]))
+  const all = records(), at = { os: all[0].os, policy: 'none found' }      // a made-up computer: the one the tests run on may be managed
+  for (const [c, v] of [['claude_code', '2.1.358'], ['codex', '0.180.0']]) assert.ok(CAPABILITIES.every((k) => capabilitiesOf(c, v, 'local_cli', all, at)[k]))
   for (const [c, v, r] of [['claude_code', '2.1.359', 'local_cli'], ['claude_code', '2.1.358', 'cloud'], ['claude_code', '2.1.358', 'ide'], ['codex', '0.180.0', 'other'], ['muse', '1', 'other'], ['claude_code', null, 'local_cli']]) {
     const row = capabilitiesOf(c, v, r, all)
     assert.ok(!row.known && CAPABILITIES.every((k) => row[k] === false), `${c} ${v} ${r}`)

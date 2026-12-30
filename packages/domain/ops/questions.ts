@@ -6,10 +6,11 @@ import { DAY as LONG, roomForText } from '#core/execute.ts'
 import { alike, type Relation } from '#core/place.ts'
 import { canonical, dayAt, newId, type Json } from '#core/util.ts'
 import { substantive } from '#contracts/content-checks.mjs'
+import { shortFact } from '#contracts/short-fact.mjs'
 import { refuseUnsafe } from '../assets/checks.ts'
 import { fixedRef, input, readCursor, REF, text, writeCursor, type Obj } from '../assets/common.ts'
 import { findOps } from '../assets/find.ts'
-import { plain } from '../lookup.ts'
+import { plain, taskNames } from '../lookup.ts'
 import { aboutOf, DAY, eventsOf, forget, HELD_BY, inOrder, LEFT, nobodyThere, NOT_OWN, OWN, record, saysOutcome, SEES, seesParams, sharedMethod, stateOf, takeBack, type Outcome } from '../questions.ts'
 
 const OPEN = 5, A_DAY = 10, ADDITIONS = 3, PAGE = 20
@@ -17,7 +18,7 @@ const OPEN = 5, A_DAY = 10, ADDITIONS = 3, PAGE = 20
 // ── The person who asks ─────────────────────────────────────────────────────────────────────
 
 type Method = { ref: string; title: string }
-interface Leave { text: string; task_kind?: string; audience?: 'maintainers' | 'owners'; about_ref?: string; question_id?: string; replaces_intent_id?: string }
+interface Leave { text: string; task_kind?: string; market?: string; audience?: 'maintainers' | 'owners'; about_ref?: string; question_id?: string; replaces_intent_id?: string }
 /** Checked for the preview and again once it is approved. `prior`: their own question that this adds to. */
 async function admissible(ctx: Ctx, i: Leave): Promise<{ prior: Row | undefined; about: Method | null }> {
   await inOrder(ctx)
@@ -47,16 +48,19 @@ async function sooner(ctx: Ctx, i: Leave): Promise<Record<string, Json>> {
   const own = (await ctx.tx.rows(`SELECT q.* FROM questions q WHERE q.org_id=app_org() AND ${OWN} AND q.status IN ('waiting','being_looked_at','needs_more') AND q.audience=$2 ORDER BY q.updated_at DESC`, [ctx.user.id, i.audience ?? 'maintainers'])).find((q) => plain(q['task_kind']) === plain(i.task_kind!) && aboutOf(q) === (i.about_ref ?? null))
   const method = await aside(ctx, async () => {
     await ctx.tx.run("SET LOCAL statement_timeout = '3s'")
-    const quiet = { ...ctx, connection: { ...ctx.connection, id: '' }, audit: async () => {} }, r = await findOps.find((o) => o.name === 'suggest_assets')!.handler(quiet, { task_kind: i.task_kind! }) as { cards: Obj[]; omitted?: Obj[]; too_wide?: unknown }
+    const quiet = { ...ctx, connection: { ...ctx.connection, id: '' }, audit: async () => {} }, r = await findOps.find((o) => o.name === 'suggest_assets')!.handler(quiet, { task_kind: i.task_kind!, ...(i.market ? { market: i.market } : {}) }) as { cards: Obj[]; omitted?: Obj[]; too_wide?: unknown }
     if (!r.cards.length || r.too_wide) return null
     // What holds for any kind of work says nothing of this question, and of several nobody here knows which.
-    const near = [...r.cards, ...r.omitted ?? []].map((c) => fixedRef(c['ref'])), filed = (await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.applicability->'task_kinds' AS kinds FROM unnest($1::text[],$2::int[]) AS n(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r`, [near.map((n) => n.id), near.map((n) => n.revision)]))
-      .filter((v) => (v['kinds'] as string[]).some((k) => plain(k) === plain(i.task_kind!))).map((v) => `${v['asset_id']}@${v['revision']}`)
+    const near = [...r.cards, ...r.omitted ?? []].map((c) => fixedRef(c['ref'])), found = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.applicability->'task_kinds' AS kinds, v.applicability->'markets' AS markets FROM unnest($1::text[],$2::int[]) AS n(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r`, [near.map((n) => n.id), near.map((n) => n.revision)])
+    const filed = found.filter((v) => (v['kinds'] as string[]).some((k) => plain(k) === plain(i.task_kind!))).map(refOf)
+    // One that holds for some markets only says nothing while nobody told which one the question is about. The text is not read for it.
+    if (!i.market && found.some((v) => filed.includes(refOf(v)) && limited(v['markets']))) return null
     const only = filed.length === 1 && filed[0] !== i.about_ref ? r.cards.find((c) => c['ref'] === filed[0]) : null
     return only && { ref: only['ref'], title: only['title'], why: only['why'], limits: only['limits'] }
   })
   return method || own ? { before_sending: { ...(method ? { method } : {}), ...(own ? { your_open_question: own['question_id'] } : {}), how: FIRST } } : {}
 }
+const refOf = (v: Row): string => `${v['asset_id']}@${v['revision']}`, limited = (markets: unknown): boolean => Array.isArray(markets) && markets.length > 0 && !markets.includes('*')
 /** Only looks, and leaves the transaction as it was. */
 async function aside<T>(ctx: Ctx, look: () => Promise<T>): Promise<T | null> {
   await ctx.tx.run('SAVEPOINT sooner')
@@ -66,6 +70,7 @@ const leaveQuestion = defineOp<Leave, unknown>({
   name: 'leave_question', title: '给维护人或所有者留下问题', scope: 'org', write: true, orgLearning: true,
   description: 'Use only when the person asks to leave a question for the organization. Never offer it by yourself, and not after a lookup that failed or was not answered. If it is in their own words, do not ask again whether to send it: call this at once, then give the text, who can see it and confirm_url in one message. If you changed the words, show them first. About a method they used, use give_feedback. Send the question alone, without names, customers, secrets or conversation text. A new question needs task_kind. With question_id, one of their own from my_feedback_receipts, the text is added to it, or opens it again after an answer that did not help; give nothing else then. The person\'s name is not shown. Several previews may wait side by side, each for its own yes: a corrected text names its earlier preview in replaces_intent_id. withdraw_question takes back the question.',
   input: input({ text: text(1000, { description: 'The question, or what is to be added to it.' }), task_kind: text(80, { description: 'Required for a new question: the kind of work as a short code such as subtitle_check, one in use where there is one.' }), audience: { enum: ['maintainers', 'owners'], description: 'Who may see it. Default maintainers, which includes owners. owners only if the person says so.' },
+    market: text(40, { description: 'Only if they said for which market or region, as the code in use here. Not kept: it only keeps methods for other markets away.' }),
     about_ref: { ...REF, description: 'Only if the question is about one version that the whole organization can see, such as skill@2.' }, question_id: text(100), replaces_intent_id: text(100, { description: 'The earlier preview that this corrects. It ends, also if the person said yes to it already.' }) }, ['text']),
   place: (i) => ({ compare: (was: Leave) => sameQuestion(i, was), named: i.replaces_intent_id, title: (was: Leave) => was.text }),
   confirm: async (ctx, i) => {
@@ -162,14 +167,16 @@ async function leadsTo(ctx: Ctx, name: string, ref: string): Promise<Method[]> {
   return items.filter((x) => x['ref'] !== ref).map((x) => ({ ref: x['ref'], title: x['title'] }))
 }
 const WORDS: Partial<Record<Handle['action'], string>> = { ask: '请提问的人补充', merge: '合并处理', answer: '答复', erase: '清除文字' }
-const KEEP = 'Whoever asked filed it under a name that does not lead to this method, so the next person may not find it either. Offer once, and leave it at a no: propose_change with the name colleagues use in details.search_words, everything else unchanged. Never a customer, a person, a project or a sentence of the question.'
+const NEXT = 'Whoever asked filed it under a name that does not lead to this method, so the next person may not find it either. Offer once, and leave it at a no: propose_change with', BUT = 'everything else unchanged. Never a customer, a person, a project or a sentence of the question.'
+/** A short name may lead there by itself, before anybody asks. Longer words, and a name that other work has already, only help a search. */
+const KEEP = { code: `${NEXT} the name in applicability.task_kinds beside those that are there, if colleagues use it for exactly this work and nothing else, otherwise only in details.search_words; ${BUT}`, words: `${NEXT} the name colleagues use in details.search_words, ${BUT}` }
 /** After an answer with a method that is not found under the name the question came with. Nothing is written: a change of the method goes the usual way. */
 async function keepName(ctx: Ctx, q: Row, ref: string): Promise<Obj> {
   const n = fixedRef(ref), v = await ctx.tx.one(`SELECT v.applicability->'task_kinds' AS kinds, d.details->'search_words' AS words FROM asset_versions v LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2`, [n.id, n.revision])
   const has = (x: unknown): boolean => Array.isArray(x) && x.some((k) => typeof k === 'string' && plain(k) === plain(q['task_kind']))
   // One that is on its way already is not proposed twice.
   if (!v || has(v['kinds']) || has(v['words']) || await ctx.tx.one(`SELECT 1 FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND status='submitted' AND purpose='change' AND audience='org'`, [n.id])) return {}
-  return { not_found_under: { task_kind: q['task_kind'], ref, how: KEEP } }
+  return { not_found_under: { task_kind: q['task_kind'], ref, how: shortFact(q['task_kind']) && !(await taskNames(ctx)).some((k) => plain(k) === plain(q['task_kind'])) ? KEEP.code : KEEP.words } }
 }
 const handleQuestion = defineOp<Handle, unknown>({
   name: 'handle_question', title: '处理成员留下的问题', scope: 'org', allow: ['maintainer', 'owner'], write: true, sensitive: true, page: (i) => (/^[\w-]{1,80}$/.test(String(i['question_id'] ?? '')) ? `question/${i['question_id']}` : ''), orgLearning: (i) => i['action'] !== 'release' && i['action'] !== 'erase', confirmSometimes: true,

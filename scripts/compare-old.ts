@@ -67,18 +67,36 @@ const state = (url: string, old: boolean): Promise<Map<string, Row[]>> => withCl
   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'); const s = await read(c); await c.query('COMMIT'); return s
 }, READING)
 const at = (s: Map<string, Row[]>): Date | null => s.get('last')![0]!['at']
+const placeOf = (u: string): Promise<string> => withClient(u, async (c) => (await c.query(`SELECT (SELECT system_identifier FROM pg_control_system())::text||'/'||(SELECT oid FROM pg_database WHERE datname=current_database())::text||'/'||coalesce(host(inet_server_addr()),'') AS p`)).rows[0].p)
 
-export async function compare(oldUrl: string, url: string): Promise<Difference> {
-  const place = (u: string): Promise<string> => withClient(u, async (c) => (await c.query(`SELECT (SELECT system_identifier FROM pg_control_system())::text||'/'||(SELECT oid FROM pg_database WHERE datname=current_database())::text||'/'||coalesce(host(inet_server_addr()),'') AS p`)).rows[0].p)
-  if (nameOf(oldUrl) === nameOf(url) && await place(oldUrl) === await place(url)) throw new NoEvidence('粘贴的是同一个数据库。旧库是出问题之前一直在使用的那个')
-  const old = await state(oldUrl, true).catch((e) => { if (['42P01', '42703'].includes(e.code)) throw new NoEvidence('旧库的版本比这里的代码旧，不能自动比对'); throw e }), here = await state(url, false)
+/**
+ * What stands at this moment, for the day on which the database itself can no longer be read: organizations, people, versions and questions by their ids, with status, dates and
+ * epochs. No name, no address, no title and no text. It is kept apart from the database and from its backups. It knows nothing of what happened after it was made.
+ */
+export interface Kept { what: 'a2a-taken-back'; format: 1; made_at: string; name: string; place: string; rows: Record<string, Row[]> }
+export async function keepRecord(url: string): Promise<Kept> {
+  const s = await state(url, false), rows = Object.fromEntries(s)
+  rows['memberships'] = rows['memberships']!.map(({ alias: _, ...m }) => m); rows['users'] = rows['users']!.map((u) => ({ id: u['id'], issuer: u['issuer'] === 'deleted' ? 'deleted' : 'there' }))
+  return { what: 'a2a-taken-back', format: 1, made_at: new Date().toISOString(), name: nameOf(url), place: await placeOf(url), rows }
+}
+const NOT_WHOLE = '这份撤销清单不完整，或不是 A2A.FUN 写的，不能用来核对'
+/** Dates are dates again. A record that lacks any table proves nothing about it, so it counts for nothing. */
+export function readRecord(text: string): Kept {
+  let k: Kept; try { k = JSON.parse(text, (_, v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(v) ? new Date(v) : v)) as Kept } catch { throw new NoEvidence(NOT_WHOLE) }
+  if (k?.what !== 'a2a-taken-back' || k.format !== 1 || typeof k.name !== 'string' || typeof k.place !== 'string' || ![...Object.keys(RULES), 'memberships', 'users', 'org_closures', 'last', 'first', 'chosen'].every((t) => Array.isArray(k.rows?.[t])) || !(k.rows['last']![0]?.['at'] instanceof Date)) throw new NoEvidence(NOT_WHOLE)
+  return k
+}
+
+export async function compare(from: string | Kept, url: string): Promise<Difference> {
+  if (typeof from === 'string' ? nameOf(from) === nameOf(url) && await placeOf(from) === await placeOf(url) : from.name === nameOf(url) && from.place === await placeOf(url)) throw new NoEvidence(typeof from === 'string' ? '粘贴的是同一个数据库。旧库是出问题之前一直在使用的那个' : '这份清单就是从这个库写下的，不能用来核对它自己')
+  const old = typeof from !== 'string' ? new Map(Object.entries(from.rows)) : await state(from, true).catch((e) => { if (['42P01', '42703'].includes(e.code)) throw new NoEvidence('旧库的版本比这里的代码旧，不能自动比对'); throw e }), here = await state(url, false)
   // The first thing the old one knows of has to stand here as well, word for word. The first here may be gone there, with its organization.
   const a = old.get('first')![0], b = a && await withClient(url, async (c) => (await c.query('SELECT at, action FROM audit_log WHERE org_id=$1 AND id=$2', [a['org_id'], a['id']])).rows[0] as Row | undefined, READING)
   if (!a || !b || a['action'] !== b['action'] || +a['at'] !== +b['at']) throw new NoEvidence('这两个数据库不是同一个来源，最早的操作记录对不上')
   const upTo = at(old), chosen = new Set(here.get('chosen')!.filter((r) => r['at'] > upTo!).map((r) => `${r['org_id']} ${String(r['object_ref']).replace(/^user:/, '')}`))
   // What the operator did here since is later than anything in the old one, and is no sign that this copy knows more.
   const copyUpTo = await withClient(url, async (c) => (await c.query(`SELECT max(at) AS at FROM audit_log WHERE actor<>'operator'`)).rows[0].at as Date | null, READING)
-  if (!upTo || (copyUpTo && copyUpTo > upTo)) throw new NoEvidence('旧库的最后一条记录比恢复出来的库还早，不能说明后来发生了什么')
+  if (!upTo || (copyUpTo && copyUpTo > upTo)) throw new NoEvidence(`${typeof from === 'string' ? '旧库' : '清单'}的最后一条记录比恢复出来的库还早，不能说明后来发生了什么`)
   const changes: Change[] = [], open: string[] = [], orgsThere = new Set(old.get('orgs')!.map((o) => o['id'])), orgsGone = here.get('orgs')!.map((o) => o['id'] as string).filter((id) => !orgsThere.has(id))
   const inGone = (r: Row) => orgsGone.includes(r['org_id'] ?? r['id'])
   const known = new Map(old.get('users')!.map((u) => [u['id'], u['issuer']])), accountsGone = here.get('users')!.filter((u) => u['issuer'] !== 'deleted' && (known.get(u['id']) ?? 'deleted') === 'deleted').map((u) => u['id'] as string)

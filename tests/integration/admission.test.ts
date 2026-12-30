@@ -46,14 +46,14 @@ test('restored from a file: refused until every owner was confirmed; a check tha
   const run = async (...answers: string[]) => { const said: string[] = [], done = await afterRestore(copy, (l) => said.push(l), async () => answers.shift() ?? null); return { done, said: said.join('\n') } }
   assert.equal((await run()).done, false); assert.equal(await starts(there), false)
   await sql(p.to, `UPDATE orgs SET access_paused=false`); const open = await run('no'); assert.equal(open.done, false); assert.equal(await starts(there), false, 'opened by somebody in between: closed again first')
-  const { done, said } = await run('close', 'ok'); assert.equal(done, true, said); assert.match(said, /已记下核对结果，编号 adm_[0-9a-f]{24}/); assert.equal(await starts(there), true); assert.equal(await starts(p.login), true, 'the database it came from is not touched')
+  const { done, said } = await run('close', 'ok', 'confirmed'); assert.equal(done, true, said); assert.match(said, /已记下核对结果，编号 adm_[0-9a-f]{24}/); assert.equal(await starts(there), true); assert.equal(await starts(p.login), true, 'the database it came from is not touched')
   // The next copy starts from nothing again, whatever was confirmed for this one.
   const again = join(home, 'again.dump'); await dump(copy, again); await c.query(`DROP DATABASE ${p.to} WITH (FORCE)`); await c.query(`CREATE DATABASE ${p.to} OWNER ${p.owner}`); await restore(copy, again); assert.equal(await starts(there), false)
 })
 test('an owner who had become an ordinary member stays one, and the last owner still needs somebody to take over', async () => {
   const at = async () => Object.fromEntries((await sql(p.to, `SELECT user_id, status, permissions FROM memberships`)).map((m) => [m.user_id, `${m.status} ${m.permissions.join()}`]))
   const all = await owners(copy), last = all.filter((o) => o.org_id === 'org'); assert.ok(last.length > 0); const n = String(all.indexOf(last[0]!) + 1), said: string[] = []
-  const answers = last.length > 1 ? [`${n} member`, 'remove', `${n} member`, 'member', 'ok'] : [`${n} member`, '', `${n} member`, 'org-p3@demo.invalid', 'member', 'ok']
+  const answers = last.length > 1 ? [`${n} member`, 'remove', `${n} member`, 'member', 'ok', 'confirmed'] : [`${n} member`, '', `${n} member`, 'org-p3@demo.invalid', 'member', 'ok', 'confirmed']
   assert.equal(await afterRestore(copy, (l) => said.push(l), async (q) => { said.push(q); return answers.shift() ?? null }), true, said.join('\n')); const now = await at(), who = now[last[0]!.user_id]!; assert.match(who, /^active /); assert.doesNotMatch(who, /owner/)
   assert.ok((await owners(copy)).some((o) => o.org_id === 'org')); assert.deepEqual((await sql(p.to, `SELECT actor FROM audit_log WHERE action='member.permissions' AND object_ref=$1`, [`user:${last[0]!.user_id}`])).map((r) => r.actor), ['operator'])
 })

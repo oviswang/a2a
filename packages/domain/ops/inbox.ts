@@ -9,7 +9,7 @@ import { digestOf, doUrl, parseRef } from '#core/util.ts'
 import { readCursor, writeCursor, input } from '#domain/assets/common.ts'
 import { unattended } from '#domain/assets/proposals.ts'
 import { followAmong, stoppedAmong } from '#domain/attention.ts'
-import { notTold, offerOnce } from '#domain/reminders.ts'
+import { linesOf, offerOnce, toTell, type Waiting } from '#domain/reminders.ts'
 import { becameHere, reportsHere, waitingFor } from '#domain/waiting.ts'
 import { recheckAmong } from './learning.ts'
 
@@ -17,12 +17,14 @@ type Group = 'decide' | 'act' | 'waiting'
 /** `yours`: something on record names this person. `can_help`: several may do it, so it is never said that it has to be them. `unclear`: whoever looked after it is not there any more, so who decides has to be settled first. */
 type Duty = 'yours' | 'can_help' | 'unclear'
 interface Item { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string }
+/** For the recurring look only: how far what others added has come, by key, and how it is said when that has gone on since. */
+type Marks = Map<string, { mark: number; news: string }>
 const ORDER: Group[] = ['decide', 'act', 'waiting'], DUTY: Duty[] = ['yours', 'can_help', 'unclear'], SIZE = 20, NOBODY = '维护它的人已经不在组织里，要先确认由谁负责'
 /** Many more than anybody can have waiting. Beyond it the answer says that it is not complete, instead of leaving something out without a word. */
 const MOST = 500, MOST_USES = 2000
 
-export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: boolean }> {
-  const me = ctx.user.id, w = await waitingFor(ctx, MOST), out: Item[] = [], at = (page: string) => doUrl(ctx.env, page)
+export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: boolean; marks: Marks }> {
+  const me = ctx.user.id, w = await waitingFor(ctx, MOST), out: Item[] = [], marks: Marks = new Map(), at = (page: string) => doUrl(ctx.env, page)
   const kept = new Set((await ctx.tx.rows('SELECT asset_id FROM assets WHERE org_id=app_org() AND maintainer_id=$1', [me])).map((a) => a['asset_id'] as string)), mine = (ref: string): boolean => kept.has(parseRef(ref)!.id)
   const left = new Set((await ctx.tx.rows(`SELECT asset_id FROM assets a WHERE org_id=app_org() AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=a.org_id AND m.user_id=a.maintainer_id AND m.status='active')`)).map((a) => a['asset_id'] as string)), nobodys = (ref: string): boolean => left.has(parseRef(ref)!.id)
   const named = new Map((w.proposals.length ? await ctx.tx.rows('SELECT submission_id, asset_id, reviewer_id FROM submissions WHERE org_id=app_org() AND submission_id=ANY($1)', [w.proposals.map((p) => p.id)]) : []).map((s) => [s['submission_id'] as string, s]))
@@ -36,9 +38,13 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
   for (const v of w.undecided) decide('undecided', v.ref, mine(v.ref) && '都检查完了还不能定，由你维护', v.title, `version/${v.ref}`, '都检查完了，还不能定', nobodys(v.ref))
   for (const v of w.checks) act('check', v.ref, v.title, v.waited ? `等人检查，作者已经等了 ${v.waited} 天` : '等人检查', `version/${v.ref}`, 'can_help')
   const held = new Set(w.held.map((v) => `asset:${v.ref}`))
-  for (const r of await reportsHere(ctx)) if (!held.has(r.ref)) { const theirs = r.ref.startsWith('asset:') && mine(r.ref.slice(6)); if (r.issue_type === 'conflict') decide('conflict', r.id, theirs && '你维护的内容和别的内容互相矛盾', r.title ?? r.ref, `report/${r.id}`, '两项内容互相矛盾', r.ref.startsWith('asset:') && nobodys(r.ref.slice(6))); else act('report', r.id, r.title ?? r.ref, r.severity === 'critical' ? '有人报告了严重问题' : '有人反馈了使用中的问题', `report/${r.id}`, theirs ? 'yours' : 'can_help') }
+  for (const r of await reportsHere(ctx)) if (!held.has(r.ref)) { if (r.severity === 'critical') marks.set(`${r.issue_type === 'conflict' ? 'conflict' : 'report'}:${r.id}`, { mark: 1, news: '又有人反馈，现在是严重问题' }); const theirs = r.ref.startsWith('asset:') && mine(r.ref.slice(6)); if (r.issue_type === 'conflict') decide('conflict', r.id, theirs && '你维护的内容和别的内容互相矛盾', r.title ?? r.ref, `report/${r.id}`, '两项内容互相矛盾', r.ref.startsWith('asset:') && nobodys(r.ref.slice(6))); else act('report', r.id, r.title ?? r.ref, r.severity === 'critical' ? '有人报告了严重问题' : '有人反馈了使用中的问题', `report/${r.id}`, theirs ? 'yours' : 'can_help') }
   for (const q of w.questions) act('question', q.id, q.text, q.status === 'being_looked_at' ? '成员的问题，你已经在处理' : '成员的问题，等人答复', `question/${q.id}`, q.status === 'being_looked_at' ? 'yours' : 'can_help')
   for (const q of w.asked) if (q.status === 'needs_more') act('own_question', q.id, q.text, '你留下的问题，需要你补充', `question/${q.id}`); else if (q.status !== 'answered') wait('own_question', q.id, q.text, '你留下的问题，等人答复', `question/${q.id}`)
+  // What the asker added counts for whoever deals with it, what a keeper asked or erased counts for the asker. Nobody is told of what they did themselves.
+  const talk = [...w.questions, ...w.asked].map((q) => q.id), said = talk.length ? await ctx.tx.rows(`SELECT q.question_id, q.asker_id=$2 AS mine, (SELECT count(*)::int FROM question_events e JOIN questions o USING (org_id,question_id) WHERE e.org_id=q.org_id AND CASE WHEN q.asker_id=$2 THEN e.question_id=q.question_id AND e.action IN ('asked_back','erased') ELSE o.case_id=q.case_id AND e.action='added' END) AS n
+    FROM questions q WHERE q.org_id=app_org() AND q.question_id=ANY($1)`, [talk, me]) : []
+  for (const q of said) marks.set(`${q['mine'] ? 'own_question' : 'question'}:${q['question_id']}`, { mark: q['n'], news: q['mine'] ? '你留下的问题，维护人又有话要问，需要你补充' : '提问的人又补充了内容，请先看最新一条再处理' })
   const follow = await followAmong(ctx, MOST)
   for (const f of follow.found) act('follow_up', f.issue_id, f.changed ?? f.issue_type, '改过了，请说说后来怎样', `report/${f.issue_id}`)
   for (const x of w.failed) act('own_version', x.ref, x.title, '你的内容检查有结果了，请看看', `version/${x.ref}`)
@@ -50,18 +56,23 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
   const stuck = await unattended(ctx, w.own.flatMap((x) => (x.id ? [x.id] : [])))
   for (const x of w.own) wait(x.id ? 'own_proposal' : 'own_version', x.id ?? x.ref!, x.title, x.id ? stuck.has(x.id) ? '你提交的，但现在没有人能处理它。请告诉所有者' : '你提交的，等一位维护人处理' : '你的内容，等别人检查和批准', x.id ? `proposal/${x.id}` : `version/${x.ref}`)
   const once = [...new Map(out.map((x) => [`${x.kind}:${x.ref}`, x])).values()]
-  return { items: ORDER.flatMap((g) => once.filter((x) => x.group === g).sort((a, b) => DUTY.indexOf(a.duty) - DUTY.indexOf(b.duty))), complete: !w.later && follow.all && stopped.all && again.all }
+  return { items: ORDER.flatMap((g) => once.filter((x) => x.group === g).sort((a, b) => DUTY.indexOf(a.duty) - DUTY.indexOf(b.duty))), complete: !w.later && follow.all && stopped.all && again.all, marks }
 }
 
 /** Nothing to decide is not the same as nothing to do. */
 const ONLY = '这里只有要由本人决定的事，不代表没有别的事。', NOTE = '限定内容请在网页查看。', keyOf = (x: Item): string => `${x.kind}:${x.ref}`, theirs = (all: Item[]): Item[] => all.filter((x) => x.group !== 'waiting')
 const previews = async (ctx: Ctx): Promise<string[]> => (await ctx.tx.rows(`SELECT id FROM confirmations WHERE user_id=$1 AND org_id=app_org() AND status='pending' AND expires_at>$2 AND rights_epoch IS NOT DISTINCT FROM $3`, [ctx.user.id, ctx.now, ctx.org.rightsEpoch])).map((c) => c['id'] as string)
-/** The recurring look: what has come since the last one. Without anything new there is nothing to say. */
-async function look(ctx: Ctx, limit: number): Promise<unknown> {
-  const { items, complete } = await everything(ctx), all = theirs(items), waiting = (await previews(ctx)).map((id) => `preview:${id}`)
-  const fresh = await notTold(ctx, [...all.map(keyOf), ...waiting], complete), now = all.filter((x) => fresh.has(keyOf(x))), n = waiting.filter((x) => fresh.has(x)).length
+const waitingOf = (all: Item[], marks: Marks, open: string[]): Waiting[] => [...all.map((x) => ({ key: keyOf(x), mark: marks.get(keyOf(x))?.mark ?? 0, theirs: x.group === 'decide' })), ...open.map((id) => ({ key: PREVIEW + id, mark: 0, theirs: false }))]
+const PREVIEW = 'preview:', REST = 'More is new than fits here. Call again now with scheduled:true and tell the rest as well, until has_more is false.', REST_STOPPED = 'More is new than fits here. Look through all of it with view:"all" and next_cursor.'
+const LOST = 'Already told to you a moment ago. Only if that answer did not arrive, call once more with scheduled:true and this cursor. Otherwise say nothing of it.'
+/** The recurring look: what has come since the last one, or was changed by somebody else. Without anything new there is nothing to say. */
+async function look(ctx: Ctx, limit: number, cursor?: string): Promise<unknown> {
+  const { items, complete, marks } = await everything(ctx), all = theirs(items), t = await toTell(ctx, waitingOf(all, marks, await previews(ctx)), (w) => w.key.startsWith(PREVIEW), limit, complete, cursor)
+  if (!t) return fail('INVALID', '这一次的内容已经不能再取，请去掉 cursor 重新查看。')
+  const now = all.filter((x) => t.fresh.has(keyOf(x))), n = [...t.fresh].filter((k) => k.startsWith(PREVIEW)).length
+  const said = (x: Item): Item => (t.changed.has(keyOf(x)) && x.group !== 'decide' && marks.get(keyOf(x))?.mark ? { ...x, why: marks.get(keyOf(x))!.news } : x)
   return { org: ctx.org.name, view: 'all', quiet: !now.length && !n, complete, total: complete ? now.length : null, counts: complete ? Object.fromEntries(ORDER.map((g) => [g, now.filter((x) => x.group === g).length])) : null,
-    items: now.slice(0, limit), has_more: now.length > limit, ...(n ? { confirmations: { count: n, url: `${ctx.env.appOrigin}/confirm` } } : {}), note: NOTE }
+    items: now.filter((x) => t.tell.has(keyOf(x))).map(said), has_more: t.left > 0, ...(t.left ? { rest: t.kept ? REST : REST_STOPPED } : {}), ...(t.before ? { just_told: { ...t.before, how: LOST } } : {}), ...(n ? { confirmations: { count: n, url: `${ctx.env.appOrigin}/confirm` } } : {}), note: NOTE }
 }
 
 const listWaiting = defineOp<{ view?: 'all' | 'decisions'; limit?: number; cursor?: string; scheduled?: true }, unknown>({
@@ -70,16 +81,16 @@ const listWaiting = defineOp<{ view?: 'all' | 'decisions'; limit?: number; curso
   input: input({ view: { enum: ['all', 'decisions'], description: 'Default all.' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, cursor: { type: 'string', minLength: 1, maxLength: 2000 },
     scheduled: { const: true, description: 'Only in a recurring task they set up: only what is new. If quiet, say nothing.' } }),
   handler: async (ctx, { view = 'all', limit = SIZE, cursor, scheduled }) => {
-    if (scheduled) return cursor || view !== 'all' ? fail('INVALID', '定时查看不能和 view、cursor 一起用。') : look(ctx, limit)
+    if (scheduled) return view !== 'all' ? fail('INVALID', '定时查看不能和 view 一起用。') : look(ctx, limit, cursor)
     const query = ['list_waiting', ctx.user.id, view], at = readCursor(ctx, query, cursor, 2), from = Number(at?.[0] ?? 0), found = await everything(ctx), items = view === 'decisions' ? found.items.filter((x) => x.group === 'decide') : found.items
     // What was shown before is not as it was: going on from that number would leave something out without a word.
     const before = (n: number) => digestOf(items.slice(0, n).map((x) => [x.kind, x.ref, x.group]))
     if (at && at[1] !== before(from)) fail('INVALID', '翻页位置已失效，请重新查询。')
-    const n = (await previews(ctx)).length, whole = view === 'all' && !at && items.length <= limit
+    const open = await previews(ctx), n = open.length, whole = view === 'all' && !at && items.length <= limit
     return { org: ctx.org.name, view, complete: found.complete, total: found.complete ? items.length : null, counts: found.complete ? Object.fromEntries(ORDER.map((g) => [g, items.filter((x) => x.group === g).length])) : null,
       items: items.slice(from, from + limit), has_more: items.length > from + limit, next_cursor: items.length > from + limit ? writeCursor(ctx, query, [from + limit, before(from + limit)]) : null,
       ...(n ? { confirmations: { count: n, url: `${ctx.env.appOrigin}/confirm` } } : {}), note: view === 'decisions' ? ONLY + NOTE : NOTE,
-      ...await offerOnce(ctx, 'morning', whole ? theirs(items).map(keyOf) : null) }
+      ...await offerOnce(ctx, 'morning', whole ? linesOf(waitingOf(theirs(items), found.marks, open)) : null) }
   },
 })
 export const inboxOps: Op[] = [listWaiting]

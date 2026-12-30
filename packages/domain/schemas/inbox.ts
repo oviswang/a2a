@@ -8,7 +8,7 @@ export const inboxSchemas: Record<string, OpDoc> = {
   list_waiting: {
     output: obj({ org: str, view: oneOf('all', 'decisions'), complete: describe(bool, 'false: not everything could be looked at. Then never say that there is nothing else.'), total: describe(nullable(count), 'null while not complete.'),
       counts: nullable(obj({ decide: count, act: count, waiting: count })), items: arr(item), has_more: bool, note: str },
-    { confirmations: describe(obj({ count, url: str }), 'How many previews wait for their yes on the page. Not part of total.'), quiet: describe(bool, 'Only with scheduled. true: nothing is new, so end without any message.'), offer }),
+    { confirmations: describe(obj({ count, url: str }), 'How many previews wait for their yes on the page. Not part of total.'), quiet: describe(bool, 'Only with scheduled. true: nothing is new, so end without any message.'), rest: describe(str, 'Only with scheduled, while has_more: how to get the rest.'), just_told: describe(obj({ count, cursor: str, how: str }), 'Only with scheduled: what this agent was told less than ten minutes ago, should that answer have been lost.'), offer }),
     example: { input: { view: 'decisions' }, data: { org: '示例工作室', view: 'decisions', complete: true, total: 1, counts: { decide: 1, act: 0, waiting: 0 },
       items: [{ kind: 'proposal', ref: 'sub_demo', group: 'decide', duty: 'yours', title: '字幕时间检查', why: '提交的人请你检查', url: 'https://a2a.example/do/proposal/sub_demo' }], has_more: false, note: '限定内容请在网页查看。' } },
   },

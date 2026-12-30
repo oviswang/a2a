@@ -195,6 +195,8 @@ the person's own pages (/do) ───────────── browser ses
 24. **`list_waiting` changes nothing of what waits** (`packages/domain/ops/inbox.ts`). Two things are written down about the asking itself (`reminders`, `packages/domain/reminders.ts`):
     that the person was offered a recurring look, once in each organization, and what such a look (`scheduled: true`) has told, so that the next one says only what is new and nothing
     when nothing is. The service has no scheduler for this and sends nothing: the look is a task in the person's own agent, set up there after their yes. It lists what waits for this person in this organization from the same sources as `/do`, and marks nothing as seen, prepares nothing and says nothing of what the person may not see.
+    Only what an answer really held counts as told: the rest comes with the next look, and `rest` says so. Something is told again when it became theirs to decide or when a colleague added to it, never for what they did themselves. Kept are ids, a version and how long somebody has been a member, no text.
+    An answer that got lost can be fetched again for ten minutes by the same connection (`just_told`). Whether anybody read it, the service does not know and does not claim.
 25. **What an agent fills in is never a yes** (`packages/domain/assets/prepared.ts`). `prepare_approval` stores what the person said about their own trial, for a day, as a confirmation that no other page can approve and that the
     handler never carries out. Nothing about the version goes back to the agent, not even that others objected. Its page (`/do/ready/<id>`) works everything out anew with the person's rights and shows the whole text and their words. The press runs
     `checkAndApprove`, `record_review` or `approve_version` in one transaction that also uses it up. Points the person did not speak of are recorded as not checked, and blind and holdout are never claimed. Where one press is not enough, the full form opens.
@@ -212,8 +214,10 @@ the person's own pages (/do) ───────────── browser ses
 30. **The service starts only on a database that was cleared for it** (`scripts/admission.ts`). A restored database lets in everybody who was removed since the copy. A row in `database_admissions` fits one name and one
     database in one cluster, and only the owner of the tables writes it: for a new database, for the one a service is using while it is migrated, and at the end of `after-restore`. A database recovered in its own place,
     which Render never does, keeps its name and its cluster and is not recognized. While the old database can still be read, `scripts/compare-old.ts` reads from it what was taken back since and does it again in the copy, and `after-restore` clears nothing while the two differ.
+    Without it, every organization has to be confirmed by itself (`restore.owners_confirmed`, good for this database and these owners only), and one that has not answered keeps the whole database shut. A record of ids and states without any text (`scripts/keep-record.ts`), kept apart beforehand, takes back what it knows of up to its day; it never stands for the whole.
 31. **Before a question goes to colleagues, one method may be named** (`before_sending` in `leave_question`): only one filed under that very kind of work, only where this client may look things up by itself, and
-    never that somebody else asked the same. It is told to the agent and not stored with the preview. After an answer with a method that the question's name does not lead to, `not_found_under` offers to propose the name.
+    never that somebody else asked the same. It is told to the agent and not stored with the preview. After an answer with a method that the question's name does not lead to, `not_found_under` offers to propose the name:
+    as a kind of work in `applicability.task_kinds` where it is a short name that no other method has, so that every way leads there, otherwise as a search word. A method for certain markets only is not named while nobody said which market the question is about (`market`, not kept).
 
 ## Connecting
 

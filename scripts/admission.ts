@@ -43,8 +43,21 @@ const write = async (c: pg.Client, how: How, name: string, cluster: string) => {
 export const SERVICES = `SELECT count(*)::int AS n FROM pg_stat_activity a JOIN pg_roles r ON r.oid=a.usesysid
   WHERE a.datname=current_database() AND a.pid<>pg_backend_pid() AND a.usename<>current_user AND NOT r.rolsuper AND pg_has_role(r.oid,'a2a_app','MEMBER')`
 
+/**
+ * Without the old database only somebody of an organization can say who still owns it. What they said is written down for this very database and these very owners: after
+ * another restore, or once the owners differ, it has to be said again. So a check that broke off goes on where it stopped, and an organization nobody answered for keeps the database shut.
+ */
+const OWNERS_NOW = `SELECT coalesce(string_agg(user_id||' '||epoch, ',' ORDER BY user_id),'') AS o FROM memberships WHERE org_id=$1 AND status='active' AND 'owner'=ANY(permissions)`
+const inOrg = async (c: pg.Client, url: string, org: string) => { await c.query(`SELECT set_config('a2a.backup','on',true), set_config('app.org',$1,true)`, [org]); const { name, cluster } = await look(c, url); return { name, cluster, owners: (await c.query(OWNERS_NOW, [org])).rows[0].o as string } }
+export const ownersConfirmed = (url: string, org: string): Promise<boolean> => withOwner(url, async (c) => {
+  await c.query('BEGIN'); const now = await inOrg(c, url, org), { rows } = await c.query(`SELECT 1 FROM audit_log WHERE org_id=$1 AND actor='operator' AND action='restore.owners_confirmed' AND detail @> $2::jsonb`, [org, JSON.stringify(now)]); await c.query('COMMIT'); return rows.length > 0
+})
+export const confirmOwners = (url: string, org: string): Promise<void> => withOwner(url, async (c) => {
+  await c.query('BEGIN'); await c.query(`INSERT INTO audit_log(org_id,actor,action,detail) VALUES ($1,'operator','restore.owners_confirmed',$2)`, [org, JSON.stringify({ after_restore: true, ...await inOrg(c, url, org) })]); await c.query('COMMIT')
+})
+
 /** After every owner was confirmed. Whatever was cleared before is gone: it was about the database this one was copied from. */
-export interface Evidence { compared: boolean; old_until?: Date | null; copy_until: Date | null }
+export interface Evidence { compared: boolean; old_until?: Date | null; record_until?: Date | null; copy_until: Date | null }
 export const admitRestored = (url: string, by: Evidence): Promise<string> => withOwner(url, async (c) => {
   await c.query('BEGIN'); await c.query('DELETE FROM database_admissions'); const { name, cluster } = await look(c, url), batch = await write(c, 'restored', name, cluster)
   // In the ledger of every organization: which check it was, up to when it knew, and that nothing was left open.

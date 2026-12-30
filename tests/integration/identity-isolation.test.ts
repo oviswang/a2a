@@ -22,7 +22,7 @@ test('[I05] searching before an org is selected asks for a selection and returns
   await rejects(fixed.call('search_assets', { query: '字幕' }), 'ORG_NOT_SELECTED')
 })
 
-test('[S01] two windows of one connection alternate a hundred requests and each only ever shows its own org', async () => {
+test('[S01] two windows of one connection alternate a hundred requests and each only ever shows its own org', async (t) => {
   const w = await world()
   const studio = await w.session('lin', 'claude_code', 'studio'), guild = await w.session('lin', 'claude_code', 'guild', studio)
   assert.equal(studio.principal.connectionId, guild.principal.connectionId)
@@ -41,7 +41,14 @@ test('[S01] two windows of one connection alternate a hundred requests and each 
   }
   for (let i = 0; i < 50; i++) { await check(studio, 'studio'); await check(guild, 'guild') }
   // And interleaved on the shared connection pool rather than politely one after another.
-  await Promise.all(Array.from({ length: 100 }, (_, i) => (i % 2 ? check(guild, 'guild') : check(studio, 'studio'))))
+  // Not answered in time is neither isolated nor mixed up, so it is counted by itself. A wrong answer fails whatever else happens.
+  for (const n of [1, 5, 10, 25, 50, 100]) {
+    const did = { right: 0, unavailable: 0, refused: 0 }, at = performance.now()
+    await Promise.all(Array.from({ length: n }, async (_, i) => {
+      try { await (i % 2 ? check(guild, 'guild') : check(studio, 'studio')); did.right++ } catch (e: any) { if (e.name === 'AssertionError' || !e.code) throw e; did[e.code === 'UNAVAILABLE' ? 'unavailable' : 'refused']++ }
+    }))
+    t.diagnostic(`${n} at once: ${JSON.stringify(did)}, ${Math.round(performance.now() - at)} ms`); assert.deepEqual(did, { right: n, unavailable: 0, refused: 0 }, `${n} at once: no wrong answer, but not all were answered`)
+  }
 })
 
 test('[S02] versions and links of one org are refused in the other org\'s window exactly as if they did not exist', async () => {

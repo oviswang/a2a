@@ -1,0 +1,62 @@
+/** The recurring look leaves nothing out: more than fits comes with the next look, what a colleague changes is told again, and an answer that got lost can be fetched once more. */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { put, share, submit, world } from './assets-fixtures.ts'
+import { rejects, type Session, type World } from '../harness.ts'
+
+type Obj = Record<string, any>
+const on = (w: World, who: string) => w.connect(who, 'other', { singleOrg: 'studio' }), look = (s: Session, more = {}): Promise<Obj> => s.call('list_waiting', { scheduled: true, ...more }), refs = (r: Obj): string[] => r['items'].map((x: Obj) => x['ref'])
+const propose = async (s: Session, title: string, reviewer?: string): Promise<string> => (await submit(s, share('skill', { title, export_allowed: false, origin: undefined, ...(reviewer ? { reviewer_id: `user_${reviewer}` } : {}), payload: { ...(share('skill')['payload'] as object), steps: `做法 ${title}` } }))).submission_id
+/** As many as somebody would have to send in days, put there directly. */
+const many = async (w: World, like: string, n: number): Promise<string[]> => (await w.sql(`INSERT INTO submissions SELECT (jsonb_populate_record(s, jsonb_build_object('submission_id','sub-many-'||i,'confirmation_id','many-'||i))).* FROM submissions s, generate_series(2,$2::int) i WHERE s.submission_id=$1 RETURNING submission_id`, [like, n])).map((r) => r.submission_id)
+
+test('two, twenty-one and fifty-one named decisions, with room for one, twenty and fifty: all of them come, each once', async () => {
+  for (const [n, limit] of [[2, 1], [21, undefined], [51, 50]] as const) {
+    const w = await world(), lin = await on(w, 'lin'), mei = await on(w, 'mei'), room = limit ? { limit } : {}; await look(mei, { limit: 50 })
+    const first = await propose(lin, '第一份', 'mei'), all = [first, ...await many(w, first, n)], a = await look(mei, room); assert.deepEqual([a['total'], a['items'].length, a['has_more'], !!a['rest']], [n, limit ?? 20, true, true])
+    // Another of their agents, or a service that was started anew: what is left is in the database only.
+    const b = await look(await on(w, 'mei'), room); assert.deepEqual([refs(b).length, b['has_more'], b['just_told']], [n - (limit ?? 20), false, undefined])
+    assert.deepEqual([...refs(a), ...refs(b)].sort(), all.sort()); assert.equal((await look(mei, room))['quiet'], true)
+  }
+})
+test('two agents that look at the same moment tell everything between them and nothing twice; what is theirs to decide comes first', async () => {
+  const w = await world(), lin = await on(w, 'lin'), one = await on(w, 'mei'), two = await on(w, 'mei'); await look(one, { limit: 50 })
+  const helps = await propose(lin, '谁都可以看'), named = [await propose(lin, '点名一', 'mei'), await propose(lin, '点名二', 'mei')]
+  const [a, b] = await Promise.all([look(one, { limit: 1 }), look(two, { limit: 1 })]), c = await look(one, { limit: 1 }); assert.deepEqual([...refs(a!), ...refs(b!)].sort(), named.sort()); assert.deepEqual(refs(c), [helps])
+})
+test('an answer that got lost can be fetched again by the agent that asked, for ten minutes, and is not told twice otherwise', async () => {
+  const w = await world(), lin = await on(w, 'lin'), mei = await on(w, 'mei'); await look(mei, { limit: 50 }); const id = await propose(lin, '甲', 'mei'); assert.deepEqual(refs(await look(mei)), [id])
+  const next = await look(mei); assert.deepEqual([next['quiet'], next['items'], next['just_told'].count], [true, [], 1]); assert.match(next['just_told'].how, /Only if that answer did not arrive/)
+  const cursor = next['just_told'].cursor; assert.deepEqual([refs(await look(mei, { cursor })), refs(await look(mei, { cursor }))], [[id], [id]])
+  const other = await on(w, 'mei'); assert.equal((await look(other))['just_told'], undefined); await rejects(look(other, { cursor }), 'INVALID'); await rejects(look(mei, { cursor: '1' }), 'INVALID')
+  // What may no longer be seen is not in it either.
+  await w.sql(`UPDATE submissions SET status='withdrawn', content=NULL WHERE submission_id=$1`, [id]); assert.deepEqual(refs(await look(mei, { cursor })), [])
+  w.clock = new Date(+w.clock + 11 * 60_000); assert.equal((await look(mei))['just_told'], undefined); await rejects(look(mei, { cursor }), 'INVALID')
+})
+test('what the asker adds is told once to whoever deals with it, their own steps are not, and a second question of a maintainer reaches the asker', async () => {
+  const w = await world(); w.env.orgLearning = 'on'; await w.join('lori', 'studio'); const mei = await on(w, 'mei'), page = await w.session('mei', 'codex', 'studio'), s = await on(w, 'lori'); await look(mei, { limit: 50 }); await look(s, { limit: 50 })
+  const { question_id: id } = await s.confirmed('leave_question', { task_kind: 'cover_review', text: '请复核周三排期是否适用。' }) as Obj; assert.deepEqual(refs(await look(mei)), [id])
+  const version = async () => (await w.sql('SELECT version FROM questions WHERE question_id=$1', [id]))[0].version
+  await page.call('handle_question', { question_id: id, version: await version(), action: 'claim' }); assert.equal((await look(mei))['quiet'], true, 'they took it themselves')
+  await s.confirmed('leave_question', { question_id: id, text: '排期变更为周四，原先的周三作废。' }); const told = await look(mei); assert.deepEqual([refs(told), told['items'][0].duty], [[id], 'yours']); assert.match(told['items'][0].why, /又补充了内容/); assert.ok(!JSON.stringify(told).includes('周四'), 'only that there is something'); assert.equal((await look(mei))['quiet'], true)
+  await page.confirmed('handle_question', { question_id: id, version: await version(), action: 'ask', text: '哪个平台？' }); assert.deepEqual(refs(await look(s)), [id]); assert.equal((await look(s))['quiet'], true); assert.equal((await look(mei))['quiet'], true)
+  await s.confirmed('leave_question', { question_id: id, text: '抖音。' }); assert.deepEqual(refs(await look(mei)), [id]); await page.confirmed('handle_question', { question_id: id, version: await version(), action: 'ask', text: '横屏还是竖屏？' })
+  const again = await look(s); assert.deepEqual(refs(again), [id], 'asked twice between two looks'); assert.match(again['items'][0].why, /又有话要问/)
+  assert.ok(!(await w.sql(`SELECT seen FROM reminders`)).some((r) => /周|抖音|屏/.test(JSON.stringify(r))), 'no text is kept')
+})
+test('what becomes theirs to decide is told, by the way it really happens: the maintainer hands the method over', async () => {
+  const w = await world(); await w.join('kit', 'studio', ['member', 'maintainer']); await w.join('boss', 'studio', ['member', 'owner']); await put(w, 'cut@1', { keeper: 'mei' }); const lin = await on(w, 'lin'), kit = await on(w, 'kit'), id = await propose(lin, '改剪辑')
+  await w.sql(`UPDATE submissions SET asset_id='cut', base_revision=1, purpose='change' WHERE submission_id=$1`, [id]); const before = await look(kit, { limit: 50 }), was = before['items'].find((x: Obj) => x['ref'] === id)
+  await (await w.session('boss', 'codex', 'studio')).confirmed('assign_maintainer', { type: 'asset', id: 'cut', user_id: 'user_kit' }); const now = await look(kit), it = now['items'].find((x: Obj) => x['ref'] === id)
+  assert.deepEqual([was?.group ?? null, it?.group, it?.duty, now['quiet']], [was ? 'act' : null, 'decide', 'yours', false]); assert.equal((await look(kit))['quiet'], true)
+})
+test('what the first full list showed is not told again, a later preview is; what an older service kept still counts', async () => {
+  const w = await world(), mei = await on(w, 'mei'), lin = await on(w, 'lin'), prepare = (title: string) => mei.call('prepare_share', share('skill', { title, export_allowed: false, origin: undefined })); await prepare('待确认')
+  assert.equal((await mei.call('list_waiting', {}) as Obj)['confirmations'].count, 1); assert.equal((await look(mei))['quiet'], true); await prepare('另一份'); assert.equal((await look(mei))['confirmations'].count, 1); assert.equal((await look(mei))['quiet'], true)
+  const id = await propose(lin, '甲'); await w.sql(`UPDATE reminders SET seen=(SELECT array_agg(split_part(x,'#',1)) FROM unnest(seen) x WHERE x NOT LIKE 'last|%')||$1::text WHERE user_id='user_mei'`, [`proposal:${id}`]); assert.equal((await look(mei))['quiet'], true)
+})
+test('somebody who left and came back starts anew, and one who left hears nothing', async () => {
+  const w = await world(); await w.join('ivy', 'studio', ['member', 'maintainer']); const lin = await on(w, 'lin'), ivy = await on(w, 'ivy'), id = await propose(lin, '甲'); assert.ok(refs(await look(ivy, { limit: 50 })).includes(id)); assert.equal((await look(ivy))['quiet'], true)
+  await w.sql(`UPDATE memberships SET status='removed', epoch=epoch+1, ended_at=$1 WHERE user_id='user_ivy' AND org_id='studio'`, [w.clock]); await assert.rejects(look(ivy)); w.clock = new Date(+w.clock + 60_000)
+  await w.sql(`UPDATE memberships SET status='active', epoch=epoch+1, joined_at=$1, ended_at=NULL WHERE user_id='user_ivy' AND org_id='studio'`, [w.clock]); const back = await on(w, 'ivy'); assert.ok(refs(await look(back, { limit: 50 })).includes(id)); assert.equal((await look(back))['quiet'], true)
+})

@@ -62,7 +62,7 @@ try {
   assert.equal(await offered(OWNER, export_id), false); step('旧的导出不能再下载'); assert.equal(back, true); step('撤回过的提问，文字跟着备份回来了（开放之前没有成员能看）')
   assert.equal(await enters(SECOND), true); step('对照（故意关掉启动检查）：备份之后被移除的所有者能进入。只靠暂停挡不住他')
   // So what the operator does before the service is given the new database: once refused while the service runs, then with the service stopped.
-  const said: string[] = [], answers = ['', 'ok'], say = (l: string) => { said.push(l) }
+  const said: string[] = [], answers = ['', 'ok', 'confirmed', 'confirmed', 'confirmed'], say = (l: string) => { said.push(l) }
   assert.equal(await afterRestore(target.href, say, async () => assert.fail('nothing may be asked')), false); assert.match(said.join('\n'), /有服务正连着这个数据库/); step('服务连着时，核对所有者的命令拒绝执行')
   await stop!(); stop = undefined; t = performance.now()
   const listed = await owners(target.href); answers.splice(0, 1, 'close', String(listed.findIndex((o) => o.user_id === `user_${SECOND}`) + 1), 'remove')

@@ -22,7 +22,7 @@ const number = async (org: string, user: string) => String((await owners(p.sourc
 const operator = (...answers: string[]) => new Promise<{ code: number | null; said: string }>((done) => {
   const s = spawn('bash', ['scripts/operator.sh', 'after-restore'], { cwd: new URL('../..', import.meta.url).pathname, env: { PATH: `${home}:${process.env['PATH']}`, HOME: home, LANG: 'C.UTF-8' } }); let said = ''
   for (const o of [s.stdout, s.stderr]) o.on('data', (d) => { said += d })
-  s.on('close', (code) => done({ code, said })); s.stdin.end(`${p.source}?sslmode=disable\n\nnone\n${answers.map((a) => `${a}\n`).join('')}`)
+  s.on('close', (code) => done({ code, said })); s.stdin.end(`${p.source}?sslmode=disable\n\nnone\n\n${answers.map((a) => `${a}\n`).join('')}`)
 })
 
 before(async () => {
@@ -49,21 +49,21 @@ test('what the host recovered still lets everybody in: it is closed only after a
   assert.deepEqual(await sql(`SELECT count(*)::int AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relrowsecurity AND NOT relforcerowsecurity`), [{ n: 0 }], 'the owner of the tables is bound by the rules again')
 })
 test('nothing but the number of an owner and the word remove changes anything; addresses are never shown in full', async () => {
-  const all = await everything(), n = await number('one', 'p2'), { done, said } = await talk('9', 'x', '', '0', n, 'no', n, '', 'ok')
+  const all = await everything(), n = await number('one', 'p2'), { done, said } = await talk('9', 'x', '', '0', n, 'no', n, '', 'ok', 'confirmed', 'confirmed')
   assert.equal(done, true); assert.deepEqual(await everything(), all); assert.match(said, /最后一条操作记录：/); assert.match(said, /· o\*\*\*@demo\.invalid · \d{4}-/); assert.doesNotMatch(said, /one-p\d@/); assert.equal(masked(null), '没有邮箱')
 })
 test('an owner who was removed after the copy is removed again, from that organization alone, and the ledger says who did it', async () => {
-  const two = await permissions('two'), { done, said } = await talk(await number('one', 'p2'), 'remove', 'ok'); assert.equal(done, true); assert.match(said, /✓ 已移除[^]*现在能进入的只有下面 2 位所有者/)
+  const two = await permissions('two'), { done, said } = await talk(await number('one', 'p2'), 'remove', 'ok', 'confirmed'); assert.equal(done, true); assert.match(said, /“演练组织 two”（two）已经确认过/); assert.match(said, /✓ 已移除[^]*现在能进入的只有下面 2 位所有者/)
   const one = await permissions('one'); assert.equal(one['p2'], 'removed'); assert.equal(one['p1'], 'member,maintainer,owner'); assert.deepEqual(await permissions('two'), two)
   assert.deepEqual(await sql(`SELECT actor, detail FROM audit_log WHERE org_id='one' AND action='member.removed' AND object_ref='user:user_one-p2'`), [{ actor: 'operator', detail: { after_restore: true } }])
 })
 test('the only owner goes when a member takes over, and not otherwise', async () => {
   const all = await everything(), n = await number('two', 'p1')
   assert.match((await talk(n, '', n, 'one-p1@demo.invalid', n, 'two-p1@demo.invalid', n, 'two-p3@demo.invalid', 'no', 'ok')).said, /唯一的所有者[^]*没有移除[^]*没有其他成员用这个邮箱[^]*没有其他成员用这个邮箱[^]*交给接手的人[^]*没有移除/); assert.deepEqual(await everything(), all)
-  const o = await operator(n, 'TWO-P3@demo.invalid', 'remove', 'ok'); assert.equal(o.code, 0, o.said); assert.match(o.said, /这次是恢复出来的新库[^]*✓ 旧的连接和邀请都已失效[^]*✓ 已移除[^]*✓ 核对完了[^]*把刚才加入的 IP/); assert.doesNotMatch(o.said, /@demo\.invalid[^]*p3@|postgres(ql)?:\/\/\w/)
+  const o = await operator(n, 'TWO-P3@demo.invalid', 'remove', 'ok', 'confirmed'); assert.equal(o.code, 0, o.said); assert.match(o.said, /这次是恢复出来的新库[^]*✓ 旧的连接和邀请都已失效[^]*✓ 已移除[^]*✓ 核对完了[^]*把刚才加入的 IP/); assert.doesNotMatch(o.said, /@demo\.invalid[^]*p3@|postgres(ql)?:\/\/\w/)
   const now = await permissions('two'); assert.equal(now['p1'], 'removed'); assert.match(now['p3']!, /member.*owner/); assert.equal(await paused(p.source), 2, 'still closed to everybody else')
 })
 test('the same command goes on with a database restored from a file, without closing it twice', async () => {
   const file = join(home, 'copy.dump'), target = new URL(p.source); target.pathname = `/${p.to}`; await dump(p.source, file); assert.equal(await restore(target.href, file), 2)
-  const said: string[] = [], answers = ['ok']; assert.equal(await afterRestore(target.href, (l) => said.push(l), async (q) => { said.push(q); return answers.shift() ?? null }), true); assert.doesNotMatch(said.join('\n'), /close/)
+  const said: string[] = [], answers = ['ok', 'confirmed', 'confirmed']; assert.equal(await afterRestore(target.href, (l) => said.push(l), async (q) => { said.push(q); return answers.shift() ?? null }), true); assert.doesNotMatch(said.join('\n'), /close/)
 })

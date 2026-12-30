@@ -240,9 +240,11 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
 /** The only way any transport runs an operation: authorize → validate → once-only → act → audit, in one transaction. */
 export async function execute<T = any>(env: Env, principal: Principal, op: Op, input: unknown, opts: CallOptions = {}): Promise<Result<T>> {
   const requestId = opts.requestId ?? newId('req'), seen: { org: string | null } = { org: null }, most = op.lookup?.((input ?? {}) as Record<string, unknown>), ms = most?.all ?? most?.work, until = opts.until ?? (ms && Date.now() + ms)
+  let began = false
   input = structuredClone(input)                             // previews add what they showed; the caller's object stays as it was
   try {
     const data = await env.db.tx({ user: principal.userId }, async (tx) => {
+      began = true
       const intentId = op.confirm ? opts.intentId : undefined
       const ctx = await authorize(env, tx, principal, op, input, requestId, seen, intentId !== undefined)
       if (!goesOn(op)) await refuseWhenStopped(tx)
@@ -320,8 +322,10 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
     return { data: data as T, request_id: requestId }
   } catch (e) {
     const err = e instanceof AppError ? e : fromDatabase(e) ?? unexpected(e)
+    // Not answered is no refusal: whether it waited for a connection or ran out of time at work tells the operator which of the two is short.
+    const late: { phase?: string } = e !== err && err.code === 'UNAVAILABLE' ? { phase: began ? 'work' : 'connection' } : {}
     // Refused access is attributable, by identifiers only, so that repeated attempts can be noticed.
-    env.log('op.failed', { op: op.name, code: err.code, request_id: requestId, ...(REFUSALS.has(err.code) ? { connection_id: principal.connectionId, org_id: seen.org } : {}) })
+    env.log('op.failed', { op: op.name, code: err.code, request_id: requestId, ...(late.phase ? { phase: late.phase } : {}), ...(REFUSALS.has(err.code) ? { connection_id: principal.connectionId, org_id: seen.org } : {}) })
     throw e !== err && (err.code === 'UNAVAILABLE' || err.code === 'INTERNAL') ? unanswered(op, input, err) ?? err : err
   }
 }
