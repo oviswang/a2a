@@ -119,6 +119,7 @@ export async function shutOut(url: string): Promise<number> {
     await migrate(url, 'up')                         // the changes below need today's tables
     await force(url, false)                          // migration 040 puts FORCE back on, and so may others
     await withClient(url, (c) => c.query(`BEGIN;
+      DELETE FROM database_admissions;                                                    -- whatever was cleared was the database that this is a copy of
       DELETE FROM oauth_store; DELETE FROM web_sessions;                                  -- a backup file has none; a recovery by the host brings them all
       UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=now() WHERE status='active';
       UPDATE contexts SET closed_at=now() WHERE closed_at IS NULL;

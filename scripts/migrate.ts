@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import type { Tx } from '#core/db.ts'
 import { sha256 } from '#core/util.ts'
+import { admitFirst } from './admission.ts'
 
 const dir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
 const list = () => readdirSync(dir).filter((f) => f.endsWith('.up.sql')).sort().map((f) => f.replace('.up.sql', ''))
@@ -64,5 +65,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const url = process.env['MIGRATE_DATABASE_URL'] ?? process.env['DATABASE_URL']
   if (!url) { console.error('Set DATABASE_URL or MIGRATE_DATABASE_URL'); process.exit(2) }
   const dirn = (process.argv[2] ?? 'up') as 'up'
-  try { console.log((await migrate(url, dirn, Number(process.argv[3] ?? 1))).join('\n') || 'nothing to do') } catch (e) { console.error((e as Error).message); process.exit(1) }
+  try {
+    console.log((await migrate(url, dirn, Number(process.argv[3] ?? 1))).join('\n') || 'nothing to do')
+    // A new database, or the one in use, may be used from here on. A copy may not, and the service says so.
+    if (dirn === 'up' && ['none', 'copy', 'moved'].includes(await admitFirst(url))) console.error('注意：这个数据库还没有启用，新版服务不会在它上面启动。它要是恢复或复制出来的，请先运行 bash scripts/operator.sh after-restore；要是一直在使用的那个库，请运行 bash scripts/operator.sh admit。')
+  } catch (e) { console.error((e as Error).message); process.exit(1) }
 }

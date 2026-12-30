@@ -486,9 +486,9 @@ export async function leave(c: Ctx) {
 }
 /**
  * For the operator after a restore, never for a client: ends the membership of an owner who was removed after the copy was made. `next`: a member who owns the organization
- * from now on, needed when nobody else does. The caller's scope is the person removed, so the ledger names the operator itself.
+ * from now on, needed when nobody else does. `stays`: only ownership ends. The caller's scope is the person removed, so the ledger names the operator itself.
  */
-export async function removeRestored(c: Ctx, next: string | null): Promise<void> {
+export async function removeRestored(c: Ctx, next: string | null, stays = false): Promise<void> {
   await holdProposals(c, c.user.id)
   const members = await lockMembers(c), id = c.user.id
   if (!members.get(id)?.['permissions'].includes('owner')) return notFound()
@@ -499,6 +499,8 @@ export async function removeRestored(c: Ctx, next: string | null): Promise<void>
       await c.tx.run(`UPDATE memberships SET permissions=permissions||'{owner}', epoch=epoch+1 WHERE org_id=$1 AND user_id=$2`, [c.org.id, next]); await note('member.permissions', `user:${next}`)
     }
   } else keepAnOwner(members, id)
+  // Not removed after the copy but made an ordinary member: they keep working, without what only an owner may do.
+  if (stays) { await c.tx.run(`UPDATE memberships SET permissions=array_remove(permissions,'owner'), epoch=epoch+1 WHERE org_id=$1 AND user_id=$2`, [c.org.id, id]); await note('member.permissions', `user:${id}`); return }
   await endMembership(c, id, 'removed'); await note('member.removed', `user:${id}`)
 }
 const leaveOrg = defineOp<{ org_id: string }, unknown>({

@@ -11,6 +11,7 @@ import { Db } from '#core/db.ts'
 import { AppError } from '#core/errors.ts'
 import type { Env } from '#core/types.ts'
 import { removeOwnerRestored } from '#domain/connect.ts'
+import { admitRestored, SERVICES } from './admission.ts'
 import { paused, READING, shutOut, withClient } from './backup.ts'
 
 const time = (d: Date): string => `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`
@@ -18,17 +19,15 @@ const time = (d: Date): string => `${d.toISOString().slice(0, 16).replace('T', '
 export const masked = (email: string | null): string => email ? email.replace(/^(.)[^@]*/u, '$1***') : '没有邮箱'
 export interface Owner { org_id: string; org: string; user_id: string; alias: string; email: string | null; joined_at: Date }
 
-/** Services connected to this database now. Their login may become a2a_app; a superuser may become anybody and says nothing. */
-export const inUse = (url: string): Promise<number> => withClient(url, async (c) => (await c.query(`SELECT count(*)::int AS n FROM pg_stat_activity a JOIN pg_roles r ON r.oid=a.usesysid
-  WHERE a.datname=current_database() AND a.pid<>pg_backend_pid() AND a.usename<>current_user AND NOT r.rolsuper AND pg_has_role(r.oid,'a2a_app','MEMBER')`)).rows[0].n)
+export const inUse = (url: string): Promise<number> => withClient(url, async (c) => (await c.query(SERVICES)).rows[0].n)
 export const owners = (url: string): Promise<Owner[]> => withClient(url, async (c) => (await c.query(`SELECT m.org_id, o.name AS org, m.user_id, m.alias, u.verified_email AS email, m.joined_at FROM memberships m JOIN orgs o ON o.id=m.org_id JOIN users u ON u.id=m.user_id
   WHERE m.status='active' AND 'owner'=ANY(m.permissions) ORDER BY o.created_at, o.id, m.joined_at, m.user_id`)).rows, READING)
 /** The last thing the ledger knows of: whatever happened later is missing here. */
 const until = (url: string): Promise<Date | null> => withClient(url, async (c) => (await c.query('SELECT max(at) AS at FROM audit_log')).rows[0].at, READING)
 const members = (url: string, org: string, email: string): Promise<{ user_id: string }[]> => withClient(url, async (c) => (await c.query(`SELECT m.user_id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=$1 AND m.status='active' AND lower(u.verified_email)=lower($2)`, [org, email])).rows, READING)
-export async function remove(url: string, o: Pick<Owner, 'org_id' | 'user_id'>, next: string | null): Promise<void> {
+export async function remove(url: string, o: Pick<Owner, 'org_id' | 'user_id'>, next: string | null, stays = false): Promise<void> {
   const db = new Db(url, 1), env = { db, now: () => new Date(), log: () => {} } as unknown as Env
-  try { await removeOwnerRestored(env, o.user_id, o.org_id, next) } finally { await db.close() }
+  try { await removeOwnerRestored(env, o.user_id, o.org_id, next, stays) } finally { await db.close() }
 }
 
 const LIVE = '✗ 有服务正连着这个数据库，说明它正在使用，不是刚恢复、还没有启用的库。什么都没有改动。\n请核对粘贴的是新库的 External Database URL。如果已经把服务指向了新库，先在 Render 暂停服务 a2a-api，再运行同一条命令。'
@@ -49,22 +48,27 @@ export async function afterRestore(url: string, say: (line: string) => void, ask
     say(`\n现在能进入的只有下面 ${all.length} 位所有者。上面那个时间之后才被移除、退出或收回所有者权限的人，也会在里面：`)
     all.forEach((o, i) => { if (o.org_id !== last) say(`\n${o.org}（${o.org_id}）`); last = o.org_id; say(`  ${i + 1}. ${o.alias} · ${masked(o.email)} · ${o.joined_at.toISOString().slice(0, 10)} 加入`) })
     say('\n拿不准的，先问这个组织的其他所有者，不要猜。')
-    const said = (await ask('有人不该再是所有者，就输入他前面的数字。全部正确，就输入 ok。然后按回车：'))?.trim()
+    const said = (await ask('有人已经离开，就输入他前面的数字，例如 2。只是不再当所有者、人还在，就在数字后面加 member，例如 2 member。全部正确，就输入 ok。然后按回车：'))?.trim()
     if (said === undefined) { say('\n✗ 还没有核对完。先不要让服务使用这个库。再运行同一条命令可以接着核对。'); return false }
-    if (said.toLowerCase() === 'ok') return true
-    const o = /^\d{1,6}$/.test(said) ? all[Number(said) - 1] : undefined
+    if (said.toLowerCase() === 'ok') {
+      if (!await free()) return false
+      await paused(url)      // read back once more: nothing may have opened in the meantime
+      say(`✓ 已记下核对结果，编号 ${await admitRestored(url)}。没有这条记录，服务不会在这个库上启动。`); return true
+    }
+    const [, n, only] = /^(\d{1,6})(\s*member)?$/i.exec(said) ?? [], o = n ? all[Number(n) - 1] : undefined, stays = !!only
     if (!o) { if (said) say('没有这个数字，什么都没有改动。'); continue }
     let next: string | null = null
     if (!all.some((x) => x.org_id === o.org_id && x.user_id !== o.user_id)) {
-      const email = (await ask(`${o.alias} 是“${o.org}”唯一的所有者。输入接手的人的邮箱，他要已经是这个组织的成员。不移除就直接按回车：`))?.trim()
+      const email = (await ask(`${o.alias} 是“${o.org}”唯一的所有者。输入接手的人的邮箱，他要已经是这个组织的成员。不改就直接按回车：`))?.trim()
       if (!email) { say('没有移除，什么都没有改动。'); continue }
       const found = (await members(url, o.org_id, email)).filter((m) => m.user_id !== o.user_id)
       if (found.length !== 1) { say(found.length ? '这个邮箱在组织里有几个账号，不能确定是哪一个。什么都没有改动。' : '这个组织里没有其他成员用这个邮箱。什么都没有改动。'); continue }
       next = found[0]!.user_id
     }
-    if ((await ask(`把 ${o.alias} · ${masked(o.email)} 从“${o.org}”移除${next ? '，并把所有者交给接手的人' : ''}。确定就输入 remove 再按回车：`))?.trim() !== 'remove') { say('没有移除，什么都没有改动。'); continue }
+    const word = stays ? 'member' : 'remove', who = `${o.alias} · ${masked(o.email)}`
+    if ((await ask(`${stays ? `让 ${who} 留在“${o.org}”，但不再是所有者` : `把 ${who} 从“${o.org}”移除`}${next ? '，并把所有者交给接手的人' : ''}。确定就输入 ${word} 再按回车：`))?.trim() !== word) { say(stays ? '什么都没有改动。' : '没有移除，什么都没有改动。'); continue }
     if (!await free()) return false
-    try { await remove(url, o, next); say(`✓ 已移除 ${o.alias}。他进不了“${o.org}”，他的其他组织不受影响。`) } catch (e) { if (!(e instanceof AppError)) throw e; say(`✗ 没有移除：${e.message}`) }
+    try { await remove(url, o, next, stays); say(stays ? `✓ ${o.alias} 不再是“${o.org}”的所有者，其他权限不变。` : `✓ 已移除 ${o.alias}。他进不了“${o.org}”，他的其他组织不受影响。`) } catch (e) { if (!(e instanceof AppError)) throw e; say(`✗ 没有移除：${e.message}`) }
   }
 }
 

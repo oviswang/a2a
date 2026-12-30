@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { session, visitors, type Tokens } from '#service/testing.ts'
+import { admitFirst } from './admission.ts'
 import { afterRestore, owners } from './after-restore.ts'
 import { dump, restore } from './backup.ts'
 import { freePort, ROOT, runService, settings } from './local-service.ts'
@@ -22,14 +23,14 @@ const folder = mkdtempSync(join(tmpdir(), 'a2a-drill-')); chmodSync(folder, 0o70
 const who = (n: number) => PERSON('org', n), OWNER = who(1), SECOND = who(2), LEFT = who(4), STAYS = who(6), WORDS = '这句话后来撤回了'
 const step = (s: string) => console.log(`✓ ${s}`), seconds = (from: number) => `${((performance.now() - from) / 1000).toFixed(1)} 秒`
 const c = new pg.Client({ connectionString: admin }); await c.connect()
-const shape = await likeProduction(c, admin); let stop: (() => Promise<void>) | undefined
+const shape = await likeProduction(c, admin); assert.equal(await admitFirst(shape.source), 'new'); let stop: (() => Promise<void>) | undefined
 const look = async (db: string, text: string, values: unknown[] = []): Promise<any[]> => { const x = new pg.Client({ connectionString: shape.at(db) }); await x.connect(); try { return (await x.query(text, values)).rows } finally { await x.end() } }
 try {
   const sql = new pg.Client({ connectionString: shape.at(shape.from) }); await sql.connect(); await fill(sql, { org: 'org', people: 6, capabilities: 2, assets: 30, revisions: 2 })
   await sql.query(`INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,status,created_by) SELECT org_id,'own','own',purposes,true,true,true,true,valid_from,'active',created_by FROM licenses WHERE status='active' LIMIT 1`)
   await sql.query(`SET session_replication_role=replica`); await sql.query(`UPDATE asset_versions SET license_id='own', rights='own' WHERE asset_id='a3'`); await sql.query(`UPDATE memberships SET permissions='{member,maintainer,owner}' WHERE user_id=$1`, [`user_${SECOND}`]); await sql.end()
-  const origin = `http://127.0.0.1:${await freePort()}`, env = { ...settings(origin, folder), ORG_LEARNING: 'on' }; let v = visitors(origin)
-  const start = async (login: string) => { stop = await runService({ ...env, DATABASE_URL: login }, folder); v = visitors(origin) }
+  const origin = `http://127.0.0.1:${await freePort()}`, env = { ...settings(origin, folder), ORG_LEARNING: 'on', CHECK_DATABASE: '1' }; let v = visitors(origin)
+  const start = async (login: string, checked = '1') => { stop = await runService({ ...env, CHECK_DATABASE: checked, DATABASE_URL: login }, folder); v = visitors(origin) }
   type Client = Tokens & { handle: string }
   const sign = async (user: string): Promise<Client> => { const t = await v.authorize({ user, clientName: 'Codex', scope: 'a2a a2a:session' }); return { ...t, handle: await session(v, user, t.accessToken, 'org') } }
   const call = (t: Client, name: string, body: object) => v.http(t.accessToken, name, { ...body }, { 'a2a-context': t.handle }), must = async (t: Client, name: string, input: object = {}) => { const r = await call(t, name, { input }); assert.equal(r.status, 200, `${name}: ${JSON.stringify(r.body)}`); return r.body['data'] }
@@ -52,11 +53,14 @@ try {
   // The database is lost here.
   const down = performance.now(); await stop!(); stop = undefined
   const target = new URL(shape.source); target.pathname = `/${shape.to}`; t = performance.now(); await restore(target.href, file); Object.assign(took, { 恢复并核对已暂停: seconds(t) })
-  const login = new URL(shape.login); login.pathname = `/${shape.to}`; t = performance.now(); await start(login.href); Object.assign(took, { 启动服务: seconds(t) })
+  const login = new URL(shape.login); login.pathname = `/${shape.to}`; t = performance.now()
+  await assert.rejects(start(login.href), /has not been cleared for use/); step('没有核对就把服务指向恢复出来的库：服务拒绝启动，谁都进不来')
+  // Only here, to show what the check is for: the service is started without it.
+  await start(login.href, ''); Object.assign(took, { 启动服务: seconds(t) })
   const back = JSON.stringify(await look(shape.to, 'SELECT * FROM question_events')).includes(WORDS)
   assert.deepEqual([await enters(LEFT), await enters(STAYS)], [false, false]); step('服务起来后、所有者开放之前：离开的人和其他成员都进不来')
   assert.equal(await offered(OWNER, export_id), false); step('旧的导出不能再下载'); assert.equal(back, true); step('撤回过的提问，文字跟着备份回来了（开放之前没有成员能看）')
-  assert.equal(await enters(SECOND), true); step('没有核对所有者就开放的话：备份之后被移除的所有者能进入。暂停挡不住他')
+  assert.equal(await enters(SECOND), true); step('对照（故意关掉启动检查）：备份之后被移除的所有者能进入。只靠暂停挡不住他')
   // So what the operator does before the service is given the new database: once refused while the service runs, then with the service stopped.
   const said: string[] = [], answers = ['', 'ok'], say = (l: string) => { said.push(l) }
   assert.equal(await afterRestore(target.href, say, async () => assert.fail('nothing may be asked')), false); assert.match(said.join('\n'), /有服务正连着这个数据库/); step('服务连着时，核对所有者的命令拒绝执行')

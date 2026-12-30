@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { Db } from '#core/db.ts'
+import { assertAdmitted } from '../../scripts/admission.ts'
 import { pendingMigrations } from '../../scripts/migrate.ts'
 import type { Env } from '#core/types.ts'
 import { Alerts, webhook } from './alerts.ts'
@@ -21,6 +22,7 @@ async function main() {
   if (config.production) await db.assertSafeLogin()
   const pending = await db.tx({}, pendingMigrations)
   if (pending.length) throw new Error(`The database is missing migrations: ${pending.join(', ')}. Run scripts/migrate.ts up with the owner's login first`)
+  if (config.production || process.env['CHECK_DATABASE']) await assertAdmitted(db, config.databaseUrl)
   const usage = new UsageMeter(env), app = createApp(env, config, undefined, usage)
   // The demo sign-in asks for no password, so nothing outside this machine may reach it, whatever Host it sends.
   const at = { port: config.port, ...(config.devLogin ? { host: new URL(config.appOrigin).hostname === '[::1]' ? '::1' : '127.0.0.1' } : {}) }

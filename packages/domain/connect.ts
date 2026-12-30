@@ -127,7 +127,7 @@ const leaving = (ctx: Ctx, orgId: string): Promise<Leaving> => insideOwn(ctx, or
 const stillIn = async (ctx: Ctx, orgId: string): Promise<boolean> => ((await ctx.tx.one('SELECT status FROM memberships WHERE org_id=$1 AND user_id=$2', [orgId, ctx.user.id])) ?? notFound())['status'] === 'active'
 export const viewLeaving = (env: Env, userId: string, orgId: string): Promise<Leaving | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => (await stillIn(ctx, orgId) ? leaving(ctx, orgId) : null))
 /** Only for scripts/after-restore.ts, which the operator runs before any service uses the restored database. */
-export const removeOwnerRestored = (env: Env, userId: string, orgId: string, next: string | null): Promise<void> => asPerson(env, userId, NO_CONNECTION, (ctx) => insideOwn(ctx, orgId, true, (c) => removeRestored(c, next)))
+export const removeOwnerRestored = (env: Env, userId: string, orgId: string, next: string | null, stays = false): Promise<void> => asPerson(env, userId, NO_CONNECTION, (ctx) => insideOwn(ctx, orgId, true, (c) => removeRestored(c, next, stays)))
 /** Leaves with everything the page showed, or not at all. A second press finds them gone already, which is what they wanted. */
 export const leaveHere = (env: Env, userId: string, orgId: string, seen: string): Promise<{ org_name: string } | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
   if (!await stillIn(ctx, orgId)) return null

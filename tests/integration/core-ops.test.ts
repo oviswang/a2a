@@ -13,6 +13,7 @@ import { devJwks } from '#service/config.ts'
 import { newId } from '#core/util.ts'
 import { claimed, idsOf, outcomes, why } from '../../scripts/acceptance-cases.ts'
 import { dump, restore, withClient } from '../../scripts/backup.ts'
+import { admitSame } from '../../scripts/admission.ts'
 import { serviceLogin } from '../../scripts/service-login.ts'
 import { migrate, pendingMigrations } from '../../scripts/migrate.ts'
 import { fill, likeProduction } from '../../scripts/synthetic.ts'
@@ -52,6 +53,8 @@ test('the service login owns nothing, sees nothing on its own, and works; the ta
   const { NODE_ENV: _, ...forgotten } = { ...PROD, DATABASE_URL: as.toString() }
   const refused = startService(forgotten); assert.equal(await refused.exit, 1); assert.match(refused.output(), /bypass row level security/)
   await w.sql(`ALTER TABLE asset_versions OWNER TO CURRENT_USER`)
+  const copy = startService(PROD); assert.equal(await copy.exit, 1); assert.match(copy.output(), /has not been cleared for use/)
+  assert.equal(await admitSame(w.url, () => {}, async () => 'same'), true)
   const ok = startService(PROD); await ok.started(); ok.p.kill('SIGTERM'); assert.equal(await ok.exit, 0)
 })
 
