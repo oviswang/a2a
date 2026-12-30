@@ -50,7 +50,7 @@ test('[A02] ten concurrent commits of one confirmation make one proposal with on
     await lin.approve(p.intent_id)
     const key = newId('key')
     const receipts = await Promise.all(Array.from({ length: 10 }, () => lin.call('commit_share', { intent_id: p.intent_id }, { idempotencyKey: sameKey ? key : newId('key') })))
-    for (const r of receipts) assert.deepEqual(r, receipts[0])
+    assert.equal(receipts.filter((r) => r.offer).length <= 1, true, 'the person is asked about Fridays at most once'); for (const r of receipts) delete r.offer; for (const r of receipts) assert.deepEqual(r, receipts[0])
     assert.equal(await count(w, 'submissions WHERE confirmation_id=$1', p.intent_id), 1)
     assert.equal(receipts[0].digest, p.digest)
     // Changed payload: another digest, another intent under the same key, or another preview under the same key.

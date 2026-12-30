@@ -2333,5 +2333,8 @@
  "All of the text is erased for good. Whoever asked sees that it was erased and can write it again.": "글이 모두 영구적으로 삭제됩니다. 질문한 사람은 글이 삭제된 것을 볼 수 있고, 다시 작성할 수 있습니다.",
  "The text of all {1} questions that are dealt with together is erased.": "함께 처리하는 질문 {1}개의 글이 모두 삭제됩니다.",
  "Yes, reject and delete": "네, 거절하고 삭제합니다",
- "Answer a colleague, or send back or reject a proposal": "동료에게 답변하거나 제안을 반려 또는 거절"
+ "Answer a colleague, or send back or reject a proposal": "동료에게 답변하거나 제안을 반려 또는 거절",
+ "To hear whether anything needs you, ask your agent:": "처리할 일이 있는지 알고 싶으면 에이전트에게 이렇게 물어보세요:",
+ "What is waiting for me?": "내가 처리할 일이 뭐가 있어?",
+ "To hear whether anything needs them, the person can ask: “What is waiting for me?”": "처리할 일이 있는지 알고 싶은 사람은 이렇게 물어볼 수 있습니다: ‘내가 처리할 일이 뭐가 있어?’"
 }

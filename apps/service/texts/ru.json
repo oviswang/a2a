@@ -2411,5 +2411,8 @@
  "All of the text is erased for good. Whoever asked sees that it was erased and can write it again.": "Весь текст будет удалён навсегда. Автор вопроса увидит, что текст удалён, и сможет написать его заново.",
  "The text of all {1} questions that are dealt with together is erased.": "Будет удалён текст всех вопросов, которые рассматриваются вместе (всего: {1}).",
  "Yes, reject and delete": "Да, отклонить и удалить",
- "Answer a colleague, or send back or reject a proposal": "Ответить коллеге, вернуть или отклонить предложение"
+ "Answer a colleague, or send back or reject a proposal": "Ответить коллеге, вернуть или отклонить предложение",
+ "To hear whether anything needs you, ask your agent:": "Чтобы узнать, ждёт ли вас что-нибудь, спросите агента:",
+ "What is waiting for me?": "Что требует моего внимания?",
+ "To hear whether anything needs them, the person can ask: “What is waiting for me?”": "Чтобы узнать, ждёт ли что-нибудь, человек может спросить: «Что требует моего внимания?»"
 }

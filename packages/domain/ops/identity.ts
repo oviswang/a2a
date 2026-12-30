@@ -127,7 +127,7 @@ const whoami = defineOp({
     return {
       user_id: ctx.user.id, alias: ctx.user.alias, email: ctx.user.email,
       connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: fixed, automatic_lookup: lookup(ctx.env, ctx.connection.clientKind, ctx.connection.autoLookupAt, org ? org['auto_suggest'] : null) },
-      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env), ...(org ? { note: ctx.connection.autoLookupAt && org['auto_suggest'] && !ctx.env.lookupOffFor?.has(ctx.connection.clientKind) ? '连接好了。照常工作就行。' : `连接好了。这个连接只在本人要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。自动查找在 ${manageUrl(ctx.env)} 设置。` } : {}),
+      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env), ...(org ? { note: ctx.connection.autoLookupAt && org['auto_suggest'] && !ctx.env.lookupOffFor?.has(ctx.connection.clientKind) ? '连接好了。照常工作就行。想知道有没有事，就问：“有什么等我处理？”。' : `连接好了。这个连接只在本人要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。自动查找在 ${manageUrl(ctx.env)} 设置。` } : {}),
       ...(fixed && !await byCompanion(ctx) ? await insideOwn(ctx, fixed.org_id, false, async (c) => (await shut(c) ? {} : newsInPassing(c))) : {}),
     }
   },

@@ -2333,5 +2333,8 @@
  "All of the text is erased for good. Whoever asked sees that it was erased and can write it again.": "文章はすべて完全に消去され、元に戻せません。質問した人には消去されたことが表示され、もう一度書くことができます。",
  "The text of all {1} questions that are dealt with together is erased.": "まとめて対応している {1} 件の質問すべての文章が消去されます。",
  "Yes, reject and delete": "はい、却下して削除します",
- "Answer a colleague, or send back or reject a proposal": "同僚に回答する、または提案を差し戻す・却下する"
+ "Answer a colleague, or send back or reject a proposal": "同僚に回答する、または提案を差し戻す・却下する",
+ "To hear whether anything needs you, ask your agent:": "対応が必要なことがあるか知りたいときは、エージェントにこう聞いてください：",
+ "What is waiting for me?": "私の対応を待っていることはある？",
+ "To hear whether anything needs them, the person can ask: “What is waiting for me?”": "対応が必要なことがあるか知りたいとき、ユーザーは「私の対応を待っていることはある？」と聞けます。"
 }

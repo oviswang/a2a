@@ -384,7 +384,7 @@ table{width:100%;border-collapse:collapse;margin:0 0 22px;font-size:15px}th,td{t
 .links{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:28px}.facts .links{margin:0}.links a{display:inline-block;padding:9px 0;min-height:44px}
 details.text{border:1px solid var(--line);border-radius:12px;padding:4px 16px}details.text:has(input[name=yes]:checked){border-color:var(--lime)}details.text>summary{overflow-wrap:anywhere}details.text>summary small{display:block;color:var(--soft);font-size:14px}details.text>summary strong{font-weight:600}details.text:has(input[name=yes]:checked)>summary strong::after{content:" ✓"}
 /* One press marks all of it, so that nobody has to find where it begins and ends. */
-.copy{border:1px solid var(--edge);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
+p.copy{white-space:pre-line}.copy{border:1px solid var(--edge);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .warn>:last-child{margin-bottom:0}.warn+.note{margin-top:16px}.warn ul{margin-bottom:14px}
 /* On a page that runs from right to left, what somebody wrote runs its own way, line by line. All of it begins at the right, below its label. Codes and addresses always run from left to right. */
 [dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,pre,.said,.copy){text-align:-webkit-match-parent;text-align:match-parent}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}

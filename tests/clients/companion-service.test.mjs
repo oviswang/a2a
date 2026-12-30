@@ -44,7 +44,7 @@ for (const [name, client] of [['Claude Code', CLAUDE], ['Codex', CODEX]]) test(`
   assert.equal(p.status, 'confirmation_required', JSON.stringify(p))
   assert.equal((await s.call('commit_share', { intent_id: p.intent_id })).code, 'CONFIRMATION_REQUIRED', 'only the trusted page can confirm')
   await service.approvePage('lin', p.confirm_url)
-  const done = await s.call('commit_share', { intent_id: p.intent_id })
+  const { offer: _once, ...done } = await s.call('commit_share', { intent_id: p.intent_id }) // given to a person the first time only
   assert.equal(done.status, 'submitted')
   assert.deepEqual(await s.call('commit_share', { intent_id: p.intent_id }), done)
 })

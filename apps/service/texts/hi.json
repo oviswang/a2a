@@ -2359,5 +2359,8 @@
  "All of the text is erased for good. Whoever asked sees that it was erased and can write it again.": "सारा टेक्स्ट हमेशा के लिए मिटा दिया जाएगा। सवाल पूछने वाले को दिखेगा कि टेक्स्ट मिटा दिया गया है, और वे उसे फिर से लिख सकते हैं।",
  "The text of all {1} questions that are dealt with together is erased.": "साथ में निपटाए जा रहे सभी {1} सवालों का टेक्स्ट मिटा दिया जाएगा।",
  "Yes, reject and delete": "हाँ, अस्वीकार करें और मिटाएँ",
- "Answer a colleague, or send back or reject a proposal": "सहकर्मी को जवाब दें, या प्रस्ताव लौटाएँ या अस्वीकार करें"
+ "Answer a colleague, or send back or reject a proposal": "सहकर्मी को जवाब दें, या प्रस्ताव लौटाएँ या अस्वीकार करें",
+ "To hear whether anything needs you, ask your agent:": "आपके लिए कोई काम बाकी है या नहीं, यह जानने के लिए अपने एजेंट से पूछें:",
+ "What is waiting for me?": "मेरे लिए कौन-से काम बाकी हैं?",
+ "To hear whether anything needs them, the person can ask: “What is waiting for me?”": "कोई काम बाकी है या नहीं, यह जानने के लिए व्यक्ति पूछ सकता है: “मेरे लिए कौन-से काम बाकी हैं?”"
 }

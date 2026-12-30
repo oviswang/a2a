@@ -2463,5 +2463,8 @@
  "All of the text is erased for good. Whoever asked sees that it was erased and can write it again.": "يُحذف النص كله نهائيًا. سيرى صاحب السؤال أن النص حُذف، ويمكنه كتابته من جديد.",
  "The text of all {1} questions that are dealt with together is erased.": "يُحذف نص جميع الأسئلة التي تُعالَج معًا، وعددها {1}.",
  "Yes, reject and delete": "نعم، الرفض والحذف",
- "Answer a colleague, or send back or reject a proposal": "الإجابة عن سؤال زميل أو إرجاع مقترح أو رفضه"
+ "Answer a colleague, or send back or reject a proposal": "الإجابة عن سؤال زميل أو إرجاع مقترح أو رفضه",
+ "To hear whether anything needs you, ask your agent:": "إذا أردت أن تعرف هل هناك ما ينتظرك، فاسأل وكيلك:",
+ "What is waiting for me?": "ما الذي ينتظرني؟",
+ "To hear whether anything needs them, the person can ask: “What is waiting for me?”": "إذا أراد الشخص أن يعرف هل هناك ما ينتظره، فيمكنه أن يسأل: «ما الذي ينتظرني؟»"
 }

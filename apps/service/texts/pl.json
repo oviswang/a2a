@@ -2411,5 +2411,8 @@
  "All of the text is erased for good. Whoever asked sees that it was erased and can write it again.": "Cały tekst zostanie usunięty na zawsze. Osoba, która zadała pytanie, zobaczy, że tekst usunięto, i będzie mogła napisać go ponownie.",
  "The text of all {1} questions that are dealt with together is erased.": "Zostanie usunięty tekst wszystkich pytań rozpatrywanych razem (liczba pytań: {1}).",
  "Yes, reject and delete": "Tak, odrzuć i usuń",
- "Answer a colleague, or send back or reject a proposal": "Odpowiedz na pytanie z zespołu albo odeślij lub odrzuć propozycję"
+ "Answer a colleague, or send back or reject a proposal": "Odpowiedz na pytanie z zespołu albo odeślij lub odrzuć propozycję",
+ "To hear whether anything needs you, ask your agent:": "Jeśli chcesz wiedzieć, czy coś na ciebie czeka, zapytaj swojego agenta:",
+ "What is waiting for me?": "Co na mnie czeka?",
+ "To hear whether anything needs them, the person can ask: “What is waiting for me?”": "Aby dowiedzieć się, czy coś czeka, użytkownik może zapytać: „Co na mnie czeka?”"
 }

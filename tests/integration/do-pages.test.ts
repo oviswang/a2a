@@ -98,7 +98,7 @@ test('only an owner invites and appoints; the invitation can be passed on in bot
   page = await web.mei.open('/do/invite'); assert.equal(new URL(page.url).pathname, '/do/invite')
   page = await press(web.mei, page, ['step', 'invite'], { email: 'eve@demo.invalid', level: 'maintainer', days: '7' }); assert.match(main(page), /eve@demo\.invalid/); assert.equal((await w.sql(`SELECT 1 FROM invitations WHERE org_id='studio'`)).length, 0)
   page = await press(web.mei, page, ['step', 'confirm']); assert.match(main(page), /我们不会发送任何消息/)
-  assert.match(main(page), /mei 邀请你加入 A2A\.FUN 上的「[^」]+」。请用 eve@demo\.invalid 登录，[^，]+前有效。打开链接查看并加入：http:\/\/127\.0\.0\.1:\d+\/do\/join\/inv_\w+</); assert.match(main(page), /mei invited you to join [^<]+Sign in with eve@demo\.invalid\. Valid until [^<]+Open the link to see it and join: http:\/\/127\.0\.0\.1:\d+\/do\/join\/inv_\w+</)
+  assert.match(main(page), /mei 邀请你加入 A2A\.FUN 上的「[^」]+」。请用 eve@demo\.invalid 登录，[^，]+前有效。打开链接查看并加入：http:\/\/127\.0\.0\.1:\d+\/do\/join\/inv_\w+\n连接好以后照常工作。[^<]+“有什么等我处理？”</); assert.match(main(page), /mei invited you to join [^<]+Sign in with eve@demo\.invalid\. Valid until [^<]+Open the link to see it and join: http:\/\/127\.0\.0\.1:\d+\/do\/join\/inv_\w+\nOnce connected, [^<]+“What is waiting for me\?”</)
   assert.match(main(page), /href="mailto:eve@demo\.invalid\?subject=/)
   const [i] = await w.sql(`SELECT target_email, permissions FROM invitations WHERE org_id='studio'`); assert.deepEqual(i, { target_email: 'eve@demo.invalid', permissions: ['member', 'maintainer'] })
   // It is still there later, and can be withdrawn.

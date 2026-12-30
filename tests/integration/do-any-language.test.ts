@@ -48,7 +48,7 @@ test('no page under /do holds words of ours that no catalogue was asked for, or 
 test('a language counts and orders in its own way, and an invitation goes out in it', async () => {
   const forms: Record<string, Entry> = {
     'Go on to the next one ({1} wait)': { one: 'ещё {1} дело', few: 'ещё {1} дела', many: 'ещё {1} дел', other: 'ещё {1} дела' }, '{1} submitted on {2}': '{2}: {1}', 'Organization: {1}': 'Группа — {1}', '{1} days': { one: '{1} день', few: '{1} дня', many: '{1} дней', other: '{1} дня' },
-    '{1} invited you to join "{2}" on A2A.FUN. Sign in with {3}. Valid until {4}. Open the link to see it and join: {5}': 'Группа «{2}» ждёт, {1} приглашает. Вход: {3}. До {4}. Ссылка: {5}', Maintainer: 'Редактор', Member: 'Участник',
+    '{1} invited you to join "{2}" on A2A.FUN. Sign in with {3}. Valid until {4}. Open the link to see it and join: {5}': 'Группа «{2}» ждёт, {1} приглашает. Вход: {3}. До {4}. Ссылка: {5}', Maintainer: 'Редактор', Member: 'Участник', 'To hear whether anything needs you, ask your agent:': 'Есть ли дела? Спросите агента:', 'What is waiting for me?': 'Что меня ждёт?',
   }
   await having('ru', (key) => forms[key], async () => {
     const { w, reader, lin } = await studio(), a = await reader('ana', 'ru'), m = await reader('mei', 'ru'); await w.sql(`UPDATE users SET alias='Mei' WHERE id='user_mei'`); await w.sql(`UPDATE memberships SET alias='Mei' WHERE user_id='user_mei'`)
@@ -56,7 +56,7 @@ test('a language counts and orders in its own way, and an invitation goes out in
     const id = (await w.sql(`SELECT submission_id AS id FROM submissions WHERE status='submitted' ORDER BY submitted_at`))[0]!['id'], done = await press(a, await a.open(`/do/proposal/${id}`), 'return', { reason: 'Please add an example.' }); assert.match(main(done), /ещё (?:2|3|4) дела/)
     const page = await m.open('/do/invite/studio'); assert.match(main(page), /Группа — <strong>/); assert.match(main(page), />3 дня<.*>7 дней<.*>30 дней</s); assert.match(main(page), /Участник и редактор/, 'a list ends as lists do there, with one capital')
     const out = main(await press(m, await press(m, page, 'invite', { email: 'eve@demo.invalid' }), 'confirm')), text = read(/<p class="copy" id="copy-1" tabindex="0">([^]*?)<\/p>/.exec(out)?.[1]!.replace(/<\/?bdi>/g, '') ?? assert.fail(out))
-    assert.match(text, /^Группа «[^»]+» ждёт, Mei приглашает\. Вход: eve@demo\.invalid\. До .+\. Ссылка: http\S+\/do\/join\/inv_\w+$/); assert.ok(read(out).includes(`body=${encodeURIComponent(text)}`)); assert.match(read(out), /<p class="copy" id="copy-\d" lang="en"[^>]*>Mei invited you to join/)
+    assert.match(text, /^Группа «[^»]+» ждёт, Mei приглашает\. Вход: eve@demo\.invalid\. До .+\. Ссылка: http\S+\/do\/join\/inv_\w+\nЕсть ли дела\? Спросите агента: Что меня ждёт\?$/); assert.ok(read(out).includes(`body=${encodeURIComponent(text)}`)); assert.match(read(out), /<p class="copy" id="copy-\d" lang="en"[^>]*>Mei invited you to join/)
   })
 })
 

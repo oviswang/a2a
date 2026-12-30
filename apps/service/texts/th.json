@@ -2333,5 +2333,8 @@
  "All of the text is erased for good. Whoever asked sees that it was erased and can write it again.": "ข้อความทั้งหมดจะถูกลบถาวรและกู้คืนไม่ได้ ผู้ถามจะเห็นว่าข้อความถูกลบแล้ว และเขียนใหม่ได้",
  "The text of all {1} questions that are dealt with together is erased.": "ข้อความของคำถามทั้ง {1} ข้อที่จัดการร่วมกันจะถูกลบ",
  "Yes, reject and delete": "ใช่ ปฏิเสธและลบ",
- "Answer a colleague, or send back or reject a proposal": "ตอบเพื่อนร่วมงาน หรือส่งข้อเสนอกลับหรือปฏิเสธข้อเสนอ"
+ "Answer a colleague, or send back or reject a proposal": "ตอบเพื่อนร่วมงาน หรือส่งข้อเสนอกลับหรือปฏิเสธข้อเสนอ",
+ "To hear whether anything needs you, ask your agent:": "หากอยากรู้ว่ามีอะไรรอคุณอยู่หรือไม่ ให้ถาม AI Agent ของคุณว่า",
+ "What is waiting for me?": "มีอะไรรอฉันดำเนินการบ้าง",
+ "To hear whether anything needs them, the person can ask: “What is waiting for me?”": "หากอยากรู้ว่ามีอะไรรออยู่หรือไม่ ผู้ใช้ถามได้ว่า “มีอะไรรอฉันดำเนินการบ้าง”"
 }

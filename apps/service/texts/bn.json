@@ -2359,5 +2359,8 @@
  "All of the text is erased for good. Whoever asked sees that it was erased and can write it again.": "সব লেখা চিরতরে মুছে ফেলা হবে। যিনি প্রশ্ন করেছেন তিনি দেখবেন যে লেখা মুছে ফেলা হয়েছে, এবং আবার লিখতে পারবেন।",
  "The text of all {1} questions that are dealt with together is erased.": "একসঙ্গে দেখা হচ্ছে এমন {1}টি প্রশ্নেরই লেখা মুছে ফেলা হবে।",
  "Yes, reject and delete": "হ্যাঁ, প্রত্যাখ্যান করে মুছে ফেলুন",
- "Answer a colleague, or send back or reject a proposal": "সহকর্মীকে উত্তর দিন, অথবা প্রস্তাব ফেরত পাঠান বা প্রত্যাখ্যান করুন"
+ "Answer a colleague, or send back or reject a proposal": "সহকর্মীকে উত্তর দিন, অথবা প্রস্তাব ফেরত পাঠান বা প্রত্যাখ্যান করুন",
+ "To hear whether anything needs you, ask your agent:": "আপনার করার মতো কিছু আছে কি না জানতে আপনার এজেন্টকে জিজ্ঞাসা করুন:",
+ "What is waiting for me?": "আমার জন্য কী কী কাজ অপেক্ষায় আছে?",
+ "To hear whether anything needs them, the person can ask: “What is waiting for me?”": "করার মতো কিছু আছে কি না জানতে ব্যক্তি জিজ্ঞাসা করতে পারেন: “আমার জন্য কী কী কাজ অপেক্ষায় আছে?”"
 }

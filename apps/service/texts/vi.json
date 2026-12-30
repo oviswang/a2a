@@ -2333,5 +2333,8 @@
  "All of the text is erased for good. Whoever asked sees that it was erased and can write it again.": "Toàn bộ văn bản sẽ bị xóa vĩnh viễn. Người hỏi sẽ thấy văn bản đã bị xóa và có thể viết lại.",
  "The text of all {1} questions that are dealt with together is erased.": "Văn bản của cả {1} câu hỏi được xử lý cùng nhau sẽ bị xóa.",
  "Yes, reject and delete": "Xác nhận từ chối và xóa",
- "Answer a colleague, or send back or reject a proposal": "Trả lời đồng nghiệp, hoặc trả lại hay từ chối đề xuất"
+ "Answer a colleague, or send back or reject a proposal": "Trả lời đồng nghiệp, hoặc trả lại hay từ chối đề xuất",
+ "To hear whether anything needs you, ask your agent:": "Muốn biết có việc gì đang chờ bạn không, hãy hỏi AI agent của bạn:",
+ "What is waiting for me?": "Có việc gì đang chờ tôi không?",
+ "To hear whether anything needs them, the person can ask: “What is waiting for me?”": "Muốn biết có việc gì đang chờ không, người dùng có thể hỏi: “Có việc gì đang chờ tôi không?”"
 }

@@ -258,8 +258,10 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     const t = inLang(res), tag = tagOf(res), { who, org, link } = i, until = when(i.expires, tag), subject = t('邀请你加入 A2A.FUN', 'Invitation to A2A.FUN')
     const mine: Text = inSource(tag) ? t(i.text.zh, i.text.en) : i.email ? t(z`${who} 邀请你加入 A2A.FUN 上的「${org}」。请用 ${i.email} 登录，${until}前有效。打开链接查看并加入：${link}`, e`${who} invited you to join "${org}" on A2A.FUN. Sign in with ${i.email}. Valid until ${until}. Open the link to see it and join: ${link}`)
       : t(z`${who} 邀请你加入 A2A.FUN 上的「${org}」。请用你在 A2A.FUN 的账号登录，${until}前有效。打开链接查看并加入：${link}`, e`${who} invited you to join "${org}" on A2A.FUN. Sign in with your A2A.FUN account. Valid until ${until}. Open the link to see it and join: ${link}`)
-    return html`${copyable(res, mine, 'person')}
-      ${i.email && html`<p><a class="button${plain && ' plain'}" href="mailto:${encodeURIComponent(i.email).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(String(mine))}">${t('用我的邮件应用发送', 'Send with my mail app')}</a></p>`}
+    // In the languages of the source the line on how to ask is part of the text already.
+    const all: Text = inSource(tag) ? mine : html`${mine}\n${t('想知道有没有事，对智能体说：', 'To hear whether anything needs you, ask your agent:')} ${t('有什么等我处理？', 'What is waiting for me?')}`
+    return html`${copyable(res, all, 'person')}
+      ${i.email && html`<p><a class="button${plain && ' plain'}" href="mailto:${encodeURIComponent(i.email).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(String(all))}">${t('用我的邮件应用发送', 'Send with my mail app')}</a></p>`}
       ${inSource(tag) ? more(t('英文版（English）', 'Chinese version (中文)'), copyable(res, t(i.text.en, i.text.zh), 'person', tag === 'zh' ? 'en' : 'zh-CN')) : more(NAMES.en, copyable(res, i.text.en, 'person', 'en', 'ltr'))}`
   }
   /** Some apps for chatting open a link in a browser of their own, and some ways of signing in refuse that one. */
