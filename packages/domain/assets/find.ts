@@ -23,7 +23,7 @@ import { skillMd } from './skill-md.ts'
 import { FOLD, FOUND, PIECES, asked, closeness, nearest, scores, spellings, type Hit } from './rank.ts'
 import { LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateHigh, estimateTokens, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, shortened, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
 import { EXAMPLE } from './example.ts'
-import { languageCovers, languageNames, languagesFor, sameLanguage } from './language-tags.ts'
+import { languageCovers, languageNames, languageTag, languagesFor, sameLanguage } from './language-tags.ts'
 export { estimateTokens } from './common.ts'
 
 /** Whole words where a language writes spaces, overlapping pieces elsewhere. */
@@ -326,7 +326,7 @@ const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_ON_HOLD = 2, MAX_NAMES = 20, MAX_NEAR 
 interface Suggest { task_kind: string; language?: string; market?: string; env_id?: string; purpose?: string; budget_tokens?: number; in_progress_ref?: string; explicit?: boolean }
 const suggest = defineOp<Suggest, unknown>({
   name: 'suggest_assets', title: '推荐适合当前任务的版本', scope: 'org', write: false, lookup: (i) => (i['explicit'] === true ? LOOKUP.asked : LOOKUP.alone),
-  description: 'Call once at the start of a real piece of work, not for small talk, to see whether the organization has an approved method. By yourself only while the person and the organization have automatic lookup on; if it is refused or not answered, do not bring it up, carry on. Otherwise only when the person asks, with explicit:true. Send only a short task category such as subtitle_check, and the language if known; never conversation text. Best card first: read one that fits with get_version, follow it within its limits, and say in one sentence which method of which organization you use. Only if none fits, call once more: with the name in known_task_kinds or too_wide that is exactly this work, or after cards another name for it; with not_matched the listed value that is true here, or without the condition if it does not matter. Still nothing: carry on without a word. omitted names more that fits. With titles, do as its how says. With in_progress_ref, that version stays unless blocked is true.',
+  description: 'Call once at the start of a real piece of work, not for small talk, to see whether the organization has an approved method. By yourself only while the person and the organization have automatic lookup on; if it is refused or not answered, do not bring it up. Otherwise only when the person asks, with explicit:true. Send only a short task category such as subtitle_check, and the language if known; never conversation text. Best card first: read one that fits with get_version, follow it within its limits, and say in one sentence which method of which organization you use. Only if none fits, call once more: with the name in known_task_kinds or too_wide that is exactly this work, or after cards another name for it; with not_matched the listed value that is true here, or without the condition if it does not matter. Still nothing: carry on without a word. omitted names more that fits. With titles, do as its how says. narrow_by has a how too. An in_progress_ref stays unless blocked is true.',
   input: input({
     task_kind: text(80, { description: 'Short code for the kind of work, e.g. subtitle_check.' }), language: text(40, { description: 'Language of the material as a code such as zh or en, not a name.' }), market: text(40, { description: 'Leave out unless the person named one.' }),
     env_id: text(100, { description: 'Only the id of an environment registered here. Never make one up.' }), purpose: text(80, { description: 'License purpose needed, e.g. internal_production. Leave out unless the person named one.' }),
@@ -368,7 +368,7 @@ const suggest = defineOp<Suggest, unknown>({
     // What cannot be used as it stands counts for nothing here: neither towards too many, nor as a method that is filed under this name.
     const here = i.env_id ?? null, { closures, doubted, sound } = await settle(ctx, rows, i), found = rows, chosen: Row[] = []
     rows = rows.filter(sound)
-    const whole = rows, wide = await tooWide(ctx, whole, tasks)
+    const whole = rows, many = await tooWide(ctx, whole, tasks), wide = many && { task_kinds: many.task_kinds }
     if (wide) {
       await known.read(rows.flatMap((v) => (v['env_ok'] ? [] : (v['default_of'] as string[]).map((ref) => ({ ref, tasks })))), here)
       for (const v of rows) { let picked = v['env_ok']; for (const ref of v['default_of']) picked ||= await stands(ref, here); if (picked) chosen.push(v) }
@@ -437,12 +437,16 @@ const suggest = defineOp<Suggest, unknown>({
     // A method for the same work may stand under a name close to this one. Asked of the names first: most of the time there is none, and that costs nothing.
     // What holds for any kind of work says nothing of this one, so the others are named next to it. A version in use stays, unless the person asks for another.
     const quiet = !waits.length || !filed(waiting), empty = !cards.length && !omitted.length && !wide && quiet, stays = current?.blocked === false && !i.explicit, lists = !stays && (empty || !!wide || (cards.length > 0 && !filedHere && quiet))
-    const frame = { org: ctx.org.name, cards: [], budget_tokens: BUDGET, reduced_by_budget: false, ...(omitted.length ? { omitted } : {}), ...(wide ? { too_wide: wide } : {}), ...(current ? { in_progress: current } : {}) }
+    // Which condition would tell them apart. Not while a version in use stays: then nothing is to be chosen. It never takes the place of a card.
+    let narrow = many && !stays ? await narrowBy(ctx, many, i, known, tasks) : undefined
+    if (narrow && estimateHigh(JSON.stringify(narrow)) > left) narrow = undefined
+    if (narrow && i.budget_tokens !== undefined) left -= estimateHigh(JSON.stringify(narrow))
+    const frame = { org: ctx.org.name, cards: [], budget_tokens: BUDGET, reduced_by_budget: false, ...(omitted.length ? { omitted } : {}), ...(wide ? { too_wide: wide } : {}), ...(narrow ? { narrow_by: narrow } : {}), ...(current ? { in_progress: current } : {}) }
     // A list takes what room there is, so what this person has to hear is told first. Otherwise it comes last, and never in place of a card.
     let beyond = lists && i.budget_tokens === undefined ? LIST - BUDGET - estimateHigh(JSON.stringify(frame)) : 0
     const tell = async (room: number): Promise<object> => { const news = await newsInPassing(ctx, (said) => estimateHigh(JSON.stringify(said)) <= room, !i.explicit && !cards.length); if (news.attention) left -= estimateHigh(JSON.stringify(news)); return news }
     const first = lists ? await tell((left + beyond) / 2) : undefined
-    /** What to choose from by its title. First what is filed under this name, where that is too much to recommend any of it. Then whatever else there is: the agent knows the work, and nobody here knows its name for it. */
+    /** What to choose from by its title. First what is filed under this name, where that is too much to recommend any of it. Then whatever else there is, unless that alone is more than a sample: the agent knows the work, and nobody here knows its name for it. */
     const list = async (under: Row[] = []): Promise<Obj | null> => {
       const skip = new Set([...cards.map((c) => fixedRef(c['ref']).id), ...(i.in_progress_ref === undefined ? [] : [fixedRef(i.in_progress_ref).id])]), open = (vs: Row[]): Row[] => vs.filter((v) => !skip.has(v['asset_id']))
       const here = open(under), choose = (rest: Row[] | null) => toChoose([i.task_kind], here, rest, i, languages, { cards: cards.length > 0, room: left + beyond })
@@ -461,7 +465,7 @@ const suggest = defineOp<Suggest, unknown>({
     // Whoever asked and has nothing at all to use yet may see what a method is. Never unasked, and not while something else is to be said.
     const example = empty && !waits.length && !none['titles'] && i.explicit && !current && await nothingUsable(ctx) && estimateHigh(JSON.stringify(EXAMPLE)) <= left ? EXAMPLE : undefined
     if (example) left -= estimateHigh(JSON.stringify(example))
-    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : {}), ...others, ...none, ...ended, ...(waits.length ? hold() : empty && !none['titles'] && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(example ? { example } : {}), ...(current ? { in_progress: current } : {}),
+    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : {}), ...(narrow ? { narrow_by: narrow } : {}), ...others, ...none, ...ended, ...(waits.length ? hold() : empty && !none['titles'] && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(example ? { example } : {}), ...(current ? { in_progress: current } : {}),
       ...first ?? await tell(left) }
   },
 })
@@ -470,10 +474,10 @@ const suggest = defineOp<Suggest, unknown>({
 const LIST = 2000, SAMPLE = 30, LONGEST_TITLE = 80
 /** What limits a list of titles, for a suggestion and for a search. */
 type Conditions = Pick<Suggest, 'language' | 'market' | 'env_id' | 'purpose' | 'explicit'>
-interface Listed { cards: boolean; held: boolean; names: boolean; away: boolean; asked: boolean; /** Named by a search that found nothing, and whether it had other wordings. */ searched?: 'also' | 'words' | undefined; warning: boolean; /** How many of those shown are filed under the asked name, or 0 where that says nothing because all there are are shown and filed there; and whether these are all such. */ here: number; hereAll: boolean; all: boolean }
-const howToChoose = ({ cards, held, names, away, asked, searched, warning, here, hereAll, all }: Listed): string => {
+interface Listed { cards: boolean; held: boolean; names: boolean; away: boolean; asked: boolean; /** Named by a search that found nothing, and whether it had other wordings. */ searched?: 'also' | 'words' | undefined; warning: boolean; /** How many of those shown are filed under the asked name, or 0 where that says nothing because all there are are shown and filed there; and whether these are all such. */ here: number; hereAll: boolean; all: boolean; /** Whether what is filed elsewhere was left out on purpose. */ apart: boolean }
+const howToChoose = ({ cards, held, names, away, asked, searched, warning, here, hereAll, all, apart }: Listed): string => {
   const may = `methods approved for this person${held ? ' under the conditions you named' : ''}`, other = cards ? 'other ' : ''
-  return [`${searched ? 'The words of the search fit no method well enough, which says nothing of the meaning. ' : ''}Not recommended, only named: ${here && !hereAll ? `the nearest of more than fit here, of all ${other}${may} and filed under this name` : here ? `first the ${here} ${other}${may} and filed under this name, then ${all ? 'all' : 'the nearest of the'} others` : `${all ? '' : 'the nearest of more than fit here, of '}all ${other}${may}`}.`,
+  return [`${searched ? 'The words of the search fit no method well enough, which says nothing of the meaning. ' : ''}Not recommended, only named: ${here && !hereAll ? `the nearest of more than fit here, of all ${other}${may} and filed under this name` : here && apart ? `all ${other}${may} and filed under this name. Other work is not listed` : here ? `first the ${here} ${other}${may} and filed under this name, then ${all ? 'all' : 'the nearest of the'} others` : `${all ? '' : 'the nearest of more than fit here, of '}all ${other}${may}`}.`,
     'Titles may be in any language. If one is for exactly this work, read it with get_version.',
     ...(warning ? ['One marked failure tells what went wrong, not how to do it.'] : []),
     // What a client sends by itself has to be short (short-fact.mjs), and nobody may put a person into it. The first name was a code, most often in English.
@@ -525,9 +529,11 @@ function toChoose(said: string[], here: Row[], rest: Row[] | null, i: Conditions
   if (!there.length) return away.length && !cards ? kept : null
   const worth = closeness(said, there.map((v) => ({ name: '', called: [...calledOf(v), ...(v['applicability'].task_kinds ?? []).map((k: string) => k.replace(/[_.-]+/g, ' '))].join(' | ') })))
   const order = there.map((v, n) => ({ v, worth: worth[n]!, here: n < here.length })).sort((a, b) => +b.here - +a.here || b.worth - a.worth), lines = order.map(({ v }) => lineOf(v, i))
-  const say = (n: number, names: Obj): Obj => ({ titles: { how: howToChoose({ cards, held, names: !!names['known_task_kinds']?.length, away: away.length > 0, asked: i.explicit === true, searched, warning: order.slice(0, n).some(({ v }) => v['kind'] === 'failure'), here: here.length === lines.length && n === lines.length ? 0 : Math.min(n, here.length), hereAll: n >= here.length, all: n === lines.length }), items: lines.slice(0, n), ...(n < lines.length ? { more: true } : {}) }, ...names, ...kept })
+  // More under this name than a sample shows is enough to choose from: what is filed elsewhere would only stand in the way, so it is named by its kinds of work.
+  const apart = here.length > SAMPLE && here.length < lines.length, most = apart ? here.length : lines.length
+  const say = (n: number, names: Obj): Obj => ({ titles: { how: howToChoose({ cards, held, names: !!names['known_task_kinds']?.length, away: away.length > 0, asked: i.explicit === true, searched, warning: order.slice(0, n).some(({ v }) => v['kind'] === 'failure'), here: here.length === lines.length && n === lines.length ? 0 : Math.min(n, here.length), hereAll: n >= here.length, all: n === lines.length, apart }), items: lines.slice(0, n), ...(n < lines.length ? { more: true } : {}) }, ...names, ...kept })
   const cost = (n: number, names: Obj): number => estimateHigh(JSON.stringify(say(n, names)))
-  if (cost(lines.length, {}) <= room) return say(lines.length, {})
+  if (!apart && cost(lines.length, {}) <= room) return say(lines.length, {})
   // Where there is no room for the title of a method, the name it is filed under may lead to it. One that holds more than a list can show does not: the one further call would lead back here. Nor is there one to try under the asked name itself.
   // Read from the same methods, so that nothing is asked twice.
   const filed = new Map<string, Row[]>(); for (const { v } of rest ? order : []) for (const k of new Set<string>((v['applicability'].task_kinds ?? []).map(lower))) if (k !== '*') filed.get(k)?.push(v) ?? filed.set(k, [v])
@@ -536,13 +542,13 @@ function toChoose(said: string[], here: Row[], rest: Row[] | null, i: Conditions
   const beside = (n: number): Obj => {
     if (!rest) return {}
     const unseen = (k: string) => filed.get(k)!.some((v) => place.get(v)! >= n), names = ranked.filter(unseen).slice(0, ALL_NAMES)
-    while (names.length && estimateHigh(JSON.stringify(names)) > room / 3) names.pop()
+    while (names.length && (estimateHigh(JSON.stringify(names)) > room / 3 || (apart && cost(n, { known_task_kinds: names }) > room))) names.pop()      // here a name never costs a title
     const others = common.filter(unseen).length - names.length
     return { known_task_kinds: names, ...(others ? { other_task_kinds: others } : {}) }
   }
   let n = 0
-  for (let space = room - cost(0, {}); n < lines.length && (space -= estimateHigh(JSON.stringify(lines[n])) + 1) >= 0;) n++
-  if (lines.length > n * 3) n = Math.min(n, Math.max(SAMPLE, order.filter((o) => o.worth >= 0.5 / SAMPLE).length, rest ? Math.min(here.length + SAMPLE, lines.length) : 0))
+  for (let space = room - cost(0, {}); n < most && (space -= estimateHigh(JSON.stringify(lines[n])) + 1) >= 0;) n++
+  if (!apart && lines.length > n * 3) n = Math.min(n, Math.max(SAMPLE, order.filter((o) => o.worth >= 0.5 / SAMPLE).length, rest ? Math.min(here.length + SAMPLE, lines.length) : 0))
   while (n && cost(n, beside(n)) > room) n--
   return n ? say(n, beside(n)) : null
 }
@@ -554,11 +560,13 @@ function notMatched(there: Row[], languages: string[] | null, i: Conditions): Ob
   const asked = all.filter(([, want]) => want), never = asked.filter(([, want, has]) => !there.some((v) => has(v).some((x) => x === '*' || want!.includes(x))))
   return Object.fromEntries((never.length ? never : asked).map(([k, , has]) => [k, [...new Set(there.flatMap(has))].filter((x) => CODE.test(x)).sort().slice(0, MAX_NAMES)]))
 }
+/** `of`: what was counted. `finer`: how much is filed under each narrower kind of work that these have. */
+interface TooWide { task_kinds: string[]; of: Row[]; finer: Map<string, number> }
 /**
  * Whether what fits is for more different purposes than there are cards. Two methods belong together when they share a narrower kind of work, a good
  * part of the words they are called by, or a link. Then the narrower kinds that they are also filed under: codes that the organization gave, and no titles.
  */
-async function tooWide(ctx: Ctx, rows: Row[], tasks: string[]): Promise<{ task_kinds: string[] } | null> {
+async function tooWide(ctx: Ctx, rows: Row[], tasks: string[]): Promise<TooWide | null> {
   const asks = new Set(tasks.map(lower)), kindsOf = (v: Row): string[] => [...new Set(((v['applicability'].task_kinds ?? []) as string[]).map(lower))]
   const first = (keep: (v: Row) => boolean, from: Row[]): Row[] => { const some = from.filter(keep); return some.length ? some : from }
   const of = first((v) => ['skill', 'workflow'].includes(v['kind']), first((v) => kindsOf(v).some((k) => asks.has(k)), rows))       // the rest only informs about those
@@ -573,11 +581,53 @@ async function tooWide(ctx: Ctx, rows: Row[], tasks: string[]): Promise<{ task_k
   if (!many && join((a, b) => { const same = [...called[a]!].filter((t) => called[b]!.has(t)).length; return (same > 0 && same >= Math.min(called[a]!.size, called[b]!.size) * ALIKE) || linked.has(`${of[a]!['asset_id']} ${of[b]!['asset_id']}`) })) return null
   // How common each kind is takes a look at everything this person may use, so it is only asked where it can matter.
   const others = of.map((v) => kindsOf(v).filter((k) => k !== '*' && !asks.has(k)))
-  if (!others.some((k) => k.length)) return { task_kinds: [] }
+  if (!others.some((k) => k.length)) return { task_kinds: [], of, finer: new Map() }
   const used = await kindsHeld(ctx), width = Math.max(...used.filter((k) => asks.has(k.name)).map((k) => k.n), 0), finer = new Map(used.filter((k) => !asks.has(k.name) && k.n < width).map((k) => [k.name, k.n]))
   const narrow = others.map((ks) => ks.filter((k) => finer.has(k)))
   if (!many && join((a, b) => narrow[a]!.some((k) => narrow[b]!.includes(k)))) return null
-  return { task_kinds: [...new Set(narrow.flat())].filter((k) => CODE.test(k)).sort((a, b) => finer.get(b)! - finer.get(a)! || (a < b ? -1 : 1)).slice(0, MAX_NAMES) }
+  const names = [...new Set(narrow.flat())].filter((k) => CODE.test(k)).sort((a, b) => finer.get(b)! - finer.get(a)! || (a < b ? -1 : 1))
+  return { task_kinds: names.slice(0, MAX_NAMES), of, finer: new Map(names.map((k) => [k, finer.get(k)!])) }
+}
+/** So many environments are looked at, those with the most of these methods first. */
+const MOST_ENVIRONMENTS = 5
+const APART = 'It is too much to recommend any of it, and this tells it apart, first what leaves least. Before you choose by title, call once more with what is true for this work, under the same name of the field; for language and market also one that is not listed: that leaves what holds everywhere. Take it from the work, never guess it, and ask the person that one question only if you cannot know it.'
+const notApart = (asked: boolean): string => `No language, market, environment or narrower kind of work tells apart what is filed here. What is missing is what exactly this work is: choose by title, and if none is plainly it, ${asked ? 'call search_assets with a few exact words for it' : 'call once more with a more exact short name for it'}.`
+/**
+ * Which of the conditions that an agent may name really tells apart what is too much under one name, with the values to choose from; first the one that leaves least. Worked out by what the
+ * further call would leave: at most half of them, or so few that they may get cards. One exception among many tells nothing, nor does what all of them share, nor what was given already.
+ * Only from methods that this person may use as they stand, and only codes. Nothing is chosen here.
+ */
+async function narrowBy(ctx: Ctx, { of, finer }: TooWide, i: Suggest, known: ReturnType<typeof states>, tasks: string[]): Promise<Obj> {
+  const all = of.length, helps = (n: number): boolean => n > 0 && n < all && n <= Math.max(all / 2, all > MAX_CARDS + MAX_OMITTED ? MAX_CARDS + MAX_OMITTED : MAX_CARDS), found: { name: string; values: string[]; leaves: number }[] = []
+  /** `left`: what each value leaves, and for how many of the methods it speaks. */
+  const add = (name: string, values: string[], left: { n: number; weight: number }[]): void => {
+    const some = left.filter((x) => x.n && x.weight), codes = values.filter((x) => CODE.test(x)).slice(0, MAX_NAMES)
+    if (codes.length && some.some((x) => helps(x.n))) found.push({ name, values: codes, leaves: some.reduce((sum, x) => sum + x.n * x.weight, 0) / some.reduce((sum, x) => sum + x.weight, 0) })
+  }
+  for (const [name, k, given, same, tag] of [['language', 'languages', i.language, sameLanguage, languageTag], ['market', 'markets', i.market, (a: string, b: string) => a === b, lower]] as const) {
+    const said = of.map((v) => (v['applicability'][k] ?? []) as string[]), held = said.map((xs) => xs.map(tag))
+    // Whether it is a code is asked of what the author wrote: a tag has no spaces any more, and would let a sentence through.
+    const values = [...new Set(said.flat().filter((x) => CODE.test(lower(x))).map(tag))].filter((x) => given === undefined || (name === 'language' && languageCovers(given, x) && x !== tag(given))).sort()
+    // Where nothing was named yet, a value that is on none of them leaves what holds everywhere.
+    const free = held.filter((xs) => xs.includes('*')).length
+    add(name, values, [...values.map((x) => ({ n: held.filter((xs) => xs.some((y) => y === '*' || same(y, x))).length, weight: held.filter((xs) => xs.includes(x)).length })), ...(given === undefined ? [{ n: free, weight: free }] : [])])
+  }
+  const kinds = [...finer].filter(([, n]) => helps(n)); add('task_kind', kinds.map(([k]) => k), kinds.map(([, n]) => ({ n, weight: n })))
+  if (i.env_id === undefined) {
+    // What was tried where, as far as this person may see the capability that it was tried with. Where some of them hold, those get the cards; what failed is left out.
+    const rows = await ctx.tx.rows(`SELECT s.env_id, s.capability_id||'@'||s.capability_revision AS ref, s.state, array_agg(DISTINCT l.dst_id) AS methods FROM adaptation_state s
+        JOIN links l ON l.org_id=s.org_id AND l.src_type='capability' AND l.src_id=s.capability_id AND l.src_rev=s.capability_revision AND l.dst_type='asset' AND l.requirement='required' AND l.dst_id||'@'||l.dst_rev=ANY($4)
+        JOIN visible_targets($1,$2,$3) t ON t.node_type='capability' AND t.node_id=s.capability_id AND t.revision=s.capability_revision
+      WHERE s.org_id=app_org() AND s.env_id<>'*' AND s.state<>'untested' AND s.task_scope=ANY($5||'{*}'::text[]) GROUP BY 1,2,3 ORDER BY 1,2,3`, [...accessParams(ctx), of.map(refOf), tasks])
+    const there = [...new Set(rows.map((r) => r['env_id'] as string))].map((env) => [env, rows.filter((r) => r['env_id'] === env)] as const).sort((a, b) => b[1].length - a[1].length).slice(0, MOST_ENVIRONMENTS), left: { env: string; n: number; weight: number }[] = []
+    for (const [env, tried] of there) {
+      const good = new Set<string>(), bad = new Set<string>(), fine = tried.filter((r) => r['state'] === 'verified'); await known.read(fine.map((r) => ({ ref: r['ref'], tasks })), env)
+      for (const r of tried) { const holds = r['state'] === 'verified' && !STOPPED.has(await known.of(r['ref'], env, tasks)); for (const id of r['methods']) (holds ? good : bad).add(id) }
+      const n = good.size || all - bad.size; if (helps(n)) left.push({ env, n, weight: n })
+    }
+    add('env_id', left.map((x) => x.env), left)
+  }
+  return { ...Object.fromEntries(found.sort((a, b) => a.leaves - b.leaves).map((x) => [x.name, x.values])), how: found.length ? APART : notApart(i.explicit === true) }
 }
 /** Which part of its words the shorter name has to share with the other one. */
 const ALIKE = 0.25
