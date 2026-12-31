@@ -15,12 +15,12 @@ import { probe } from './run.mjs'
 export const PACKAGES = { claude_code: { name: '@anthropic-ai/claude-code', bin: 'claude', tags: ['latest', 'stable'] }, codex: { name: '@openai/codex', bin: 'codex', tags: ['latest'] } }
 const VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/
 
-/** @param tagsOf gives the dist-tags of a package. @returns {Promise<{client: string, version: string}[]>} */
-export async function unseen(tagsOf, all = records()) {
+/** @param tagsOf gives the dist-tags of a package. @param at the computer asked about; without it, this one. @returns {Promise<{client: string, version: string}[]>} */
+export async function unseen(tagsOf, all = records(), at = undefined) {
   const out = []
   for (const [client, { name, tags }] of Object.entries(PACKAGES)) {
     const known = await tagsOf(name)
-    for (const version of new Set(tags.map((t) => known[t]).filter((v) => VERSION.test(v ?? '')))) if (!capabilitiesOf(client, version, 'local_cli', all).known) out.push({ client, version })
+    for (const version of new Set(tags.map((t) => known[t]).filter((v) => VERSION.test(v ?? '')))) if (!capabilitiesOf(client, version, 'local_cli', all, at).known) out.push({ client, version })
   }
   return out
 }
