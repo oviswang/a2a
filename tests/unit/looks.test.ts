@@ -98,3 +98,17 @@ test('an older service told it in between and kept our lines: who told it is not
   const o = office([`proposal:a#d0@${START + 72 * HOUR}r`, `who|proposal:a|claude@${START}`]), a = mine('proposal:a'); for (const h of [85, 100, 200]) for (const who of ['codex', 'claude']) { o.hour = h; assert.deepEqual(await o.tells(who, [a]), [], `${who} ${h}`) }
   assert.ok(!o.seen.some((x) => x.startsWith('who|'))); o.hour = 240; assert.deepEqual(await o.tells('codex', [a]), ['proposal:a']); o.hour = 252; assert.deepEqual(await o.tells('claude', [a]), ['proposal:a'], 'known again from here on')
 })
+test('a colleague changed it after the answer that was lost: fetched again it is not just still open, whoever has told the change since', async () => {
+  const a = mine('conflict:a'), worse = { ...a, mark: 1 }, two = office(); await two.tells('claude', [a]); two.hour = 24; assert.deepEqual([...(await two.look('codex', [a]))!.open], ['conflict:a']); const { cursor } = (await two.look('codex', [a]))!.before!
+  const open = async (): Promise<string[]> => { const r = (await two.look('codex', [worse], { again: cursor }))!; assert.deepEqual([...r.tell], ['conflict:a']); return [...r.open] }
+  assert.deepEqual(await open(), []); assert.deepEqual([...(await two.look('claude', [worse]))!.changed], ['conflict:a']); assert.deepEqual(await open(), [], 'told by the other agent'); assert.deepEqual(await two.tells('codex', [worse]), [])
+  // The same agent, two answers lost in a row: the first held what it was before, the second the change.
+  const one = office(); await one.tells('claude', [a]); one.hour = 72; await one.tells('claude', [a]); await one.tells('claude', [worse]); const last = (await one.look('claude', [worse]))!.before!
+  for (const again of [last.earlier![0]!.cursor, last.cursor]) assert.deepEqual([...(await one.look('claude', [worse], { again }))!.open], [])
+  // Repeated as it is now, it is still open, also when it is fetched.
+  one.hour = 144; assert.deepEqual([...(await one.look('claude', [worse]))!.open], ['conflict:a']); assert.deepEqual([...(await one.look('claude', [worse], { again: (await one.look('claude', [worse]))!.before!.cursor }))!.open], ['conflict:a'])
+})
+test('an answer that is fetched again says how much is still new, as the next look would tell it', async () => {
+  const o = office(), all = ['a', 'b', 'c', 'd'].map((k) => mine(`proposal:${k}`)); await o.tells('claude', all, { limit: 1 }); const { cursor } = (await o.look('claude', all, { limit: 1 }))!.before!, left = async (now = all) => (await o.look('claude', now, { again: cursor }))!.left
+  assert.equal(await left(), 2); assert.equal(await left([{ ...all[0]!, mark: 1 }, ...all.slice(1)]), 3, 'what changed since counts as well'); assert.equal(await left(all.slice(0, 2)), 0); assert.deepEqual(await o.tells('claude', all), ['proposal:c', 'proposal:d']); assert.equal(await left(), 0)
+})

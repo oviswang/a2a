@@ -31,7 +31,7 @@ export async function offerOnce(ctx: Ctx, kind: Reminder, seen: string[] | null 
 
 /** Something that waits, for the look. `mark` goes up when somebody else adds what the person has to know, `theirs` when it has become theirs to decide. `by`: until when it has to be decided, where that is on record. */
 export interface Waiting { key: string; mark: number; theirs: boolean; by?: Date }
-/** What a look may tell now, the most important first, and what is left for the next one. */
+/** What a look may tell now, the most important first, and how much is left for the next one. */
 export interface Told { fresh: Set<string>; /** Told before, and changed since by somebody else. */ changed: Set<string>; /** Told before, unchanged, and still theirs to decide. */ open: Set<string>; tell: Set<string>; left: number; /** What this same agent was told a moment ago: it may never have arrived. */ before?: { count: number; cursor: string; /** The ones before that, if nobody fetched them again. */ earlier?: { count: number; cursor: string }[] }; kept: boolean }
 /**
  * Nobody knows whether an answer was read: the client may have ended, or another one may look next. So what is theirs to decide and still open is told again after three days,
@@ -50,13 +50,13 @@ export const linesOf = (now: Waiting[], at: Date): string[] => now.map((w) => li
 const WHO = 'who|', whoLine = (key: string, who: Map<string, number>): string => WHO + [key, ...[...who].map(([c, at]) => `${c}@${at}`)].join('|')
 const readWho = (x: string): [string, Map<string, number>] => { const [, key, ...by] = x.split('|'); return [key!, new Map(by.map((y) => [y.slice(0, y.lastIndexOf('@')), Number(y.slice(y.lastIndexOf('@') + 1))]))] }
 /**
- * An answer that got lost can be asked for again for so long, by the agent that asked. A line of its own: `batch|id|when|connection|key|…`, with r after the time once it was fetched again, and * before what was told before and still open. The ones before stay as well: what came since must not take their place.
+ * An answer that got lost can be asked for again for so long, by the agent that asked. A line of its own: `batch|id|when|connection|key|…`, with r after the time once it was fetched again, and `*mark*` before what was told before and still open: a higher mark by now means that a colleague changed it since, whoever has told that. The ones before stay as well: what came since must not take their place.
  * An older service wrote `last|when|connection|key|…` and took the time for the name. Two answers can have the same time, so such a name is not good for fetching any more.
  */
 const AGAIN_MS = 10 * 60_000, KEEP = 9, LAST = 'last|', BATCH = 'batch|', isBatch = (x: string): boolean => x.startsWith(LAST) || x.startsWith(BATCH)
-interface Batch { id: string; at: number; fetched: boolean; by: string; keys: string[]; open: Set<string>; old: boolean; line: string }
-const readBatch = (x: string): Batch => { const old = x.startsWith(LAST), p = x.split('|').slice(1), [id, when, by, ...told] = old ? [p[0]!, ...p] : p, bare = (k: string) => k.replace(/^\*/, ''); return { id: id!, at: parseInt(when!, 10), fetched: when!.endsWith('r'), by: by!, keys: told.map(bare), open: new Set(told.filter((k) => k.startsWith('*')).map(bare)), old, line: x } }
-const batchLine = (b: Pick<Batch, 'id' | 'at' | 'by' | 'keys' | 'open'>, fetched = false): string => `${BATCH}${b.id}|${b.at}${fetched ? 'r' : ''}|${b.by}|${b.keys.map((k) => (b.open.has(k) ? '*' + k : k)).join('|')}`
+interface Batch { id: string; at: number; fetched: boolean; by: string; keys: string[]; open: Map<string, number>; old: boolean; line: string }
+const readBatch = (x: string): Batch => { const old = x.startsWith(LAST), p = x.split('|').slice(1), [id, when, by, ...told] = old ? [p[0]!, ...p] : p, keys = told.map((k) => k.replace(/^\*\d+\*/, '')); return { id: id!, at: parseInt(when!, 10), fetched: when!.endsWith('r'), by: by!, keys, open: new Map(told.flatMap((k, i) => (k === keys[i] ? [] : [[keys[i]!, parseInt(k.slice(1), 10)]]))), old, line: x } }
+const batchLine = (b: Pick<Batch, 'id' | 'at' | 'by' | 'keys' | 'open'>, fetched = false): string => `${BATCH}${b.id}|${b.at}${fetched ? 'r' : ''}|${b.by}|${b.keys.map((k) => (b.open.has(k) ? `*${b.open.get(k)}*${k}` : k)).join('|')}`
 /** Since when they are a member this time. What was told before somebody left says nothing to them when they have come back. */
 const TERM = 'term|', termOf = async (ctx: Ctx): Promise<string> => TERM + new Date((await ctx.tx.one('SELECT joined_at FROM memberships WHERE org_id=app_org() AND user_id=$1', [ctx.user.id]))!['joined_at']).getTime()
 
@@ -83,9 +83,9 @@ export async function toTell(ctx: Ctx, now: Waiting[], goesAlong: (w: Waiting) =
   if (again !== undefined && !recent) return null
   const lost = new Set(again === undefined ? [] : recent!.keys), found = now.filter((w) => (again === undefined ? isNew(w) : lost.has(w.key)))
   // What was told before gives way to what was not.
-  const repeated = (w: Waiting): boolean => (again === undefined ? old.has(w.key) : w.theirs && recent!.open.has(w.key)) && !changed(w), fresh = [...found.filter((w) => !repeated(w)), ...found.filter(repeated)], listed = fresh.filter((w) => !goesAlong(w)), tell = [...listed.slice(0, again === undefined ? limit : listed.length), ...fresh.filter(goesAlong)], told = new Set(tell.map((w) => w.key))
+  const repeated = (w: Waiting): boolean => (again === undefined ? old.has(w.key) : w.theirs && w.mark <= (recent!.open.get(w.key) ?? -1)) && !changed(w), fresh = [...found.filter((w) => !repeated(w)), ...found.filter(repeated)], listed = fresh.filter((w) => !goesAlong(w)), tell = [...listed.slice(0, again === undefined ? limit : listed.length), ...fresh.filter(goesAlong)], told = new Set(tell.map((w) => w.key))
   const named = (b: Batch) => ({ count: b.keys.length, cursor: b.id }), earlier = own.slice(0, -1).filter((b) => !b.fetched)
-  const out: Told = { fresh: new Set(fresh.map((w) => w.key)), changed: new Set(fresh.filter((w) => old.has(w.key) && !repeated(w)).map((w) => w.key)), open: new Set(fresh.filter(repeated).map((w) => w.key)), tell: told, left: fresh.length - tell.length, kept: !stopped, ...(recent && again === undefined ? { before: { ...named(recent), ...(earlier.length ? { earlier: earlier.map(named) } : {}) } } : {}) }
+  const out: Told = { fresh: new Set(fresh.map((w) => w.key)), changed: new Set(fresh.filter((w) => old.has(w.key) && !repeated(w)).map((w) => w.key)), open: new Set(fresh.filter(repeated).map((w) => w.key)), tell: told, left: again === undefined ? fresh.length - tell.length : now.filter(isNew).length, kept: !stopped, ...(recent && again === undefined ? { before: { ...named(recent), ...(earlier.length ? { earlier: earlier.map(named) } : {}) } } : {}) }
   if (stopped) return out
   const save = (lines: string[]) => ctx.tx.run(`UPDATE reminders SET seen=$2 WHERE ${kind}`, [ctx.user.id, lines])
   // Fetched again: it need not be named any more as one of those before. That answer may get lost as well, so its name stays good.
@@ -94,7 +94,7 @@ export async function toTell(ctx: Ctx, now: Waiting[], goesAlong: (w: Waiting) =
   const lines = now.flatMap((w) => (told.has(w.key) ? [repeated(w) && !due(w, OTHER) ? line(w, was(w)!.at!, was(w)!.again) : line(w, time, repeated(w))] : !isNew(w) ? [line(w, was(w)?.at ?? time, was(w)?.again)] : old.has(w.key) ? [`${w.key}#${old.get(w.key)}`] : [])), here = new Set(now.map((w) => w.key)), gone = complete ? [] : [...old].filter(([k]) => !here.has(k)).map(([k, was]) => (was === null ? k : `${k}#${was}`))
   // Changed by somebody else, it starts anew: whoever told what it was before has not told this.
   const tellers = now.flatMap((w) => (!w.theirs ? [] : told.has(w.key) ? [whoLine(w.key, new Map([...(repeated(w) ? who.get(w.key) ?? [] : []), [me, time]]))] : who.has(w.key) ? [whoLine(w.key, who.get(w.key)!)] : [])), goneToo = complete ? [] : [...who].filter(([k]) => !here.has(k)).map(([k, by]) => whoLine(k, by))
-  const mine = tell.length ? [batchLine({ id: newId('look'), at: time, by: me, keys: tell.map((w) => w.key), open: out.open })] : [], stay = new Set(own.slice(-KEEP))
+  const mine = tell.length ? [batchLine({ id: newId('look'), at: time, by: me, keys: tell.map((w) => w.key), open: new Map(tell.filter(repeated).map((w) => [w.key, w.mark])) })] : [], stay = new Set(own.slice(-KEEP))
   await save([term, ...lines, ...gone, ...tellers, ...goneToo, ...batches.filter((b) => b.by !== me || stay.has(b)).map((b) => b.line), ...mine])
   return out
 }
