@@ -162,18 +162,22 @@ test('what may not be said, and what is not there, is refused and stores nothing
   assert.equal((await w.sql('SELECT 1 FROM use_rechecks')).length, 0)
 })
 
+/** Nothing within the time that is looked at is missing. */
+const WHOLE = { has_more: false, window_days: 180, complete: true }
 test('without a recorded use the answer is that it is unknown, never that nothing is affected', async () => {
   const { w, mei, zhou, lin } = await studio(); await put(w, 'cut@1'); await close(w, mei, await wrong(zhou, await use(zhou, 'cut@1')), '边界已改'); w.advance(1)
-  assert.deepEqual(await lin.call('my_affected_uses'), { uses: [], to_recheck: [], note: ONLY_RECORDED })
+  assert.deepEqual(await lin.call('my_affected_uses'), { uses: [], to_recheck: [], ...WHOLE, note: ONLY_RECORDED })
   const s = await startTestService(w)
-  try { const c = await s.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' }); assert.deepEqual((await ways(s).plain(c.accessToken, 'my_affected_uses', {})).body['data'], { uses: [], to_recheck: [], note: 'Only recorded uses are listed. Work that was never recorded may still be affected. What is listed may also need nothing from you.' }) } finally { await s.close() }
+  try { const c = await s.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' }); assert.deepEqual((await ways(s).plain(c.accessToken, 'my_affected_uses', {})).body['data'], { uses: [], to_recheck: [], ...WHOLE, note: 'Only recorded uses are listed. Work that was never recorded may still be affected. What is listed may also need nothing from you.' }) } finally { await s.close() }
 })
 
 test('a newer version leaves running work on its own; a stopped one is refused at the next step; what somebody lost is neither named nor answered', async () => {
   const { w, mei, zhou } = await studio(); await put(w, 'cut@1'); const use_id = await use(zhou, 'cut@1'), issue_id = await wrong(zhou, use_id); w.advance(1); await put(w, 'cut@2'); await close(w, mei, issue_id, '边界已改', { fixed_ref: 'asset:cut@2' }); w.advance(1)
   const running = await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true, in_progress_ref: 'cut@1' }); assert.equal(running.in_progress.ref, 'cut@1'); assert.equal((await w.sql('SELECT ref_rev FROM uses'))[0].ref_rev, 1); await use(zhou, 'cut@1')
   await mei.confirmed('suspend_version', { ref: 'cut@1', reason: 'critical_failure' }); await rejects(use(zhou, 'cut@1'), 'PRECONDITION')
-  const both = await zhou.call('my_affected_uses'); assert.deepEqual([both.uses.map((u: Obj) => u['ref']), both.to_recheck.length], [['asset:cut@1'], 2], 'stopped, and still to be looked at'); await looked(zhou, use_id, 'no_impact')
+  const both = await zhou.call('my_affected_uses'); assert.deepEqual([both.uses.map((u: Obj) => u['ref']), both.to_recheck.length], [['asset:cut@1'], 2], 'stopped, and still to be looked at'); await rejects(looked(zhou, use_id, 'no_impact'), 'PRECONDITION')
+  // Now it could be about the correction or about the stop, so it is said which.
+  await looked(zhou, use_id, 'no_impact', undefined, { checks: [(await old(zhou, use_id)).corrections[0].check] })
   await w.sql(`ALTER TABLE asset_versions DISABLE TRIGGER freeze_body`); await w.sql(`UPDATE asset_versions SET scope='restricted' WHERE asset_id='cut'`); await w.sql(`ALTER TABLE asset_versions ENABLE TRIGGER freeze_body`)
   assert.deepEqual(await old(zhou), []); await rejects(looked(zhou, use_id, 'corrected'), 'PRECONDITION')
   await w.sql(`UPDATE issues SET status='reopened', updated_at=$1`, [w.clock]); const lost = await receipt(zhou, issue_id); assert.deepEqual([lost['target'], lost['earlier']], [null, undefined], 'nor what was said about it before')
