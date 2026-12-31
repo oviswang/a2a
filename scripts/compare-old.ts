@@ -39,7 +39,7 @@ export const RULES: Record<string, Rule> = {
     // Erased with the text by whoever dealt with it.
     : some(Object.fromEntries(['language', 'market'].filter((k) => o[`${k}_gone`] && !h[`${k}_gone`]).map((k) => [k, null])))) },
   question_events: { says: '清除的提问文字', key: ['org_id', 'id'], read: [], gone: ['text'], take: (o, h) => (o['text_gone'] && !h['text_gone'] ? { text: null } : null) },
-  use_rechecks: { says: '清除的复核备注', key: ['org_id', 'id'], read: [], gone: ['note'], take: (o, h) => (o['note_gone'] && !h['note_gone'] ? { note: null } : null) },
+  use_rechecks: { says: '清除的复核备注', key: ['org_id', 'id'], read: [], gone: ['note'], take: (o, h) => (o['note_gone'] && !h['note_gone'] ? { note: null, look_again: null } : null) },
   imports: { says: '作废的导入内容', key: ['org_id', 'import_id'], read: ['status'], gone: ['rows'], take: (o, h) => (o['rows_gone'] && !h['rows_gone'] ? { status: o['status'], rows: null } : null) },
   contribution_preferences: { says: '个人提醒关闭', key: ['org_id', 'user_id'], read: ['notices'], take: (o, h) => some(off(o, h, 'notices')) },
 }

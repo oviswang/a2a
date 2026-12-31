@@ -94,7 +94,7 @@ async function endMembership(ctx: Ctx, userId: string, status: 'left' | 'removed
   await takeBack(ctx, userId)                       // nobody would be there for an answer, and nobody could erase the text later
   // The same for what nobody has accepted yet: its author could neither finish it nor take it back.
   for (const s of await tx.rows(`UPDATE submissions SET status='withdrawn', content=NULL, version=version+1, resolved_at=$3, resolved_by=$4 WHERE org_id=$1 AND submitter_id=$2 AND ${OPEN} RETURNING submission_id`, [org.id, userId, now, ctx.user.id])) await ctx.audit('submission.withdrawn', `submission:${s['submission_id']}`)
-  await tx.run('UPDATE use_rechecks SET note=NULL WHERE org_id=$1 AND note IS NOT NULL AND use_id IN (SELECT use_id FROM uses WHERE org_id=$1 AND user_id=$2)', [org.id, userId])     // nobody else could ever read it
+  await tx.run('UPDATE use_rechecks SET note=NULL, look_again=NULL WHERE org_id=$1 AND (note IS NOT NULL OR look_again IS NOT NULL) AND use_id IN (SELECT use_id FROM uses WHERE org_id=$1 AND user_id=$2)', [org.id, userId])     // nobody else could ever read it
   const email = await endSessions(ctx, userId)
   // An older invitation must not let them back in, and invitations they issued no longer have an owner behind them.
   await tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending' AND (target_user=$2 OR target_email=$3 OR created_by=$2)`, [org.id, userId, email])

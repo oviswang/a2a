@@ -13,7 +13,7 @@ import { followAmong, stoppedAmong } from '#domain/attention.ts'
 import { aboutStopped } from '../assets/stop.ts'
 import { linesOf, offerOnce, toTell, type Waiting } from '#domain/reminders.ts'
 import { becameHere, reportsHere, waitingFor } from '#domain/waiting.ts'
-import { recheckAmong } from './learning.ts'
+import { recheckAmong, type Correction, type State } from './learning.ts'
 
 type Group = 'decide' | 'act' | 'waiting'
 /** `yours`: something on record names this person. `can_help`: several may do it, so it is never said that it has to be them. `unclear`: whoever looked after it is not there any more, so who decides has to be settled first. */
@@ -22,6 +22,8 @@ interface Item { kind: string; ref: string; group: Group; duty: Duty; title: str
 /** For the recurring look only: how far what others added has come, by key, and how it is said when that has gone on since. */
 type Marks = Map<string, { mark: number; news: string }>
 const ORDER: Group[] = ['decide', 'act', 'waiting'], DUTY: Duty[] = ['yours', 'can_help', 'unclear'], SIZE = 20, NOBODY = '维护它的人已经不在组织里，要先确认由谁负责'
+/** What the recurring look keeps an item by, where kind and ref do not tell it from an earlier one. */
+const keys = new WeakMap<Item, string>(), keyOf = (x: Item): string => keys.get(x) ?? `${x.kind}:${x.ref}`
 /** Many more than anybody can have waiting. Beyond it the answer says that it is not complete, instead of leaving something out without a word. */
 const MOST = 500, MOST_USES = 2000
 const HEARD = { answer: '你留下的问题有了答复', replaced: '你得到的答复已经不再有效，现在请用新的', ended: '你得到的答复已经不再有效，需要的话可以再问一次', newer: '你得到的答复后来有了新版本', again: '你得到的答复又可以用了，后来的版本已经停用' }
@@ -64,16 +66,23 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
     act('own_answer', h.id, w.asked.find((q) => q.id === h.id)?.text ?? h.id, HEARD[h.what], `question/${h.id}`); if (h.instead) out.at(-1)!.instead = h.instead
     marks.set(`own_answer:${h.id}`, { mark: h.mark, news: HEARD[h.what] })
   }
-  const again = ctx.env.orgLearning === 'off' ? { found: [], all: true } : await recheckAmong(ctx, MOST)
-  for (const u of again.found) if (u.corrections.some((c) => !c.looked_at)) act('recheck', u.use_id, u.task_alias, '你用过的方法后来改正了，可以看看以前的工作要不要重做', '')
+  const again = ctx.env.orgLearning === 'off' ? { found: [], all: true, state: new Map<string, State>() } : await recheckAmong(ctx, MOST)
+  for (const u of again.found) {
+    const open = u.corrections.filter((c) => !c.looked_at), unsure = u.corrections.filter((c) => c.looked_at?.result === 'cannot_tell' && c.looked_at.look_again !== 'never'), due = unsure.filter((c) => c.looked_at!.due), of = (c: Correction): State => again.state.get(c.check)!
+    // Each new correction of the same work is news. The first one has mark 0, as it always had.
+    if (open.length) { act('recheck', u.use_id, u.task_alias, '你用过的方法后来改正了，可以看看以前的工作要不要重做', ''); marks.set(`recheck:${u.use_id}`, { mark: of(open[0]!).ever - 1, news: '你用过的方法又有新的改正，可以看看以前的工作要不要重做' }) }
+    // Told once for each time that they said so, whichever comes first: a key of its own.
+    for (const c of new Map(due.map((c) => [of(c).answer!, c])).values()) { act('recheck', u.use_id, u.task_alias, of(c).day ? '你上次说还不能判断，现在到了你定的日子，可以再看一次' : '你上次说还不能判断，现在有了可以用的改正版，可以再看一次', ''); keys.set(out.at(-1)!, `recheck:${u.use_id}/${of(c).answer}`) }
+    if (unsure.length && !due.length && !open.length) wait('recheck', u.use_id, u.task_alias, '你说过还不能判断，先放在这里，不会催你', '')
+  }
   const stuck = await unattended(ctx, w.own.flatMap((x) => (x.id ? [x.id] : [])))
   for (const x of w.own) wait(x.id ? 'own_proposal' : 'own_version', x.id ?? x.ref!, x.title, x.id ? stuck.has(x.id) ? '你提交的，但现在没有人能处理它。请告诉所有者' : '你提交的，等一位维护人处理' : '你的内容，等别人检查和批准', x.id ? `proposal/${x.id}` : `version/${x.ref}`)
-  const once = [...new Map(out.map((x) => [`${x.kind}:${x.ref}`, x])).values()]
+  const once = [...new Map(out.map((x) => [keyOf(x), x])).values()]
   return { items: ORDER.flatMap((g) => once.filter((x) => x.group === g).sort((a, b) => DUTY.indexOf(a.duty) - DUTY.indexOf(b.duty))), complete: !w.later && follow.all && stopped.all && again.all, marks }
 }
 
 /** Nothing to decide is not the same as nothing to do. */
-const ONLY = '这里只有要由本人决定的事，不代表没有别的事。', NOTE = '限定内容请在网页查看。', keyOf = (x: Item): string => `${x.kind}:${x.ref}`, theirs = (all: Item[]): Item[] => all.filter((x) => x.group !== 'waiting')
+const ONLY = '这里只有要由本人决定的事，不代表没有别的事。', NOTE = '限定内容请在网页查看。', theirs = (all: Item[]): Item[] => all.filter((x) => x.group !== 'waiting')
 const previews = async (ctx: Ctx): Promise<string[]> => (await ctx.tx.rows(`SELECT id FROM confirmations WHERE user_id=$1 AND org_id=app_org() AND status='pending' AND expires_at>$2 AND rights_epoch IS NOT DISTINCT FROM $3`, [ctx.user.id, ctx.now, ctx.org.rightsEpoch])).map((c) => c['id'] as string)
 const waitingOf = (all: Item[], marks: Marks, open: string[]): Waiting[] => [...all.map((x) => ({ key: keyOf(x), mark: marks.get(keyOf(x))?.mark ?? 0, theirs: x.group === 'decide' })), ...open.map((id) => ({ key: PREVIEW + id, mark: 0, theirs: false }))]
 const PREVIEW = 'preview:', REST = 'More is new than fits here. Call again now with scheduled:true and tell the rest as well, until has_more is false.', REST_STOPPED = 'More is new than fits here. Look through all of it with view:"all" and next_cursor.'
