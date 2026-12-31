@@ -121,8 +121,8 @@ test('fifty failures of one method give one, within the size, for as many statem
   const [plain, one, fifty] = [await statements(() => read('plain@1')), await statements(() => read('single@1')), await statements(() => read('busy@1'))]
   assert.equal(fifty, one); assert.ok(plain <= PLAIN && one <= WITH_ONE, `${plain} with nothing beside it, ${one} with one failure`)
 })
-/** Seen when this was written: 29 before anything stood beside a method. Since then one more in the first answer of the day, which counts the questions that wait, one that counts the methods held back, and one for requests between two members. */
-const PLAIN = 33, WITH_ONE = 40
+/** Seen when this was written: 29 before anything stood beside a method. Since then one more in the first answer of the day, which counts the questions that wait, and one that counts the methods held back. */
+const PLAIN = 32, WITH_ONE = 39
 
 const change = (base: string, note: string, more: Obj = {}) => ({ baseline_ref: base, payload: { ...complete.skill.payload, steps: `${note}：先看轨道，再比较起止` }, details: complete.skill.details, counterexample: { input: `${note} 双语分栏`, expected: '不报告', observed: '报告重叠' }, expected_change: '双语分栏不再误报', rollback_when: '同轨重叠漏报时', regression_refs: [], rollback_ref: base, ...more })
 
