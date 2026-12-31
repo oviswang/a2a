@@ -1,31 +1,36 @@
 /** Leaving a question for the organization, taking it back, and dealing with the questions of others. */
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
-import { fail, notFound } from '#core/errors.ts'
+import { AppError, fail, notFound } from '#core/errors.ts'
 import { DAY as LONG, roomForText } from '#core/execute.ts'
 import { alike, type Relation } from '#core/place.ts'
+import { refuseNewLearning } from '#core/stop.ts'
 import { canonical, dayAt, newId, type Json } from '#core/util.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { shortFact } from '#contracts/short-fact.mjs'
 import { refuseUnsafe } from '../assets/checks.ts'
+import { isKeeper } from '../access.ts'
 import { fixedRef, input, readCursor, REF, text, writeCursor, type Obj } from '../assets/common.ts'
 import { findOps } from '../assets/find.ts'
 import { plain, taskNames } from '../lookup.ts'
-import { aboutOf, DAY, eventsOf, forget, HELD_BY, inOrder, LEFT, nobodyThere, NOT_OWN, OWN, record, saysOutcome, SEES, seesParams, sharedMethod, stateOf, takeBack, type Outcome } from '../questions.ts'
+import { aboutOf, asksOf, DAY, eventsOf, forget, HELD_BY, holdsOf, inOrder, isOneLanguage, lacks, LEFT, limitsFor, nobodyThere, NOT_OWN, OWN, record, saysOutcome, SEES, seesParams, sharedMethod, stateOf, takeBack, type Holds, type Outcome } from '../questions.ts'
 
 const OPEN = 5, A_DAY = 10, ADDITIONS = 3, PAGE = 20
 
 // ── The person who asks ─────────────────────────────────────────────────────────────────────
 
 type Method = { ref: string; title: string }
-interface Leave { text: string; task_kind?: string; market?: string; audience?: 'maintainers' | 'owners'; about_ref?: string; question_id?: string; replaces_intent_id?: string }
+interface Leave { text: string; task_kind?: string; language?: string; market?: string; audience?: 'maintainers' | 'owners'; about_ref?: string; question_id?: string; replaces_intent_id?: string }
 /** Checked for the preview and again once it is approved. `prior`: their own question that this adds to. */
 async function admissible(ctx: Ctx, i: Leave): Promise<{ prior: Row | undefined; about: Method | null }> {
   await inOrder(ctx)
-  refuseUnsafe(ctx, { text: i.text, ...(i.task_kind ? { task_kind: i.task_kind } : {}) })
+  refuseUnsafe(ctx, { text: i.text, ...(i.task_kind ? { task_kind: i.task_kind } : {}), ...(i.market ? { market: i.market } : {}) })
+  if (i.language !== undefined && !isOneLanguage(i.language)) return fail('INVALID', 'language 请只写一个语言代码，例如 zh 或 ja。涉及几种语言的问题，请分开留下。')
   if (!substantive(i.text)) return fail('INVALID', '请写出想问的内容。')
   const prior = i.question_id === undefined ? undefined : await ctx.tx.one(`SELECT q.*, ${HELD_BY} AS held_by FROM questions q WHERE ${SEES} AND ${OWN} AND q.question_id=$4`, [...seesParams(ctx), i.question_id]) ?? notFound()
   if (prior ? (i.task_kind !== undefined && plain(i.task_kind) !== plain(prior['task_kind'])) || (i.audience !== undefined && i.audience !== prior['audience']) || (i.about_ref !== undefined && i.about_ref !== aboutOf(prior)) : !i.task_kind?.trim()) return fail('INVALID', prior ? '补充时不能改任务类型、谁能看到或相关版本。需要改的话，请撤回后重新留下。' : '请写明任务类型，例如 subtitle_check。')
+  // What was left out may be told later. What was told is what an answer is measured by, so it stays.
+  if (prior && ([['language', i.language], ['market', i.market]] as const).some(([k, x]) => x !== undefined && prior[k] && plain(x) !== plain(prior[k]))) return fail('INVALID', '补充时不能改语言或市场。需要改的话，请撤回后重新留下。')
   const had = (await ctx.tx.one(`SELECT (SELECT count(*) FROM questions WHERE org_id=app_org() AND asker_id=$1 AND status IN ('waiting','being_looked_at','needs_more'))::int AS open, (SELECT count(*) FROM question_events e JOIN questions q USING (org_id,question_id) WHERE e.org_id=app_org() AND q.asker_id=$1 AND e.action IN ('asked','added') AND e.at>$2::timestamptz-interval '1 day')::int AS today,
     (SELECT count(*) FROM question_events e WHERE e.org_id=app_org() AND e.question_id=$3 AND e.action='added' AND e.id>coalesce((SELECT max(id) FROM question_events l WHERE l.org_id=e.org_id AND l.question_id=e.question_id AND l.action IN ('asked_back','answered','erased')),0))::int AS added`, [ctx.user.id, ctx.now, i.question_id ?? null]))!
   if ((!prior || prior['status'] === 'answered') && had['open'] >= OPEN) return fail('QUOTA', `你已经有 ${OPEN} 个还没有答复的问题。请等答复，或先撤回一个。`)
@@ -36,9 +41,10 @@ async function admissible(ctx: Ctx, i: Leave): Promise<{ prior: Row | undefined;
 }
 /** The same words are the same question: for other people, under another task or about another version it is that one, changed. Other words are another question, unless the caller names the earlier one. */
 const sameQuestion = (i: Leave, was: Leave): Relation => {
-  const terms = (x: Leave) => canonical([x.text, x.task_kind ?? null, x.audience ?? null, x.about_ref ?? null])
+  const terms = (x: Leave) => canonical([x.text, x.task_kind ?? null, x.audience ?? null, x.about_ref ?? null, x.language ?? null, x.market ?? null])
   return was.question_id !== i.question_id || !alike(was.text, i.text) ? null : terms(was) === terms(i) ? 'same' : 'changed'
 }
+const TELL = 'Colleagues may have a method for this, but it holds for some languages only. If the person told you the language of the material, or it is plain from the work, call this again with language. Otherwise ask them once, in one sentence. If it is about several languages or they do not want to say, leave the question as it is.'
 const FIRST = 'Tell the person this in one sentence, with confirm_url. They choose: read the method first, if one is given; add to their own open question instead, if one is given, by calling again with its question_id; or leave the question all the same. The method is for the same kind of work and may still not fit: only its text tells. Do not choose for them, and do not ask twice.'
 /**
  * What may spare the person the question: one method that is filed under this very kind of work, and their own question about the same that is still open. Another person's question
@@ -46,21 +52,25 @@ const FIRST = 'Tell the person this in one sentence, with confirm_url. They choo
  */
 async function sooner(ctx: Ctx, i: Leave): Promise<Record<string, Json>> {
   const own = (await ctx.tx.rows(`SELECT q.* FROM questions q WHERE q.org_id=app_org() AND ${OWN} AND q.status IN ('waiting','being_looked_at','needs_more') AND q.audience=$2 ORDER BY q.updated_at DESC`, [ctx.user.id, i.audience ?? 'maintainers'])).find((q) => plain(q['task_kind']) === plain(i.task_kind!) && aboutOf(q) === (i.about_ref ?? null))
-  const method = await aside(ctx, async () => {
+  const asks = { language: i.language ?? null, market: i.market ?? null }, method = await aside(ctx, async () => {
     await ctx.tx.run("SET LOCAL statement_timeout = '3s'")
-    const quiet = { ...ctx, connection: { ...ctx.connection, id: '' }, audit: async () => {} }, r = await findOps.find((o) => o.name === 'suggest_assets')!.handler(quiet, { task_kind: i.task_kind!, ...(i.market ? { market: i.market } : {}) }) as { cards: Obj[]; omitted?: Obj[]; too_wide?: unknown }
+    const quiet = { ...ctx, connection: { ...ctx.connection, id: '' }, audit: async () => {} }, r = await findOps.find((o) => o.name === 'suggest_assets')!.handler(quiet, { task_kind: i.task_kind!, ...(i.language ? { language: i.language } : {}), ...(i.market ? { market: i.market } : {}) }) as { cards: Obj[]; omitted?: Obj[]; too_wide?: unknown }
     if (!r.cards.length || r.too_wide) return null
     // What holds for any kind of work says nothing of this question, and of several nobody here knows which.
-    const near = [...r.cards, ...r.omitted ?? []].map((c) => fixedRef(c['ref'])), found = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.applicability->'task_kinds' AS kinds, v.applicability->'markets' AS markets FROM unnest($1::text[],$2::int[]) AS n(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r`, [near.map((n) => n.id), near.map((n) => n.revision)])
-    const filed = found.filter((v) => (v['kinds'] as string[]).some((k) => plain(k) === plain(i.task_kind!))).map(refOf)
-    // One that holds for some markets only says nothing while nobody told which one the question is about. The text is not read for it.
-    if (!i.market && found.some((v) => filed.includes(refOf(v)) && limited(v['markets']))) return null
-    const only = filed.length === 1 && filed[0] !== i.about_ref ? r.cards.find((c) => c['ref'] === filed[0]) : null
-    return only && { ref: only['ref'], title: only['title'], why: only['why'], limits: only['limits'] }
+    const near = [...r.cards, ...r.omitted ?? []].map((c) => fixedRef(c['ref'])), found = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.applicability FROM unnest($1::text[],$2::int[]) AS n(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r`, [near.map((n) => n.id), near.map((n) => n.revision)])
+    const filed = found.filter((v) => (v['applicability'].task_kinds as string[]).some((k) => plain(k) === plain(i.task_kind!)) && !lacks(v['applicability'], asks).length)
+    // One that holds for some languages or markets only says nothing while nobody told which one the question is about. The text is not read for it. The language is asked for where telling it leads to one method.
+    const left = (more: Asked) => filed.filter((v) => !limitsFor(v['applicability'], [{ ...asks, ...more }]).length && !lacks(v['applicability'], { ...asks, ...more }).length)
+    if (!i.language && filed.some((v) => limitsFor(v['applicability'], [{ ...asks, market: 'x' }]).length)) return filed.flatMap((v) => (v['applicability'].languages ?? []) as string[]).some((language) => language !== '*' && left({ language }).length === 1) ? 'language' as const : null
+    if (filed.some((v) => limitsFor(v['applicability'], [asks]).length)) return null
+    const ref = filed.length === 1 && refOf(filed[0]!), only = ref && ref !== i.about_ref ? r.cards.find((c) => c['ref'] === ref) : null
+    return only ? { ref: only['ref'], title: only['title'], why: only['why'], limits: only['limits'] } : null
   })
-  return method || own ? { before_sending: { ...(method ? { method } : {}), ...(own ? { your_open_question: own['question_id'] } : {}), how: FIRST } } : {}
+  const tell = method === 'language'
+  return method || own ? { before_sending: { ...(tell ? { tell_first: ['language'] } : method ? { method } : {}), ...(own ? { your_open_question: own['question_id'] } : {}), how: tell ? own ? `${TELL} ${FIRST}` : TELL : FIRST } } : {}
 }
-const refOf = (v: Row): string => `${v['asset_id']}@${v['revision']}`, limited = (markets: unknown): boolean => Array.isArray(markets) && markets.length > 0 && !markets.includes('*')
+type Asked = { language?: string; market?: string }
+const refOf = (v: Row): string => `${v['asset_id']}@${v['revision']}`
 /** Only looks, and leaves the transaction as it was. */
 async function aside<T>(ctx: Ctx, look: () => Promise<T>): Promise<T | null> {
   await ctx.tx.run('SAVEPOINT sooner')
@@ -70,23 +80,26 @@ const leaveQuestion = defineOp<Leave, unknown>({
   name: 'leave_question', title: '给维护人或所有者留下问题', scope: 'org', write: true, orgLearning: true,
   description: 'Use only when the person asks to leave a question for the organization. Never offer it by yourself, and not after a lookup that failed or was not answered. If it is in their own words, do not ask again whether to send it: call this at once, then give the text, who can see it and confirm_url in one message. If you changed the words, show them first. About a method they used, use give_feedback. Send the question alone, without names, customers, secrets or conversation text. A new question needs task_kind. With question_id, one of their own from my_feedback_receipts, the text is added to it, or opens it again after an answer that did not help; give nothing else then. The person\'s name is not shown. Several previews may wait side by side, each for its own yes: a corrected text names its earlier preview in replaces_intent_id. withdraw_question takes back the question.',
   input: input({ text: text(1000, { description: 'The question, or what is to be added to it.' }), task_kind: text(80, { description: 'Required for a new question: the kind of work as a short code such as subtitle_check, one in use where there is one.' }), audience: { enum: ['maintainers', 'owners'], description: 'Who may see it. Default maintainers, which includes owners. owners only if the person says so.' },
-    market: text(40, { description: 'Only if they said for which market or region, as the code in use here. Not kept: it only keeps methods for other markets away.' }),
+    language: text(40, { description: 'The language of the material as one code such as zh or ja, if they said it or the work shows it; the words of the question do not tell. An answer has to hold for it. Leave it out for several languages: one method for ja is no answer for ja and fr.' }),
+    market: text(40, { description: 'Only if they said for which market or region, as the code in use here. An answer has to hold for it.' }),
     about_ref: { ...REF, description: 'Only if the question is about one version that the whole organization can see, such as skill@2.' }, question_id: text(100), replaces_intent_id: text(100, { description: 'The earlier preview that this corrects. It ends, also if the person said yes to it already.' }) }, ['text']),
   place: (i) => ({ compare: (was: Leave) => sameQuestion(i, was), named: i.replaces_intent_id, title: (was: Leave) => was.text }),
   confirm: async (ctx, i) => {
     const { prior, about } = await admissible(ctx, i), audience = prior?.['audience'] ?? i.audience ?? 'maintainers'
     await roomForText(ctx)
+    const asks = { language: prior?.['language'] ?? i.language, market: prior?.['market'] ?? i.market }
     const before = prior ? (await eventsOf(ctx, [prior['question_id']])).filter((e) => e['mine'] && e['text']).map((e) => e['text'] as string) : []
-    return { ttlMinutes: LONG, ...(prior ? {} : { beside: await sooner(ctx, i) }), preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',
+    return { ttlMinutes: LONG, ...(prior ? {} : { beside: await sooner(ctx, i) }), preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, ...(asks.language ? { 语言: asks.language } : {}), ...(asks.market ? { 市场: asks.market } : {}), '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',
       说明: ['不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。', ...(await nobodyThere(ctx, audience) ? ['现在没有可以处理它的人。它会一直等着，不会给更多人看。'] : [])] } }
   },
   stillPossible: async (ctx, i: Leave) => { await admissible(ctx, i) },
   handler: async (ctx, i) => {
     const { prior, about } = await admissible(ctx, i), id = (prior?.['question_id'] as string | undefined) ?? newId('question'), at = about && fixedRef(about.ref)
-    if (!prior) await ctx.tx.run(`INSERT INTO questions(org_id,question_id,asker_id,task_kind,audience,about_id,about_rev,case_id,created_at,updated_at) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$1,$7,$7)`, [id, ctx.user.id, i.task_kind!.trim(), i.audience ?? 'maintainers', at?.id ?? null, at?.revision ?? null, ctx.now])
+    if (!prior) await ctx.tx.run(`INSERT INTO questions(org_id,question_id,asker_id,task_kind,audience,about_id,about_rev,case_id,created_at,updated_at,language,market) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$1,$7,$7,$8,$9)`, [id, ctx.user.id, i.task_kind!.trim(), i.audience ?? 'maintainers', at?.id ?? null, at?.revision ?? null, ctx.now, i.language?.trim() ?? null, i.market?.trim() || null])
     // An answer that did not help opens this one question again. Whoever asked the same keeps theirs.
     else if (prior['status'] === 'answered') await ctx.tx.run(`UPDATE questions SET status='waiting', settled=false, handler_id=NULL, case_id=$2, version=version+1, updated_at=$3 WHERE org_id=app_org() AND question_id=$1`, [id, newId('case'), ctx.now])
     else await ctx.tx.run(`UPDATE questions SET status=CASE WHEN status='needs_more' THEN CASE WHEN $2 THEN 'being_looked_at' ELSE 'waiting' END ELSE status END, version=version+1, updated_at=$3 WHERE org_id=app_org() AND question_id=$1`, [id, !!prior['held_by'], ctx.now])
+    if (prior && (i.language || i.market)) await ctx.tx.run('UPDATE questions SET language=coalesce(language,$2), market=coalesce(market,$3) WHERE org_id=app_org() AND question_id=$1', [id, i.language?.trim() ?? null, i.market?.trim() || null])
     await record(ctx, [id], prior ? 'added' : 'asked', { text: i.text })
     await ctx.audit(prior ? 'question.added' : 'question.left', id)
     const status = prior?.['held_by'] && prior['status'] !== 'answered' ? 'being_looked_at' : 'waiting'
@@ -121,7 +134,7 @@ const listQuestions = defineOp<{ status?: 'open' | 'answered'; task_kind?: strin
     const ids = (rows: Row[]) => rows.map((q) => q['question_id'] as string)
     return {
       questions: shown.map((q) => ({
-        question_id: q['question_id'], version: q['version'], task_kind: q['task_kind'], audience: q['audience'], about_ref: aboutOf(q), status: stateOf(q), taken: !q['held_by'] ? null : q['held_by'] === ctx.user.id ? 'by_you' : 'by_another', asked_at: q['day'],
+        question_id: q['question_id'], version: q['version'], task_kind: q['task_kind'], ...(q['language'] ? { language: q['language'] } : {}), ...(q['market'] ? { market: q['market'] } : {}), audience: q['audience'], about_ref: aboutOf(q), status: stateOf(q), taken: !q['held_by'] ? null : q['held_by'] === ctx.user.id ? 'by_you' : 'by_another', asked_at: q['day'],
         entries: events.filter((e) => e['question_id'] === q['question_id'] && !['claimed', 'released'].includes(e['action'])).map((e) => ({ by: e['mine'] ? 'asker' : 'maintainer', what: e['action'], ...(e['outcome'] ? { outcome: e['outcome'] } : {}), ...(e['ref'] ? { ref: e['ref'] } : {}), text: e['text'], at: dayAt(e['at']), ...(e['by_chat'] ? { by_agent: true } : {}) })),
         same_kind: settled ? [] : ids(all.filter((o) => o['case_id'] !== q['case_id'] && sameWork(o, q))), together_with: ids(all.filter((o) => o !== q && o['case_id'] === q['case_id'])),
       })),
@@ -131,17 +144,19 @@ const listQuestions = defineOp<{ status?: 'open' | 'answered'; task_kind?: strin
   },
 })
 
-const ACTIONS = ['claim', 'release', 'ask', 'merge', 'split', 'answer', 'erase'] as const, OUTCOMES = ['already_answered', 'other_name', 'condition_corrected', 'conflict', 'no_conclusion'] as const
+const ACTIONS = ['claim', 'release', 'ask', 'merge', 'split', 'answer', 'erase'] as const, OUTCOMES = ['already_answered', 'other_name', 'condition_corrected', 'conflict', 'no_conclusion', 'decided'] as const
 const FIELDS = ['outcome', 'ref', 'name', 'text', 'with_question_id'] as const
 interface Handle { question_id: string; version: number; action: typeof ACTIONS[number]; text?: string; outcome?: Outcome; ref?: string; name?: string; with_question_id?: string; /** What the preview was about: every question it changes, with its version. */ seen?: Record<string, number> }
 /** What each step needs, and what it may have besides. */
 const NEEDS: Record<string, [must: string[], may: string[]]> = {
   claim: [[], []], release: [[], []], split: [[], []], erase: [[], []], ask: [['text'], []], merge: [['with_question_id', 'text'], []],
-  already_answered: [['outcome', 'ref'], ['text']], other_name: [['outcome', 'ref', 'name'], []], condition_corrected: [['outcome'], ['ref', 'text']], conflict: [['outcome', 'text'], []], no_conclusion: [['outcome', 'text'], []],
+  already_answered: [['outcome', 'ref'], ['text']], other_name: [['outcome', 'ref', 'name'], []], condition_corrected: [['outcome'], ['ref', 'text']], conflict: [['outcome', 'text'], []], no_conclusion: [['outcome', 'text'], []], decided: [['outcome', 'text'], []],
 }
 const TAKEN = '另一位维护人刚刚接手了这个问题。你可以处理下一个，或等他放回。', MOVED = '这个问题刚刚有变化，请重新查看后再处理。'
+/** `coming`: a version that is in force with the same yes, so nothing can be read of it yet. */
+interface Coming { title: string; holds: Holds }
 /** The question, the others this step changes with it, and what the answer names. Checked before the preview and again when it runs. */
-async function subject(ctx: Ctx, i: Handle): Promise<{ q: Row; other: Row | null; all: Row[]; method: Method | null; also: Method[] }> {
+async function subject(ctx: Ctx, i: Handle, coming?: Coming): Promise<{ q: Row; other: Row | null; all: Row[]; method: Method | null; also: Method[]; limits: string[] }> {
   const [must, may] = NEEDS[i.action === 'answer' ? i.outcome ?? '' : i.action] ?? fail('INVALID', '请写明答复的结果 outcome。'), given = FIELDS.filter((f) => i[f] !== undefined)
   if (must.some((f) => !given.includes(f as typeof given[number])) || given.some((f) => ![...must, ...may].includes(f)) || i.with_question_id === i.question_id) fail('INVALID', '这一步的内容不对，请按 needs 和 may_have 填写。', { needs: must, may_have: may })
   if (i.text !== undefined || i.name !== undefined) { refuseUnsafe(ctx, { text: i.text ?? '', name: i.name ?? '' }); if (!substantive(i.text ?? i.name)) fail('INVALID', '请写出具体内容。') }
@@ -156,9 +171,13 @@ async function subject(ctx: Ctx, i: Handle): Promise<{ q: Row; other: Row | null
   if (other && !sameWork(q, other)) fail('PRECONDITION', '只能合并同一类工作、同样的人能看到、相关版本也相同的问题。')
   if (other && q['case_id'] === other['case_id']) fail('CONFLICT', '这两个问题已经在一起处理。')
   // Whoever asked and whatever is behind the reference: the same words, or a refusal would tell something about either.
-  const method = i.ref ? await sharedMethod(ctx, i.ref, true) ?? fail('PRECONDITION', '只能用整个组织都能看到、现在可以使用的已批准版本来答复。') : null
-  return { q, other, all, method, also: i.name ? await leadsTo(ctx, i.name, i.ref!) : [] }
+  const method = coming ? { ref: '', title: coming.title } : i.ref ? await sharedMethod(ctx, i.ref, true) ?? fail('PRECONDITION', '只能用整个组织都能看到、现在可以使用的已批准版本来答复。') : null
+  const holds = coming?.holds ?? (method && (await holdsOf(ctx, [method.ref])).get(method.ref)) ?? {}, short = method && ['already_answered', 'other_name'].includes(i.outcome!) ? [...new Set(all.flatMap((r) => lacks(holds, asksOf(r))))] : []
+  if (short.length) fail('PRECONDITION', `${short.join('')}请换一个适用的方法，或先提出修订，批准以后再答复。`)
+  return { q, other, all, method, also: i.name ? await leadsTo(ctx, i.name, i.ref!) : [], limits: method ? limitsFor(holds, all.map(asksOf)) : [] }
 }
+/** What whoever asked wrote themselves, of each of these questions. */
+const wordsOf = async (ctx: Ctx, rows: Row[]): Promise<(r: Row) => string[]> => { const events = await eventsOf(ctx, rows.map((r) => r['question_id'])); return (r) => events.filter((e) => e['question_id'] === r['question_id'] && e['mine'] && e['text']).map((e) => e['text'] as string) }
 const versionsOf = (rows: Row[]): Record<string, number> => Object.fromEntries(rows.map((r) => [r['question_id'], r['version']]))
 /** Runs the search with that wording. The method has to be among what may be used; everything else it finds could be mistaken for it. No figure of use counts it. */
 async function leadsTo(ctx: Ctx, name: string, ref: string): Promise<Method[]> {
@@ -180,16 +199,16 @@ async function keepName(ctx: Ctx, q: Row, ref: string): Promise<Obj> {
 }
 const handleQuestion = defineOp<Handle, unknown>({
   name: 'handle_question', title: '处理成员留下的问题', scope: 'org', allow: ['maintainer', 'owner'], write: true, sensitive: true, page: (i) => (/^[\w-]{1,80}$/.test(String(i['question_id'] ?? '')) ? `question/${i['question_id']}` : ''), orgLearning: (i) => i['action'] !== 'release' && i['action'] !== 'erase', confirmSometimes: true,
-  description: 'Maintainers and owners, for a question from list_questions, with its version. claim takes it so that nobody else works on it, release gives it back. ask: text for whoever asked. answer: outcome with ref to an approved version of the whole organization. already_answered: that method covers it. other_name: name is another wording that already finds it; if it does not, propose a change first. condition_corrected: ref is the corrected version, or none while the correction is not approved. conflict, and no_conclusion (no method yet): text says why; the question stays open. merge: with_question_id and the reason as text, only for the same question; split takes one out again. erase: for a secret or personal data in the text. An answer reaches everybody whose question is in the group. Never write that somebody may have asked, and name nothing that only some people can see.',
+  description: 'Maintainers and owners, for a question from list_questions, with its version. claim takes it, release gives it back. ask: text for whoever asked. answer: outcome with ref to an approved version of the whole organization. already_answered: that method covers it. other_name: name is another wording that already finds it; if it does not, propose a change first. condition_corrected: ref is the corrected version, or none while the correction is not approved. conflict, and no_conclusion (no method yet): text says why; the question stays open. decided: text settles this one matter and is no rule. merge: with_question_id and the reason as text, only for the same question; split takes one out again. erase: for a secret or personal data in the text. An answer reaches everybody whose question is in the group. Never write that others asked, and name nothing that only some people can see.',
   input: input({ question_id: text(100), version: { type: 'integer', minimum: 1 }, action: { enum: [...ACTIONS] }, text: text(1000), outcome: { enum: [...OUTCOMES] }, ref: REF, name: text(60), with_question_id: text(100) }, ['question_id', 'version', 'action']),
   confirm: async (ctx, i) => {
-    const { q, all, method, also } = await subject(ctx, i)
+    const { q, all, method, also, limits } = await subject(ctx, i)
     if (!WORDS[i.action]) return null
     i.seen = versionsOf(all)
-    const events = await eventsOf(ctx, all.map((r) => r['question_id'])), wrote = (r: Row): Json => { const t = events.filter((e) => e['question_id'] === r['question_id'] && e['mine'] && e['text']).map((e) => e['text'] as string); return t.length === 1 ? t[0]! : t }
+    const words = await wordsOf(ctx, all), wrote = (r: Row): Json => { const t = words(r); return t.length === 1 ? t[0]! : t }
     const rest = all.filter((r) => r !== q)
-    return { preview: { 操作: WORDS[i.action]!, 任务类型: q['task_kind'], '问题（原文）': wrote(q), ...(rest.length ? { 一起处理的问题: rest.map(wrote) } : {}), ...(aboutOf(q) ? { 相关版本: aboutOf(q) } : {}),
-      ...(i.outcome ? { 结果: i.outcome === 'condition_corrected' && !method ? '修订已提出，还没有批准。' : saysOutcome(i.outcome, method, i.name) } : {}), ...(method ? { 目标版本: method.ref } : {}), ...(also.length ? { 也会找到: also } : {}), ...(i.text ? { 你写的内容: i.text } : {}),
+    return { preview: { 操作: WORDS[i.action]!, 任务类型: q['task_kind'], ...(q['language'] ? { 语言: q['language'] } : {}), ...(q['market'] ? { 市场: q['market'] } : {}), '问题（原文）': wrote(q), ...(rest.length ? { 一起处理的问题: rest.map(wrote) } : {}), ...(aboutOf(q) ? { 相关版本: aboutOf(q) } : {}),
+      ...(i.outcome ? { 结果: i.outcome === 'condition_corrected' && !method ? '修订已提出，还没有批准。' : saysOutcome(i.outcome, method, i.outcome === 'decided' ? i.text : i.name) } : {}), ...(method ? { 目标版本: method.ref } : {}), ...(limits.length ? { 适用限制: limits } : {}), ...(also.length ? { 也会找到: also } : {}), ...(i.text ? { 你写的内容: i.text } : {}),
       说明: i.action === 'merge' ? '合并后一起答复。提问的人不会知道有别人问过。只有能处理问题的人看到你写的理由。' : i.action === 'erase' ? '这个问题的文字会全部清除，不能恢复。提问的人会看到文字已被清除，可以重新写。' : '提问的人和能看到这个问题的维护人、所有者会看到你写的内容。请不要写客户资料，也不要提到别人看不到的方法。' } }
   },
   handler: async (ctx, i) => {
@@ -203,12 +222,46 @@ const handleQuestion = defineOp<Handle, unknown>({
     if (i.action === 'ask') { await set(`handler_id=$3, status='needs_more'`, ctx.user.id); await record(ctx, ids, 'asked_back', { text: i.text }) }
     if (i.action === 'merge') { await set(`${TAKE}, case_id=$4`, ctx.user.id, q['case_id']); await record(ctx, ids, 'merged', { text: i.text }) }
     if (i.action === 'split') { await set('case_id=$3', newId('case')); await record(ctx, ids, 'split') }
-    if (i.action === 'answer') { await set(`handler_id=NULL, status='answered', settled=$3`, !!i.ref); await record(ctx, ids, 'answered', { outcome: i.outcome, ref: i.ref, text: i.name ?? i.text }) }
+    if (i.action === 'answer') { await set(`handler_id=NULL, status='answered', asker_read_at=NULL, settled=$3`, !!i.ref || i.outcome === 'decided'); await record(ctx, ids, 'answered', { outcome: i.outcome, ref: i.ref, text: i.name ?? i.text }) }
     if (i.action === 'erase') { await set(`status=CASE status WHEN 'answered' THEN status ELSE 'needs_more' END`); await record(ctx, ids, 'erased'); await forget(ctx, ids) }
     await ctx.audit(`question.${i.action}`, id, i.outcome ? { outcome: i.outcome } : {})
     const now = (await ctx.tx.one(`SELECT q.version, q.status, ${HELD_BY} AS held_by FROM questions q WHERE q.org_id=app_org() AND q.question_id=$1`, [id]))!
     return { question_id: id, status: stateOf(now), version: now['version'], ...(i.outcome === 'already_answered' ? await keepName(ctx, q, i.ref!) : {}) }
   },
 })
+
+/** One question that a rule answers with the yes that puts it in force. `seen`: added by the preview, every question it changes with its version. */
+export interface Answers { question_id: string; version: number; seen?: Record<string, number> }
+const LATER = '这份内容不会随这次确认马上在整个组织生效，所以不能同时答复问题。请去掉 answers 先提交，生效以后再用 send_reply 答复。', AGAIN = '这个问题或你的权限在预览以后有变化，所以规定没有生效，问题也没有答复。请重新预览并确认。'
+const asAnswer = (a: Answers, ref: string): Handle => ({ question_id: a.question_id, version: a.version, action: 'answer', outcome: 'already_answered', ref, ...(a.seen ? { seen: a.seen } : {}) })
+/** For the sheet of the rule: whose question it answers, in their own words, and what becomes of both. Whoever may not deal with it, and a rule that is not in force with this yes, are refused with the way that is left. */
+export async function answerBeside(ctx: Ctx, a: Answers, coming: Coming, inForce: boolean): Promise<{ answers: Answers; shown: Obj }> {
+  if (!isKeeper(ctx)) return fail('FORBIDDEN', '只有维护人或所有者可以答复成员的问题。请去掉 answers。')
+  refuseNewLearning(ctx.env, handleQuestion, asAnswer(a, 'coming@1'))
+  if (!inForce) return fail('PRECONDITION', LATER)
+  const { q, all, limits } = await subject(ctx, asAnswer({ question_id: a.question_id, version: a.version }, 'coming@1'), coming), words = await wordsOf(ctx, all), rest = all.filter((r) => r !== q)
+  return { answers: { question_id: a.question_id, version: a.version, seen: versionsOf(all) }, shown: { question_id: a.question_id, task_kind: q['task_kind'], ...(q['language'] ? { language: q['language'] } : {}), ...(q['market'] ? { market: q['market'] } : {}), question: words(q), ...(rest.length ? { together: rest.flatMap(words) } : {}),
+    says: saysOutcome('already_answered', coming), ...(limits.length ? { limits } : {}), sent_to: rest.length ? '答复只发给提出这些问题的人。' : '答复只发给提出这个问题的人。', becomes: '上面的内容同时成为整个组织的做法，会一直有效，直到有人改正或停用它。以后问同一件事的同事会直接查到它。' } }
+}
+/** Whether that is still so, before their yes is taken and before anything is written. */
+export async function stillAnswers(ctx: Ctx, a: Answers, coming: Coming): Promise<void> {
+  if (!isKeeper(ctx)) return fail('CONFIRMATION_REQUIRED', AGAIN)
+  await subject(ctx, asAnswer(a, 'coming@1'), coming).catch((e: unknown) => { if (e instanceof AppError && ['CONFLICT', 'NOT_FOUND', 'PRECONDITION', 'FORBIDDEN'].includes(e.code)) fail('CONFIRMATION_REQUIRED', AGAIN); throw e })
+}
+/** Answers it with the version that has just come into force, in the same transaction. */
+export async function answerWith(ctx: Ctx, a: Answers, ref: string, byChat: boolean): Promise<void> {
+  refuseNewLearning(ctx.env, handleQuestion, asAnswer(a, ref))
+  await handleQuestion.handler({ ...ctx, confirmed: true, ...(byChat ? { inChat: true as const } : {}) }, asAnswer(a, ref)).catch((e: unknown) => { if (e instanceof AppError && ['CONFLICT', 'NOT_FOUND', 'PRECONDITION', 'FORBIDDEN'].includes(e.code)) fail('CONFIRMATION_REQUIRED', AGAIN); throw e })
+}
+/** What the receipt of a share says of questions. Read from what is on record, so that asking again gives the same. `ref`: the version in force. Only to those who may deal with questions: nobody else learns that somebody asked. */
+export async function questionsAbout(ctx: Ctx, s: Row, ref: string): Promise<Obj> {
+  if (!isKeeper(ctx) || ctx.env.orgLearning === 'off') return {}
+  const done = (await ctx.tx.rows(`SELECT q.question_id FROM question_events e JOIN questions q USING (org_id,question_id) WHERE ${SEES} AND e.actor_id=$1 AND e.action='answered' AND e.outcome='already_answered' AND e.ref=$4 AND e.at=$5 ORDER BY q.question_id`, [...seesParams(ctx), ref, s['resolved_at']])).map((q) => q['question_id'] as string)
+  if (done.length) return { answered: { question_ids: done, message: '提问的人已经得到答复。他下次查看有什么等他处理时，就会看到。' } }
+  const v = await ctx.tx.one(`SELECT applicability FROM asset_versions WHERE org_id=app_org() AND asset_id||'@'||revision=$1 AND scope='org' AND status='verified'`, [ref]), kinds = new Set(((v?.['applicability'].task_kinds ?? []) as string[]).map(plain))
+  const open = kinds.size ? (await ctx.tx.rows(`SELECT q.*, ${HELD_BY} AS held_by FROM questions q WHERE ${SEES} AND ${NOT_OWN} AND NOT q.settled ORDER BY ${DAY}, q.question_id`, seesParams(ctx))).filter((q) => kinds.has(plain(q['task_kind'])) && (!q['held_by'] || q['held_by'] === ctx.user.id) && !lacks(v!['applicability'], asksOf(q)).length).map((q) => q['question_id'] as string) : []
+  return open.length ? { open_questions: { question_ids: open.slice(0, PAGE), how: OPEN_HOW } } : {}
+}
+const OPEN_HOW = 'Colleagues left questions about the same kind of work that are still open. Nothing was answered: the same kind of work is not the same question. Offer once to look at them. If the person agrees, read them with list_questions, show each one beside this version, and answer only those it really answers, each with send_reply. Leave it at a no.'
 
 export const questionOps: Op[] = [leaveQuestion, withdrawQuestion, listQuestions, handleQuestion]

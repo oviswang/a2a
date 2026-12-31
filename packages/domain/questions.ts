@@ -8,8 +8,9 @@ import type { Row } from '#core/db.ts'
 import { daySql, formatRef, parseRef } from '#core/util.ts'
 import { accessParams, isKeeper } from './access.ts'
 import { offered } from './assets/caution.ts'
+import { languageCovers, languageTag } from './assets/language-tags.ts'
 
-export type Outcome = 'already_answered' | 'other_name' | 'condition_corrected' | 'conflict' | 'no_conclusion'
+export type Outcome = 'already_answered' | 'other_name' | 'condition_corrected' | 'conflict' | 'no_conclusion' | 'decided'
 
 /** SQL on questions `q`: who may see one. Every reading goes through it, with seesParams(). */
 export const SEES = `(q.org_id=app_org() AND q.status<>'withdrawn' AND (q.asker_id=$1 OR $2 AND (q.audience='maintainers' OR $3)))`, OWN = 'q.asker_id=$1'
@@ -39,16 +40,35 @@ export async function sharedMethod(ctx: Ctx, ref: string, forWork = false): Prom
   return v && (!forWork || (v['usable'] && await offered(ctx, n!))) ? { ref, title: v['title'] } : null
 }
 
+/** For what a method holds, as it was filed. Nothing named, or '*', is everything. */
+export interface Holds { languages?: string[]; markets?: string[] }
+interface Asks { language: string | null; market: string | null }
+const only = (xs: string[] | undefined): string[] => (Array.isArray(xs) && !xs.includes('*') ? xs : [])
+/** What was named with a question and the method does not hold for, in words. A method for a region does not hold for the whole language. */
+export const lacks = (h: Holds, q: Asks): string[] => [
+  ...(q.language && only(h.languages).length && !only(h.languages).some((x) => languageCovers(x, q.language!)) ? [`问题问的是语言 ${q.language}，这个方法不适用。`] : []),
+  ...(q.market && only(h.markets).length && !only(h.markets).some((x) => x.trim().toLowerCase() === q.market!.trim().toLowerCase()) ? [`问题问的是市场 ${q.market}，这个方法不适用。`] : []),
+]
+/** What nobody named and the method is limited in: whoever reads the answer has to know. */
+export const limitsFor = (h: Holds, qs: Asks[]): string[] => [
+  ...(only(h.languages).length && qs.some((q) => !q.language) ? [`仅限语言：${only(h.languages).join('、')}`] : []), ...(only(h.markets).length && qs.some((q) => !q.market) ? [`仅限市场：${only(h.markets).join('、')}`] : []),
+]
+/** Codes only: a name such as Japanese, or two codes in one, would never be found to fit anything. */
+export const isOneLanguage = (s: string): boolean => /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/.test(languageTag(s))
+export const asksOf = (q: Row): Asks => ({ language: q['language'] ?? null, market: q['market'] ?? null })
+export const holdsOf = async (ctx: Ctx, refs: string[]): Promise<Map<string, Holds>> => new Map((refs.length ? await ctx.tx.rows(`SELECT asset_id||'@'||revision AS ref, applicability FROM asset_versions WHERE org_id=app_org() AND asset_id||'@'||revision=ANY($1)`, [refs]) : []).map((v) => [v['ref'], v['applicability'] ?? {}]))
+
 /** Erases every word of these questions, also in what others have open about them. */
 export async function forget(ctx: Ctx, ids: string[]): Promise<void> {
   const { tx, org, user } = ctx
   await tx.run('UPDATE question_events SET text=NULL WHERE org_id=app_org() AND question_id=ANY($1) AND text IS NOT NULL', [ids])
-  // Whoever asked may have an addition open and a keeper an answer, and both quote it. Previews are visible to their own person only. One that is being used right now is skipped: its question has changed, so it is refused.
+  await tx.run('UPDATE questions SET language=NULL, market=NULL WHERE org_id=app_org() AND question_id=ANY($1)', [ids])
+  // Whoever asked may have an addition open and a keeper an answer, or a rule that answers it, and all of them quote it. Previews are visible to their own person only. One that is being used right now is skipped: its question has changed, so it is refused.
   const keepers = await tx.rows(`SELECT m.user_id FROM memberships m WHERE m.org_id=app_org() AND (m.user_id=$1 OR ${KEEPS(`'maintainers'`)} OR m.user_id IN (SELECT asker_id FROM questions WHERE org_id=app_org() AND question_id=ANY($2)))`, [user.id, ids])
   for (const k of keepers) {
     await tx.setScope({ user: k['user_id'], org: org.id })
-    await tx.run(`${ENDED_NOW(4)} WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND action IN ('leave_question','handle_question') AND status IN ('pending','confirmed')
-      AND (payload->>'question_id'=ANY($3) OR payload->>'with_question_id'=ANY($3) OR jsonb_exists_any(payload->'seen',$3)) FOR UPDATE SKIP LOCKED)`, [k['user_id'], org.id, ids, ctx.now])
+    await tx.run(`${ENDED_NOW(4)} WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND action IN ('leave_question','handle_question','commit_share') AND status IN ('pending','confirmed')
+      AND (payload->>'question_id'=ANY($3) OR payload->>'with_question_id'=ANY($3) OR jsonb_exists_any(payload->'seen',$3) OR jsonb_exists_any(payload->'answers'->'seen',$3)) FOR UPDATE SKIP LOCKED)`, [k['user_id'], org.id, ids, ctx.now])
   }
   await tx.setScope({ user: user.id, org: org.id, email: user.email })
 }
@@ -66,30 +86,13 @@ export const stateOf = (q: Row): string => (q['status'] === 'being_looked_at' &&
 export const LEFT = '已交给组织处理。这不代表已有答案，也不会自动变成方法。', OUT_OF_SIGHT = '已处理，目前没有你能查看的方法。'
 /** An outcome in words. `method`: what it names, as this reader may know it. */
 export function saysOutcome(outcome: Outcome, method: { title: string } | null, name = ''): string {
+  if (outcome === 'decided') return name ? `维护人对这件事的决定：${name.trim().replace(/[。.]+$/u, '')}。只适用于这件事，不是组织规定。` : '维护人决定了这件事，文字已经清除。它只适用于这件事，不是组织规定。'
   if (outcome === 'conflict') return '依据互相矛盾，先保留疑点。'
   if (outcome === 'no_conclusion') return '目前还没有现成的方法。'
   return !method ? OUT_OF_SIGHT : outcome === 'other_name' ? `用“${name}”也能找到“${method.title}”。` : outcome === 'condition_corrected' ? `适用条件已经改正：${method.title}` : `已有方法：${method.title}`
 }
-const NOT_YET = '修订已提出，还没有批准。'
+export const NOT_YET = '修订已提出，还没有批准。'
 
-/** One's own questions and what became of them, newest first. Nothing of how they were dealt with together with others, and a method only while one may use it. */
-export async function ownQuestions(ctx: Ctx, id: string | null = null) {
-  const rows = await ctx.tx.rows(`SELECT q.*, ${HELD_BY} AS held_by FROM questions q WHERE ${SEES} AND ${OWN} AND ($4::text IS NULL OR q.question_id=$4) ORDER BY q.created_at DESC, q.question_id LIMIT 50`, [...seesParams(ctx), id])
-  const events = await eventsOf(ctx, rows.map((q) => q['question_id'])), told = new Map<string, { ref: string; title: string } | null>()
-  for (const ref of new Set(events.flatMap((e) => (e['ref'] ? [e['ref'] as string] : [])))) told.set(ref, await sharedMethod(ctx, ref, true))
-  const out = []
-  for (const q of rows) {
-    const lines = events.filter((e) => e['question_id'] === q['question_id'] && ['asked', 'added', 'asked_back', 'answered', 'erased'].includes(e['action'])), status = stateOf(q), last = lines.findLast((e) => (status === 'answered' ? e['action'] === 'answered' : !e['mine'])), about = aboutOf(q)
-    const said = (e: Row): string => (e['outcome'] === 'condition_corrected' && !e['ref'] ? NOT_YET : saysOutcome(e['outcome'], told.get(e['ref']) ?? null, e['text'] ?? ''))
-    out.push({
-      question_id: q['question_id'] as string, task_kind: q['task_kind'] as string, audience: q['audience'] as string, about_ref: about && (await sharedMethod(ctx, about)) ? about : null, asked_at: q['created_at'] as Date, status,
-      message: status === 'answered' && last ? said(last) : status === 'needs_more' ? (last?.['action'] === 'erased' ? '维护人清除了文字，里面可能有不该提交的内容。仍想问的话，请重新写。' : '维护人想多了解一些，请看最后一条。可以补充，也可以不管。') : status === 'being_looked_at' ? '有人正在处理。' : LEFT,
-      ref: status === 'answered' ? told.get(last?.['ref'])?.ref ?? null : null,
-      entries: lines.map((e) => { const closed = e['ref'] && !told.get(e['ref']); return { by: e['mine'] ? 'you' : 'maintainer', what: e['action'] as string, ...(e['outcome'] && !closed ? { outcome: e['outcome'] as string } : {}), text: closed ? null : e['text'] as string | null, at: e['at'] as Date, ...(e['by_chat'] ? { by_agent: true as const } : {}) } }),
-    })
-  }
-  return out
-}
 /** How a list names it: by how it begins, or by the kind of work once its text is erased. */
 export const BEGINS = `coalesce((SELECT e.text FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.action IN ('asked','added') AND e.text IS NOT NULL ORDER BY e.id LIMIT 1),q.task_kind)`
 const begins = (text: string): string => ([...text].length > 80 ? `${[...text].slice(0, 79).join('')}…` : text)
@@ -97,6 +100,10 @@ const begins = (text: string): string => ([...text].length > 80 ? `${[...text].s
 export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, ${BEGINS} AS text FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at, q.question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: begins(q['text']) }))
 
 export interface Listed { id: string; text: string; task_kind: string; day: string; status: string; replied_at: Date | null }
+/** How many answers this person may still have an agent record for them from a conversation today, over all of their connections. One answer to several questions is one. */
+export const ANSWERS_A_DAY = 20
+export const answersLeftInChat = async (ctx: Ctx): Promise<number> => ANSWERS_A_DAY - (await ctx.tx.one(`SELECT count(DISTINCT (at,text,outcome,ref))::int AS n FROM question_events WHERE org_id=app_org() AND actor_id=$1 AND by_chat AND at>$2`, [ctx.user.id, new Date(ctx.now.getTime() - 24 * 3_600_000)]))!['n']
+
 /** When a keeper last answered, asked back or erased the text, whichever the question stands at now. */
 const REPLIED = `(SELECT max(e.at) FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND CASE q.status WHEN 'answered' THEN e.action='answered' WHEN 'needs_more' THEN e.action IN ('asked_back','erased') END)`
 /**

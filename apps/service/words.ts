@@ -13,6 +13,7 @@ const own = <T,>(o: Record<string, T>, k: string): T | undefined => (Object.hasO
 
 /** Names of fields: by our code where one Chinese word stands for two English ones, else by the Chinese label. */
 export const HEADINGS: Record<string, string> = {
+  同时答复的问题: 'Question answered with it', 一起答复的问题: 'Questions answered with it', 答复: 'Answer', 答复发给谁: 'Who gets the answer', 以后: 'From then on', 适用限制: 'It holds only for', language: 'Language', market: 'Market',
   业务连接: 'Business connection',
   停用原因: 'Reason for stopping', 告诉同事: 'What colleagues are told', 恢复版本: 'Version to go back to', 恢复标题: 'Its title', 同时停用: 'Stops at the same time', '为什么停用旧的（同事会看到）': 'Why the old one stops (colleagues see this)', 来源依据: 'What it rests on', 什么时候能用: 'When it can be used', 未处理的记录: 'Records not handled yet', 试点任务: 'Pilot task',
   自动补上的: 'Filled in for you', 标题: 'Title', 类型: 'Type', 正文: 'Body', 补充信息: 'More details', 可见范围: 'Who can see it', 范围: 'Scope', 许可编号: 'License ID', 许可: 'License', 允许导出: 'Export allowed', 基线版本: 'Base version', 版本: 'Version', 标识: 'ID', 能力: 'Capability', 差异: 'Differences',
@@ -50,7 +51,7 @@ export const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['says', 'sent_to', 'becomes', 'limits', '适用限制', '类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 export const SAYS: Record<string, string> = {
   '确认后永久撤销，不能恢复。还没有处理的业务记录会被丢弃，已经登记的保留。只想先停一下，请改用暂停。': 'After your yes it is revoked for good and cannot be brought back. Business records not handled yet are dropped; those already recorded stay. To stop it only for a while, pause it instead.',
@@ -157,6 +158,16 @@ export const SAYS: Record<string, string> = {
   '不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。': 'Your name is not shown, but in a small organization or from the content somebody may guess that it is you. You can take it back at any time; the text is then erased.',
 
   '现在没有可以处理它的人。它会一直等着，不会给更多人看。': 'Nobody can deal with it at the moment. It goes on waiting and is shown to nobody else.',
+  '仅限语言：{}': 'Only for languages: {}', '仅限市场：{}': 'Only for markets: {}',
+  '维护人对这件事的决定：{}。只适用于这件事，不是组织规定。': 'What a maintainer decided for this matter: {}. It is only for this matter and no rule of the organization.', '维护人决定了这件事，文字已经清除。它只适用于这件事，不是组织规定。': 'A maintainer decided this matter, and the text is erased. It was only for this matter and is no rule of the organization.',
+  '当时的答复是“{}”，现在已经不再有效。现在请用“{}”。': 'The answer of then was “{}”. It no longer holds. Use “{}” now.', '当时的答复是“{}”，现在已经不再有效。需要的话，可以再问一次。': 'The answer of then was “{}”. It no longer holds. You can ask again if you need to.',
+  '已有方法：{}。后来有了新版本，现在请用“{}”。': 'There is a method: {}. It has a newer version since: use “{}” now.', '用“{}”也能找到“{}”。后来有了新版本，现在请用“{}”。': 'The wording “{}” also finds “{}”. It has a newer version since: use “{}” now.', '适用条件已经改正：{}。后来有了新版本，现在请用“{}”。': 'The conditions were corrected: {}. It has a newer version since: use “{}” now.',
+  '答复只发给提出这个问题的人。': 'The answer goes only to the person who asked this.', '答复只发给提出这些问题的人。': 'The answer goes only to the people who asked these.',
+  '上面的内容同时成为整个组织的做法，会一直有效，直到有人改正或停用它。以后问同一件事的同事会直接查到它。': 'What it says also becomes the way the whole organization works. It stays in force until somebody corrects or stops it, and colleagues with the same matter find it by themselves.',
+  '只有维护人或所有者可以答复成员的问题。请去掉 answers。': 'Only maintainers and owners can answer the questions of members. Your agent has to leave the question out.',
+  '这份内容不会随这次确认马上在整个组织生效，所以不能同时答复问题。请去掉 answers 先提交，生效以后再用 send_reply 答复。': 'This is not in force for the whole organization with this yes, so it cannot answer a question. Hand it in alone, and answer once it is in force.',
+  '这个问题或你的权限在预览以后有变化，所以规定没有生效，问题也没有答复。请重新预览并确认。': 'The question or your permissions changed since the preview, so nothing is in force and nothing was answered. Ask your agent to prepare it again.',
+  '问题问的是语言 {}，这个方法不适用。': 'The question is about the language {}, and this method does not hold for it.', '问题问的是市场 {}，这个方法不适用。': 'The question is about the market {}, and this method does not hold for it.', '请换一个适用的方法，或先提出修订，批准以后再答复。': 'Choose a method that does, or propose a change first and answer once it is approved.',
   请提问的人补充: 'Ask the person for more', 合并处理: 'Deal with them together', 答复: 'Answer', 清除文字: 'Erase the text',
   '已有方法：{}': 'There is a method: {}', '用“{}”也能找到“{}”。': 'The wording "{}" also finds "{}".', '适用条件已经改正：{}': 'The conditions were corrected: {}', '依据互相矛盾，先保留疑点。': 'The evidence contradicts itself. It stays open.', '目前还没有现成的方法。': 'There is no method for this yet.', '修订已提出，还没有批准。': 'A correction has been proposed and is not approved yet.',
   '合并后一起答复。提问的人不会知道有别人问过。只有能处理问题的人看到你写的理由。': 'They get one answer together. Whoever asked does not learn that somebody else asked too. Only those who can deal with questions see your reason.',

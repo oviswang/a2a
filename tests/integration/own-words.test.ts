@@ -36,8 +36,8 @@ test('a rule for one region: known, the other one, unknown and out of date', asy
   assert.deepEqual(await both('CN-NORTH'), [[north], north]); assert.deepEqual(await both('CN-SOUTH'), [[], null]); assert.equal((await both())[1], null, 'nobody said which region')
   const south = await put(w, 'south@1', { title: '华南可订量', about: { task_kinds: [kind], languages: ['*'], markets: ['CN-SOUTH'] } }); assert.deepEqual(await both('CN-SOUTH'), [[south], south]); assert.deepEqual(await both('CN-NORTH'), [[north], north]); assert.equal((await both())[1], null)
   await w.sql(`UPDATE asset_versions SET status='retired' WHERE asset_id='south'`); assert.deepEqual(await both('CN-SOUTH'), [[], null])
-  // The question can be left all the same, and the region is not part of it.
-  const p = await ask(ann!, kind, { market: 'CN-SOUTH' }); assert.doesNotMatch(JSON.stringify(p['preview']), /SOUTH/); await ann!.approve(p['intent_id']); assert.equal((await ann!.call('leave_question', {}, { intentId: p['intent_id'] })).status, 'waiting')
+  // The question can be left all the same. The region goes with it, in sight, so that no answer for another one counts.
+  const p = await ask(ann!, kind, { market: 'CN-SOUTH' }); assert.equal(p['preview']['市场'], 'CN-SOUTH'); await ann!.approve(p['intent_id']); assert.equal((await ann!.call('leave_question', {}, { intentId: p['intent_id'] })).status, 'waiting')
 })
 /** Approved for everybody under this name of the house, by the way it really goes: a proposal, another member takes it on, a third checks it. */
 async function named(w: World, ref: string, name: string, extra: Obj = {}, keep = true): Promise<string> {
