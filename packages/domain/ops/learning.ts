@@ -349,6 +349,7 @@ async function told<T extends { ref: string; state: string }>(ctx: Ctx, uses: T[
   return uses.map((u) => { const ref = u.ref.slice(6), a = about.get(ref), c = later.get(ref); return { ...u, ...a, ...(a && c && c.revision !== parseTarget(u.ref).revision ? { why: c.why ?? a.why, past_work: 'look_again' as const } : {}) } })
 }
 
+const TAKEN_BACK = '你说过按这个版本改了以前的工作，它后来被收回了。请看 instead，现在用哪一版。'
 const ONLY_RECORDED = '这里只有登记过的使用。没有登记的，不能说明没有受影响。列出来的，也可能不用做什么。', NOT_SEEN = '你现在不能再看的版本，不列出，也不计数。'
 const myAffectedUses = defineOp({
   name: 'my_affected_uses', title: '我用过、已停用或有修订的版本',
@@ -361,6 +362,12 @@ const myAffectedUses = defineOp({
     const place = await readPlace(ctx, i.cursor), use = i.use_id ?? null, stopped = await stoppedAmong(ctx, MOST_LOOKED, true, { reasons: true, use }), own = await ownUses(ctx, stopped.found, place, MOST_USES, use)
     // Every version stands on the first page, as it always did; on a later one only where more of its uses follow.
     const rows = stopped.found.map((u, n) => ({ u, n, own: own.by(u.ref, u.env_id) })).filter((x) => x.own.own_uses.length || !i.cursor && x.n < MOST_USES), all = i.cursor || use !== null ? new Map() : atOnce(ctx, await pastUses(ctx)), uses = (await told(ctx, rows.map((x) => x.u))).map((u, n) => { const a = all.get(u.ref); return { ...u, ...rows[n]!.own, ...(a ? { not_looked_at: { count: a.count, check: a.check } } : {}) } })
+    // Work corrected to a version that was taken back stands under that one, also where they never recorded a use of it.
+    const back = i.cursor ? [] : (await pastUses(ctx, { only: use === null ? null : [use] })).filter((u) => u.back)
+    for (const ref of new Set(back.map((u) => u.ref))) {
+      const all = back.filter((u) => u.ref === ref), own_uses = all.map((u) => ({ use_id: u.use_id, task_alias: u.task_alias, used_at: u.used_at, delivery: u.delivery, check: u.check, looked_at: u.looked_at })), there = uses.find((u) => u.ref === ref)
+      if (there) { there.own_uses.push(...own_uses); there.own_total += all.length } else uses.push(...(await told(ctx, [{ ref, env_id: null, last_used_at: all[0]!.used_at, state: 'suspended' as const, message: TAKEN_BACK }])).map((u) => ({ ...u, own_uses, own_total: all.length, not_located: all.filter((x) => !x.delivery).length })))
+    }
     const corrected = await recheckAmong(ctx, MOST_USES, { use, place }), more = own.next !== 'end' || corrected.next !== 'end', first = (u: { corrections: Correction[] }): number => (u.corrections.some((c) => !c.looked_at) ? 0 : u.corrections.some((c) => c.looked_at!.result === 'cannot_tell' && c.looked_at!.look_again !== 'never') ? 1 : 2)
     const unsure = i.cursor ? null : { corrections: await recheckAmong(ctx, MOST_LOOKED, { use, undecided: true }), stops: await pastUses(ctx, { only: use === null ? null : [use], undecided: true }) }
     return { uses, to_recheck: corrected.found.sort((a, b) => first(a) - first(b)), ...(unsure ? undecidedOf(unsure.corrections.found, unsure.stops) : {}), has_more: more, next_cursor: more ? writePlace(ctx, { ...place, stopped: own.next, corrected: corrected.next }) : null,

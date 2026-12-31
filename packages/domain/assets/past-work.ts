@@ -20,7 +20,7 @@ export const deliveryOf = (u: Row): Delivery | null => (u['delivery_id'] ? { pro
  * `day`, `fix`: why it is time to look again. `answer`: the number of their last word. `against`: the version that holds now. `cause`: the version whose stop asks them now: the one used, a later one with the same content, or the one they compared with.
  * `news`: 0 as long as the end of the version used is all there is to hear, otherwise which later stop it was. It only goes up.
  */
-export interface PastUse { use_id: string; ref: string; task_alias: string; delivery: Delivery | null; used_at: Date; title: string; why?: string; check: string; looked_at: Looked | null; stop: string; stopped_at: Date; against: number | null; day: boolean; fix: boolean; answer: number; cause: string; news: number }
+export interface PastUse { use_id: string; ref: string; task_alias: string; delivery: Delivery | null; used_at: Date; title: string; why?: string; check: string; looked_at: Looked | null; stop: string; stopped_at: Date; against: number | null; day: boolean; fix: boolean; answer: number; cause: string; news: number; /** Their own version holds again, and what they corrected the work to was taken back: then `ref` is that one. */ back?: true }
 export const RECENT_DAYS = 180
 export const stillOpen = (u: PastUse): boolean => !u.looked_at || !!u.looked_at.outdated
 /** They could not tell and have not said that they will never look. */
@@ -55,26 +55,33 @@ export async function pastUses(ctx: Ctx, { only = null, most = 2000, undecided =
   if (only && !only.length) return []
   const given = [ctx.user.id, only], mine = `u.org_id=app_org() AND u.user_id=$1 AND u.ref_type='asset' AND NOT u.trial AND ($2::text[] IS NULL OR u.use_id=ANY($2))`
   const about = await concerning(ctx, (await ctx.tx.rows(`SELECT DISTINCT u.ref_id||'@'||u.ref_rev AS ref FROM uses u JOIN asset_versions v ON v.org_id=u.org_id AND v.asset_id=u.ref_id AND v.revision=u.ref_rev AND v.status='suspended' WHERE ${mine}`, given)).map((u) => u['ref'] as string))
-  if (!about.size) return []
-  const rows = await ctx.tx.rows(`SELECT u.*, k.id::text AS answer, k.answers, k.result, k.note, k.at, k.look_again, k.fix_usable, k.against,
+  // Work that they corrected to a version which was taken back since, while the one it was made with holds again: it is wrong now for having been corrected.
+  const undone = (await ctx.tx.rows(`SELECT u.use_id, u.ref_id||'@'||u.ref_rev AS ref, u.ref_id||'@'||k.against AS now FROM uses u JOIN asset_versions v ON v.org_id=u.org_id AND v.asset_id=u.ref_id AND v.revision=u.ref_rev AND v.status='verified'
+      JOIN LATERAL (SELECT r.result, r.against FROM use_rechecks r WHERE r.org_id=u.org_id AND r.use_id=u.use_id AND r.stop_id IS NOT NULL AND r.result<>'cannot_tell' ORDER BY r.id DESC LIMIT 1) k ON k.result='corrected' AND k.against>u.ref_rev
+      JOIN asset_versions w ON w.org_id=u.org_id AND w.asset_id=u.ref_id AND w.revision=k.against AND w.status='suspended'
+    WHERE ${mine} AND NOT EXISTS (SELECT 1 FROM uses o WHERE o.org_id=u.org_id AND o.user_id=u.user_id AND NOT o.trial AND o.ref_type='asset' AND o.ref_id=u.ref_id AND o.ref_rev=k.against AND o.delivery_id=u.delivery_id AND o.project IS NOT DISTINCT FROM u.project)`, given))
+  const taken = undone.length ? await concerning(ctx, undone.map((u) => u['now'] as string)) : new Map<string, Concern>(), backs = undone.filter((u) => taken.has(u['now']))
+  if (!about.size && !backs.length) return []
+  const asked = [...[...about].map(([ref, c]) => ({ ref, use: null as string | null, of: ref, c })), ...backs.map((u) => ({ ref: u['ref'] as string, use: u['use_id'] as string | null, of: u['now'] as string, c: taken.get(u['now'])! }))]
+  const rows = await ctx.tx.rows(`SELECT u.*, c.n::int AS asked, k.id::text AS answer, k.answers, k.result, k.note, k.at, k.look_again, k.fix_usable, k.against,
       -- Later versions that they recorded for this very delivery: the end of such a one asks them about it by itself.
       CASE WHEN k.against IS NOT NULL AND k.result<>'cannot_tell' AND u.delivery_id IS NOT NULL THEN (SELECT array_agg(DISTINCT o.ref_rev) FROM uses o WHERE o.org_id=u.org_id AND o.user_id=u.user_id AND NOT o.trial AND o.ref_type='asset' AND o.ref_id=u.ref_id AND o.ref_rev>=k.against
         AND o.delivery_id=u.delivery_id AND o.project IS NOT DISTINCT FROM u.project) END AS again
-    FROM unnest($4::text[],$5::bigint[]) AS c(ref,stop) JOIN uses u ON u.ref_id||'@'||u.ref_rev=c.ref
+    FROM unnest($4::text[],$5::bigint[],$7::text[]) WITH ORDINALITY AS c(ref,stop,use,n) JOIN uses u ON u.ref_id||'@'||u.ref_rev=c.ref AND (c.use IS NULL OR u.use_id=c.use)
     LEFT JOIN LATERAL (SELECT r.*, count(*) OVER ()::int AS answers FROM use_rechecks r WHERE r.org_id=u.org_id AND r.use_id=u.use_id AND r.stop_id=c.stop ORDER BY r.id DESC LIMIT 1) k ON true
     WHERE ${mine} AND (u.created_at>$3 AND NOT $6 OR k.result='cannot_tell')
-    ORDER BY u.created_at DESC, u.use_id LIMIT ${most}`, [...given, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), [...about.keys()], [...about.values()].map((c) => c.stop), undecided])
+    ORDER BY u.created_at DESC, u.use_id LIMIT ${most}`, [...given, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), asked.map((x) => x.ref), asked.map((x) => x.c.stop), undecided, asked.map((x) => x.use)])
   // What they compared their work with, where that was stopped as wrong itself since.
   const held = (u: Row): string => formatRef(u['ref_id'], u['against']), then = await concerning(ctx, rows.flatMap((u) => (u['against'] && u['result'] !== 'cannot_tell' ? [held(u)] : [])))
-  const known = await aboutStopped(ctx, [...about.keys()]), today = dayAt(ctx.now)
+  const known = await aboutStopped(ctx, [...new Set(asked.map((x) => x.of))]), today = dayAt(ctx.now)
   return rows.flatMap((u) => {
-    const ref = formatRef(u['ref_id'], u['ref_rev']), a = known.get(ref), c = about.get(ref)!; if (!a) return []
+    const { of: ref, c, use } = asked[u['asked'] - 1]!, a = known.get(ref); if (!a) return []
     const against = a.instead ? parseRef(a.instead.ref)!.revision : null, waits = u['result'] === 'cannot_tell' && u['look_again'] !== 'never', day = waits && !!u['look_again'] && u['look_again'] <= today, fix = waits && u['fix_usable'] === false && against !== null
     const wrong = u['against'] && u['result'] !== 'cannot_tell' ? then.get(held(u)) : undefined, late = wrong && !(u['again'] as number[] | null)?.some((r) => r <= wrong.revision) ? wrong : undefined, why = (late ?? c).why
     // Bound to the person, this membership, the use and this very stop. The end counts the answers so far and names the version that held when it was shown.
     const check = `check_${digestOf([ctx.org.id, ctx.user.id, ctx.org.membershipEpoch, u['use_id'], 'stop', c.stop]).slice(0, 24)}.${u['answers'] ?? 0}${against === null ? '' : `v${against}`}`
     return [{ use_id: u['use_id'], ref: `asset:${ref}`, task_alias: u['task_alias'], delivery: deliveryOf(u), used_at: u['created_at'], title: a.title, ...(why ? { why } : {}), check, stop: c.stop, stopped_at: c.at, against, day, fix, answer: Number(u['answer'] ?? 0),
-      cause: `asset:${formatRef(u['ref_id'], (late ?? c).revision)}`, news: late ? Number(late.stop) : c.news,
+      cause: `asset:${formatRef(u['ref_id'], (late ?? c).revision)}`, news: late ? Number(late.stop) : c.news, ...(use ? { back: true as const } : {}),
       looked_at: u['result'] ? { result: u['result'], note: u['note'], at: u['at'], ...(u['look_again'] ? { look_again: u['look_again'] } : {}), ...(day || fix ? { due: true as const } : {}), ...(late ? { outdated: true as const } : {}) } : null }]
   })
 }

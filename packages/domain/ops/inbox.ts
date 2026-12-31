@@ -78,7 +78,7 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
     if (open.length || days.length || fixes.length) {
       const say = (told: (key: string) => boolean): string => {
         const o = open.length && told(key), d = days.length && told(`${key}/day`), f = fixes.length && told(`${key}/fix`), again = d && f ? 'both' : f ? 'fix' : 'day', n = new Set([...(d ? days : []), ...(f ? fixes : [])]).size
-        return !o ? AGAIN[again] : [instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', `你有 ${open.length} 件做完的工作用过它，可以看看要不要改`, ...(n ? [OTHERS[again](n)] : [])].join('。')
+        return !o ? AGAIN[again] : [all.every((u) => u.back) ? '你后来改用的这个版本被收回了，现在请用下面写明的那一版' : instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', all.every((u) => u.back) ? `你有 ${open.length} 件工作按它改过，可以看看要不要再改` : `你有 ${open.length} 件做完的工作用过它，可以看看要不要改`, ...(n ? [OTHERS[again](n)] : [])].join('。')
       }
       act('stopped_use', ref, title, say(() => true), page(instead)); const item = Object.assign(out.at(-1)!, more), keys: string[] = [], told = (k: string, mark: number, news: string) => { keys.push(k); marks.set(k, { mark, news }) }
       // Each mark only goes up: with a later stop that asks about this work, with a later day, and with a later answer that waits for a version.

@@ -80,7 +80,8 @@ test('kind 5, variant: the change is taken back the next day. The value of befor
   const heard = await h.mornings(7); assert.deepEqual(kinds({ lin: heard['lin']!, yang: heard['yang']! }), { lin: ['own_answer'], yang: ['stopped_use'] }, JSON.stringify(heard)); assert.equal((await lin.receipt(question_id))['ref'], one); assert.equal((await zhou.works(k, 'z2'))!.made, '超时每小时 80 元'); await h.staysHere(k); h.told('E08-5 variant', { zhou_hears_that_80_holds_again: !!heard['zhou'] })
 })
 
-test('kind 5, the same variant for whoever had corrected their work to the value in between: they hear that the one of before holds again', { todo: 'nothing is said, and the work stays corrected to a value that no longer holds' }, async () => {
+test('kind 5, the same variant for whoever had corrected their work to the value in between: they hear that the one of before holds again', async () => {
   const h = await house(), { amy, zhou } = h, k = 'overtime_fee', p = price(k, '超时每小时 80 元'), { ref: one } = await amy.yes('prepare_share', p), z = (await zhou.works(k, 'z1'))!, { ref: two } = await amy.yes('prepare_share', then(p, one, '超时每小时 95 元', '从今天起涨价')); await h.mornings(1); await zhou.looksBack(z.use_id, 'corrected')
   await amy.yes('suspend_version', { ref: two, reason: 'wrong_content', why: '涨价取消了', go_back_to: one }); const heard = await h.mornings(7), row = await zhou.call('my_affected_uses', { use_id: z.use_id }); assert.equal(heard['zhou']?.length, 1, `${JSON.stringify(heard)} ${JSON.stringify(row)}`)
+  const [u] = row['uses']; assert.deepEqual([u.ref, u.why, u.instead.ref, u.own_uses.map((x: Obj) => x['use_id'])], [`asset:${two}`, '涨价取消了', one, [z.use_id]]); await zhou.looksBack(z.use_id, 'corrected'); assert.deepEqual([await zhou.waits(), await h.mornings(3)], [[], {}])
 })

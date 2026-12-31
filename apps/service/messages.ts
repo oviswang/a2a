@@ -136,6 +136,8 @@ export const MESSAGES: Record<string, string> = {
   '你留下的问题，需要你补充': 'Your question needs more from you',
   '你留下的问题，等人答复': 'Your question waits for an answer',
   '改过了，请说说后来怎样': 'It was changed. Please say how it went since',
+  '你说过按这个版本改了以前的工作，它后来被收回了。请看 instead，现在用哪一版。': 'You said that you corrected earlier work to this version, and it was taken back since. See instead for the one to use now.',
+  '你后来改用的这个版本被收回了，现在请用下面写明的那一版': 'The version that you changed to was taken back, please use the one named below now', '你有 {} 件工作按它改过，可以看看要不要再改': 'You changed {} pieces of work to it, you may want to look at them again',
   '你负责的这条内容到期了，同事现在查不到。还要用的话，请更新它': 'This content that you look after has expired, and colleagues do not find it any more. If it is still needed, update it',
   '你写的这份内容被维护人停用了。可以改好以后再提交': 'A maintainer stopped this content that you wrote. You can correct it and submit it again',
   '你的内容检查有结果了，请看看': 'The check of your content has a result, for you to look at',
