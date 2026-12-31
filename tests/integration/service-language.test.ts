@@ -295,7 +295,7 @@ test('agents are answered in English over both ways in; what is stored, the code
 test('every operation, and every Chinese text that a preview is built from, has an English one', () => {
   assert.deepEqual(allOps.filter((o) => (o.write || o.sensitive || o.confirm) && !TITLES[o.title]).map((o) => o.title), [])
   // Every definition that makes a preview, found by its name or by a `confirm` that it holds.
-  const files = ['ops/identity', 'ops/assets', 'ops/capabilities', 'ops/evaluation', 'ops/exports', 'ops/business', 'ops/learning', 'ops/pilot', 'ops/usage', 'ops/questions', 'ops/platform', 'assets/rights', 'assets/share', 'assets/submissions', 'assets/conflicts', 'assets/find'].map((f) => `packages/domain/${f}.ts`)
+  const files = ['ops/identity', 'ops/assets', 'ops/capabilities', 'ops/evaluation', 'ops/exports', 'ops/business', 'ops/learning', 'ops/pilot', 'ops/usage', 'ops/questions', 'ops/requests', 'ops/platform', 'assets/rights', 'assets/share', 'assets/submissions', 'assets/conflicts', 'assets/find'].map((f) => `packages/domain/${f}.ts`)
   const found = new Map<string, string>(), roots: string[] = []
   for (const f of files) for (const [name, t] of source(f).defs) if (t.some((x, i) => (x.text === 'confirm' && t[i + 1]?.text === ':' && t[i + 2]?.kind === 'word') || (x.text === 'openConfirmation' && t[i + 1]?.text === '('))) { roots.push(name); texts(f, name, found) }
   assert.ok(roots.length >= allOps.filter((o) => o.confirm && !isPrepared(o.name)).length, roots.join())

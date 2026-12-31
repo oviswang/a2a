@@ -71,7 +71,7 @@ test('proposals that somebody left behind before are withdrawn by the upgrade, i
   const c = new pg.Client({ connectionString: adminUrl }); await c.connect(); const p = await likeProduction(c, adminUrl), db = new Db(p.login, 4), w = new World(p.at(p.from), db)
   try {
     await seedDemo(db); w.clock = new Date(); await submit(await w.session('zhou', 'claude_code', 'studio'), share('failure', { title: 'LEFT BEHIND' })); await submit(await w.session('lin', 'claude_code', 'studio'), share('failure', { title: 'STILL HERE' }))
-    await w.sql(`UPDATE memberships SET status='left', ended_at=now() WHERE user_id='user_zhou'`); await migrate(p.source, 'down', 10)
+    await w.sql(`UPDATE memberships SET status='left', ended_at=now() WHERE user_id='user_zhou'`); await migrate(p.source, 'down', 11)
     assert.equal((await w.sql(`SELECT count(*)::int AS n FROM pg_policies WHERE policyname='owner_lookup' AND tablename IN ('invitations','audit_log','org_closures')`))[0].n, 0); await cleanUp(w.env)
     await migrate(p.source, 'up'); assert.deepEqual(await w.sql(`SELECT submitter_id AS s, status, content->>'title' AS t FROM submissions ORDER BY 1`), [{ s: 'user_lin', status: 'submitted', t: 'STILL HERE' }, { s: 'user_zhou', status: 'withdrawn', t: null }])
     await cleanUp(w.env); await tellClosures(w.env)
@@ -81,7 +81,7 @@ test('proposals that somebody left behind before are withdrawn by the upgrade, i
 test('while the upgrade waits for another table, everybody goes on writing, and one that was cut off can simply be run again', async () => {
   const c = new pg.Client({ connectionString: adminUrl }); await c.connect(); const p = await likeProduction(c, adminUrl), db = new Db(p.login, 4), w = new World(p.at(p.from), db)
   try {
-    await seedDemo(db); w.clock = new Date(); await migrate(p.source, 'down', 10)
+    await seedDemo(db); w.clock = new Date(); await migrate(p.source, 'down', 11)
     const busy = new pg.Client({ connectionString: p.at(p.from) }); await busy.connect(); let up: Promise<unknown>
     try {
       await busy.query('BEGIN'); await busy.query('LOCK TABLE org_closures IN ACCESS SHARE MODE'); up = migrate(p.source, 'up'); up.catch(() => {})
@@ -89,9 +89,9 @@ test('while the upgrade waits for another table, everybody goes on writing, and 
       for (const end = Date.now() + 10_000; !await there() && Date.now() < end;) await new Promise((r) => setTimeout(r, 50)); assert.ok(await there(), 'the index is there and its table is free again')
       await w.sql(`SET statement_timeout='300ms'; INSERT INTO audit_log(org_id,actor,action) VALUES ('studio','user_lin','asset.read'); RESET statement_timeout`)
     } finally { await busy.end() }
-    assert.deepEqual(await up, ['047_kept_promises', '048_waiting_bytes', '049_platform_feedback', '050_first_use', '051_replies_in_chat', '052_reminders', '053_admitted_database', '054_version_stops', '055_own_confirmed', '056_question_answers'])
+    assert.deepEqual(await up, ['047_kept_promises', '048_waiting_bytes', '049_platform_feedback', '050_first_use', '051_replies_in_chat', '052_reminders', '053_admitted_database', '054_version_stops', '055_own_confirmed', '056_question_answers', '057_requests'])
     // As if it had been cut off after its last part and before it was noted.
-    await migrate(p.source, 'down', 10); await w.sql(`DELETE FROM schema_migrations WHERE name='047_kept_promises'`); assert.deepEqual(await migrate(p.source, 'up'), ['047_kept_promises', '048_waiting_bytes', '049_platform_feedback', '050_first_use', '051_replies_in_chat', '052_reminders', '053_admitted_database', '054_version_stops', '055_own_confirmed', '056_question_answers']); await cleanUp(w.env)
+    await migrate(p.source, 'down', 11); await w.sql(`DELETE FROM schema_migrations WHERE name='047_kept_promises'`); assert.deepEqual(await migrate(p.source, 'up'), ['047_kept_promises', '048_waiting_bytes', '049_platform_feedback', '050_first_use', '051_replies_in_chat', '052_reminders', '053_admitted_database', '054_version_stops', '055_own_confirmed', '056_question_answers', '057_requests']); await cleanUp(w.env)
   } finally { await w.close(); await p.drop(); await c.end() }
 })
 

@@ -107,7 +107,7 @@ export const NOT_YET = '修订已提出，还没有批准。'
 export const BEGINS = `coalesce((SELECT e.text FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.action IN ('asked','added') AND e.text IS NOT NULL ORDER BY e.id LIMIT 1),q.task_kind)`
 const begins = (text: string): string => ([...text].length > 80 ? `${[...text].slice(0, 79).join('')}…` : text)
 /** What is taken back with somebody who leaves, as they themselves are shown it. */
-export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, ${BEGINS} AS text FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at, q.question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: begins(q['text']) }))
+export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, ${BEGINS} AS text, q.created_at FROM questions q WHERE ${SEES} AND ${OWN} UNION ALL SELECT r.request_id, r.text, r.created_at FROM requests r WHERE r.org_id=app_org() AND r.asker_id=$1 AND r.status<>'withdrawn' ORDER BY created_at, question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: begins(q['text']) }))
 
 export interface Listed { id: string; text: string; task_kind: string; day: string; status: string; replied_at: Date | null }
 /** How many answers this person may still have an agent record for them from a conversation today, over all of their connections. One answer to several questions is one. */

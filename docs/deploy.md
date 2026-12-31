@@ -166,6 +166,39 @@ bash scripts/check-limits.sh
 
 ## 五、日常发布
 
+### 9.13 请一位同事决定一件事
+
+比 9.12 多一个迁移 `057_requests`：两张新表（`requests`、`request_events`），组织表加一列（默认关闭），连接表加一列，不改动已有内容。
+
+- 更新以后没有任何变化，直到组织的所有者在 `/connections` 按“允许成员请同事决定”。关着的时候，智能体只写好文字，由本人自己转发，服务不保存也不发送。
+- 以前同意过“答复问题、退回提案时在对话里说好就行”的人，答复同事的请求仍然要在网页上按一次，直到他另外同意（`/connections` 里“请同事决定，答复同事请你决定的事”）。
+- 关闭以后不能再发新的。已经发出的，对方仍然可以答复，本人仍然可以撤回。`ORG_LEARNING=off` 时发送和答复都停止，查看和撤回照常。
+- 文字只有发出的人和收到的人能看到。所有者看不到，导出里也没有；数据库的备份里有，和提问一样。
+
+回退到旧版：选上一次成功的部署，不用退结构。旧版不认识这两张表：收到的请求在回退期间谁也看不到，换回新版以后还在。旧版运行以后，**马上**用 `psql "$MIGRATE_DATABASE_URL"` 执行下面整段，结束还没有按下的预览：
+
+```sql
+-- end previews of requests to one colleague
+BEGIN;
+ALTER TABLE confirmations NO FORCE ROW LEVEL SECURITY;
+UPDATE confirmations SET status='cancelled', consumed_at=now(), payload=NULL, preview=NULL WHERE status IN ('pending','confirmed') AND (action IN ('ask_colleague','answer_request') OR action='send_reply' AND payload->>'to'='request' OR action='withdraw_question' AND payload->>'question_id' LIKE 'request\_%');
+ALTER TABLE confirmations FORCE ROW LEVEL SECURITY;
+COMMIT;
+```
+
+旧版里有人退出组织时，他发出的请求不会清除（回来以后也看不到，但文字还在库里）。所以换回新版以后执行一次：
+
+```sql
+-- erase what somebody asked who has left meanwhile
+BEGIN;
+ALTER TABLE requests NO FORCE ROW LEVEL SECURITY; ALTER TABLE memberships NO FORCE ROW LEVEL SECURITY;
+UPDATE requests r SET status='withdrawn', text=NULL, answer=NULL, other_id=NULL, task_kind=NULL, version=version+1 WHERE status<>'withdrawn' AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=r.org_id AND m.user_id=r.asker_id AND m.status='active' AND m.joined_at=r.asker_since);
+ALTER TABLE requests FORCE ROW LEVEL SECURITY; ALTER TABLE memberships FORCE ROW LEVEL SECURITY;
+COMMIT;
+```
+
+有人发过请求以后，`057` 会拒绝连结构一起退，因为那会丢掉别人答应过的话。
+
 ### 9.12 问题的语言，一次确认就生效并答复
 
 比 9.11 多一个迁移 `056_question_answers`：问题表加三列（语言、市场、提问人看到哪里），问题记录加两列（“只决定这一件事”、“答复的文字抄自那个版本”），不改动已有内容。本机试过旧版服务（`ed01bf4`）在它上面运行，新版写下的问题和答复都能打开。
