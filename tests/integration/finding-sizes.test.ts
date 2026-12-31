@@ -38,7 +38,7 @@ async function filled(size: number, bound: boolean) {
   const s = await startTestService(w), zhou = await walk(s, 'studio').client('zhou', 'Codex', true); after(s.close); return async (name: string, args: Obj): Promise<Obj> => { const got = await zhou(name, args); if (got.error === null) return got.body['data']; assert.deepEqual([name, got.error], ['search_assets', 'UNAVAILABLE'], JSON.stringify(got.body)); return { items: [], cut: true } }
 }
 
-for (const size of [1, 3, 6, 7, 40, 95, 1000, 10_000]) for (const bound of [true, false]) test(`${size} of one kind, the market ${bound ? 'is a condition' : 'stands in the title'}: the right one is named, or none`, { timeout: 240_000, ...(size === 10_000 && bound ? { todo: 'a search with two conditions together is not answered within its 8 seconds: the plan expects one row and repeats the check of rights for each method' } : {}) }, async () => {
+for (const size of [1, 3, 6, 7, 40, 95, 1000, 10_000]) for (const bound of [true, false]) test(`${size} of one kind, the market ${bound ? 'is a condition' : 'stands in the title'}: the right one is named, or none`, { timeout: 240_000 }, async () => {
   const call = await filled(size, bound), asks = Math.min(size, size === 10_000 && bound ? 3 : 12), at = Array.from({ length: asks }, (_, k) => Math.floor((k + 0.5) * size / asks)), seen: Seen[] = []
   for (const n of at) { const x = await looks(call, sentence(goods(n)), bound); assert.ok(x.named === null || x.named === `label-${n}@1`, `${sentence(goods(n)).say} -> ${x.named}`); seen.push(x) }
   // Nothing fits: other goods of the same kind, and a market nobody wrote for. Honest is to name none, and to say so within the same few calls.
@@ -50,7 +50,7 @@ test('work that nobody has a method for: one look says nothing, among 95 and amo
   for (const size of [95, 10_000]) { const call = await filled(size, true), t = performance.now(), r = await call('suggest_assets', { task_kind: 'violin_tuning' }); assert.deepEqual(r['cards'], []); console.log('MEASURED ' + JSON.stringify({ driven_by: 'script', work: 'nobody has a method', of_other_work: size, calls: 1, characters: JSON.stringify(r).length, titles: r['titles']?.items.length ?? 0, ms: Math.round(performance.now() - t) })) }
 })
 /** The same two conditions alone, so that the growth is seen: with each of them the search stays quick. */
-test('a search with a kind and a market takes no longer among 2000 than with either of them', { todo: 'fifteen times as long, and the square of the number: 5000 of one kind give no answer at all' }, async () => {
+test('a search with a kind and a market takes no longer among 2000 than with either of them', async () => {
   const call = await filled(2000, true), timed = async (more: Obj) => { await call('search_assets', { query: '草莓 果酱', limit: 3, ...more }); const t = performance.now(); await call('search_assets', { query: '草莓 果酱', limit: 3, ...more }); return Math.round(performance.now() - t) }
   const kind = await timed({ task_kind: KIND }), market = await timed({ market: 'SG' }), both = await timed({ task_kind: KIND, market: 'SG' }); console.log('MEASURED ' + JSON.stringify({ driven_by: 'script', search_among: 2000, ms_with_the_kind: kind, ms_with_the_market: market, ms_with_both: both })); assert.ok(both < 4 * Math.max(kind, market), `${both} ms, against ${kind} and ${market}`)
 })
