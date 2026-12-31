@@ -3,13 +3,15 @@
  * and not letting a keeper deal with their own question. No answer to a keeper may hold it, nor let them find it out.
  */
 import { ENDED_NOW } from '#core/execute.ts'
+import { fail } from '#core/errors.ts'
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { daySql, formatRef, parseRef } from '#core/util.ts'
 import { accessParams, isKeeper } from './access.ts'
 import { offered } from './assets/caution.ts'
-import { languageCovers, languageTag } from './assets/language-tags.ts'
+import { languageCovers, languageTag, likelyLanguage, sameLanguage } from './assets/language-tags.ts'
 
+/** `decided` is how the answers call it. It is kept as no_conclusion with a mark of its own (migration 056), which record() writes and eventsOf() reads. */
 export type Outcome = 'already_answered' | 'other_name' | 'condition_corrected' | 'conflict' | 'no_conclusion' | 'decided'
 
 /** SQL on questions `q`: who may see one. Every reading goes through it, with seesParams(). */
@@ -26,9 +28,9 @@ export const inOrder = (ctx: Ctx): Promise<void> => ctx.tx.lock(`questions:${ctx
 
 export const nobodyThere = async (ctx: Ctx, audience: string): Promise<boolean> => !await ctx.tx.one(`SELECT 1 FROM memberships m WHERE m.org_id=app_org() AND m.user_id<>$1 AND ${KEEPS('$2::text')} LIMIT 1`, [ctx.user.id, audience])
 export const record = (ctx: Ctx, ids: string[], action: string, more: { outcome?: string | undefined; ref?: string | undefined; text?: string | undefined } = {}): Promise<number> => ctx.tx.run(
-  `INSERT INTO question_events(org_id,question_id,actor_id,action,outcome,ref,text,at,by_chat) SELECT app_org(),id,$2,$3,$4,$5,$6,$7,$8 FROM unnest($1::text[]) AS n(id)`, [ids, ctx.user.id, action, more.outcome ?? null, more.ref ?? null, more.text ?? null, ctx.now, !!ctx.inChat])
+  `INSERT INTO question_events(org_id,question_id,actor_id,action,outcome,ref,text,at,by_chat,this_matter_only) SELECT app_org(),id,$2,$3,$4,$5,$6,$7,$8,$9 FROM unnest($1::text[]) AS n(id)`, [ids, ctx.user.id, action, more.outcome === 'decided' ? 'no_conclusion' : more.outcome ?? null, more.ref ?? null, more.text ?? null, ctx.now, !!ctx.inChat, more.outcome === 'decided'])
 /** Its lines, oldest first. `mine`: the asker wrote it. */
-export const eventsOf = (ctx: Ctx, ids: string[]): Promise<Row[]> => ctx.tx.rows(`SELECT e.*, e.actor_id=q.asker_id AS mine FROM question_events e JOIN questions q USING (org_id,question_id) WHERE e.org_id=app_org() AND e.question_id=ANY($1) ORDER BY e.id`, [ids])
+export const eventsOf = (ctx: Ctx, ids: string[]): Promise<Row[]> => ctx.tx.rows(`SELECT e.*, CASE WHEN e.this_matter_only THEN 'decided' ELSE e.outcome END AS outcome, e.actor_id=q.asker_id AS mine FROM question_events e JOIN questions q USING (org_id,question_id) WHERE e.org_id=app_org() AND e.question_id=ANY($1) ORDER BY e.id`, [ids])
 /** Keepers read the day, and within it any order: the moment could be held against what somebody was seen doing just then. */
 export const DAY = daySql('q.created_at')
 export const aboutOf = (q: Row): string | null => (q['about_id'] ? formatRef(q['about_id'], q['about_rev']) : null)
@@ -44,17 +46,24 @@ export async function sharedMethod(ctx: Ctx, ref: string, forWork = false): Prom
 export interface Holds { languages?: string[]; markets?: string[] }
 interface Asks { language: string | null; market: string | null }
 const only = (xs: string[] | undefined): string[] => (Array.isArray(xs) && !xs.includes('*') ? xs : [])
-/** What was named with a question and the method does not hold for, in words. A method for a region does not hold for the whole language. */
+/** What was named with a question and the method does not hold for. A language and its region may be meant for each other: that is no reason to refuse, but limitsFor() says it. */
 export const lacks = (h: Holds, q: Asks): ('language' | 'market')[] => [
-  ...(q.language && only(h.languages).length && !only(h.languages).some((x) => languageCovers(x, q.language!)) ? ['language' as const] : []),
+  ...(q.language && only(h.languages).length && !only(h.languages).some((x) => sameLanguage(x, q.language!)) ? ['language' as const] : []),
   ...(q.market && only(h.markets).length && !only(h.markets).some((x) => x.trim().toLowerCase() === q.market!.trim().toLowerCase()) ? ['market' as const] : []),
 ]
-/** What nobody named and the method is limited in: whoever reads the answer has to know. */
+/** What the method is limited in while nobody named which one the question is about. */
+export const untold = (h: Holds, q: Asks): ('language' | 'market')[] => [...(only(h.languages).length && !q.language ? ['language' as const] : []), ...(only(h.markets).length && !q.market ? ['market' as const] : [])]
+/** Whoever reads the answer has to know for what the method holds, unless that covers all that was named. */
 export const limitsFor = (h: Holds, qs: Asks[]): string[] => [
-  ...(only(h.languages).length && qs.some((q) => !q.language) ? [`仅限语言：${only(h.languages).join('、')}`] : []), ...(only(h.markets).length && qs.some((q) => !q.market) ? [`仅限市场：${only(h.markets).join('、')}`] : []),
+  ...(qs.some((q) => untold(h, q).includes('language') || q.language && only(h.languages).length && !only(h.languages).some((x) => languageCovers(x, q.language!))) ? [`仅限语言：${only(h.languages).join('、')}`] : []),
+  ...(qs.some((q) => [...untold(h, q), ...lacks(h, q)].includes('market')) ? [`仅限市场：${only(h.markets).join('、')}`] : []),
 ]
-/** Codes only: a name such as Japanese, or two codes in one, would never be found to fit anything. */
-export const isOneLanguage = (s: string): boolean => /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/.test(languageTag(s))
+/** Codes of languages only: a name such as Japanese, two codes in one or the code of a country would never be found to fit anything. */
+export function refuseNoLanguage(s: string): void {
+  const likely = likelyLanguage(s); if (likely === languageTag(s)) return
+  if (likely) fail('INVALID', `language 里的“${s.trim()}”不是要写的语言代码，应该是“${likely}”。请核对以后再试。`)
+  fail('INVALID', 'language 请只写一个语言代码，例如 zh 或 ja。涉及几种语言的问题，请分开留下。')
+}
 export const asksOf = (q: Row): Asks => ({ language: q['language'] ?? null, market: q['market'] ?? null })
 export const holdsOf = async (ctx: Ctx, refs: string[]): Promise<Map<string, Holds>> => new Map((refs.length ? await ctx.tx.rows(`SELECT asset_id||'@'||revision AS ref, applicability FROM asset_versions WHERE org_id=app_org() AND asset_id||'@'||revision=ANY($1)`, [refs]) : []).map((v) => [v['ref'], v['applicability'] ?? {}]))
 

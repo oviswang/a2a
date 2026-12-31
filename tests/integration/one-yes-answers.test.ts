@@ -1,6 +1,7 @@
 /** One yes that puts a rule in force and answers the question behind it: either both happen or neither, only the one named is answered, and nothing is closed because it looks alike. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { complete, put, share, submit, traces } from './assets-fixtures.ts'
 import { rejects, type Session } from '../harness.ts'
 import { stillPossible } from '#domain/act.ts'
@@ -52,6 +53,25 @@ test('only what is in force with this yes can answer, and only for whoever may d
   const owners = await leaves(lin, k, '只问所有者', { audience: 'owners' }); await rejects(amy.call('prepare_share', { ...price(k, '另收 80 元'), ...to(owners) }), 'NOT_FOUND')
   const fr = await leaves(lin, k, '法语的怎么收？', { language: 'fr' }); await no(amy, { ...price(k, '另收 80 元', { applicability: about(k, { languages: ['zh'] }) }), ...to(fr) }, 'PRECONDITION', /语言 fr/)
   await rejects(amy.call('prepare_share', { ...price(k, '另收 80 元'), ...to(id, 7) }), 'CONFLICT'); assert.equal(await versions(), before)
+})
+test('a rule that starts later, or has ended, is refused before the yes, with the way that is left', async () => {
+  const lin = await someone(), k = kind(), id = await leaves(lin, k, '明年怎么收费？'), later = price(k, '另收 90 元'), before = await versions()
+  const no = async (p: Obj, says: RegExp) => assert.match((await rejects(amy.call('prepare_share', { ...p, ...to(id) }), 'PRECONDITION')).message, says)
+  await no({ ...later, payload: { ...later['payload'], valid_from: '2027-06-01T00:00:00+08:00' } }, /起才生效.*send_reply/); await no({ ...later, details: { ...later['details'], valid_until: '2026-12-01T00:00:00Z' } }, /有效期.*已经/)
+  assert.equal(await versions(), before); assert.equal((await submit(amy, { ...later, payload: { ...later['payload'], valid_from: '2027-06-01T00:00:00+08:00' } })).status, 'in_use', 'alone it is kept as before')
+  // It ran out between the preview and the yes: the question did not change, and nobody is told that it did.
+  const p = await amy.call('prepare_share', { ...price(kind(), '另收 91 元', { details: { statement: '另收 91 元', source_basis: 'own_word', valid_until: new Date(w.clock.getTime() + 60_000).toISOString() } }), ...to(id) }); await amy.approve(p.intent_id); w.advance(2)
+  const e = await rejects(amy.call('commit_share', { intent_id: p.intent_id }), 'CONFIRMATION_REQUIRED'); assert.match(e.message, /去掉 answers/); assert.doesNotMatch(e.message, /问题或你的权限/); assert.equal((await answers(id)).length, 0)
+})
+test('the version before cannot answer with a preview of ours, so going back begins with ending those', async () => {
+  const lin = await someone(), k = kind(), id = await leaves(lin, k, '退回旧版以前要清掉的话'), p = await amy.call('prepare_share', { ...price(k, '另收 80 元'), ...to(id) }), plain = await amy.call('prepare_share', price(kind(), '另收 70 元')); await amy.approve(p.intent_id)
+  const sql = /```sql\n-- end previews that answer a question\n([^`]*)```/.exec(readFileSync(new URL('../../docs/deploy.md', import.meta.url), 'utf8'))![1]!, out = await w.admin.query(sql) as unknown as { command: string; rowCount: number }[]
+  assert.ok(out.find((r) => r.command === 'UPDATE')!.rowCount >= 1); assert.deepEqual((await traces(w, '退回旧版以前要清掉的话')).filter((t) => t === 'confirmations'), []); const state = async (i: string) => (await w.sql('SELECT status, payload IS NULL AS gone FROM confirmations WHERE id=$1', [i]))[0]
+  assert.deepEqual(await state(p.intent_id), { status: 'cancelled', gone: true }); assert.deepEqual(await state(plain.intent_id), { status: 'pending', gone: false }); await assert.rejects(amy.call('commit_share', { intent_id: p.intent_id })); assert.equal((await row(id))['status'], 'waiting')
+})
+test('asked again after the question was taken back, the receipt does not go on to other questions', async () => {
+  const lin = await someone(), yang = await someone(), k = kind(), id = await leaves(lin, k, '怎么收？'); await leaves(yang, k, '别人的，怎么收？'); const p = await amy.call('prepare_share', { ...price(k, '另收 80 元'), ...to(id) }); await amy.approve(p.intent_id); await amy.call('commit_share', { intent_id: p.intent_id })
+  await lin.call('withdraw_question', { question_id: id }); const again = await amy.call('commit_share', { intent_id: p.intent_id }); assert.equal(again.answered, undefined); assert.equal(again.open_questions, undefined)
 })
 test('what happened to the question since then stops both, and the rule is not in force either', async () => {
   const lin = await someone()

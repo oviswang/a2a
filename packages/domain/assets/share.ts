@@ -20,7 +20,7 @@ import { becameSql } from '../waiting.ts'
 import { plain } from '../lookup.ts'
 import { answersLeftInChat } from '../questions.ts'
 import { offerOnce } from '../reminders.ts'
-import { answerBeside, answerWith, questionsAbout, stillAnswers, type Answers } from '../ops/questions.ts'
+import { answerBeside, answerWith, questionsAbout, stillAnswers, type Answers, type Coming } from '../ops/questions.ts'
 import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
 import { CONFIRMED, TAKEN_OVER } from './confirmed.ts'
 import { CHAT_YES_A_DAY, startUse, keeperConfirms, usedFirst } from './first-use.ts'
@@ -158,8 +158,8 @@ function samePiece(p: Proposal, was: Proposal): Relation {
 }
 /** On the sheet of one that its own keeper puts in force. The page tells by it which of the two it shows. */
 export const CONFIRMS = '确认后马上生效。同事会看到：由负责人本人确认，没有第二个人检查过。有人说不对，就自动暂停，等负责人看过。合同和对客户的承诺不要这样确认，请先交给另一位维护人批准。'
-/** What an answer can say of a version that is not there yet. */
-const coming = (p: Proposal) => ({ title: p.content.title, holds: p.content.applicability })
+/** What an answer can say of a version that is not there yet. Of a workflow no step: some are shown only after an earlier check. */
+const coming = (p: Proposal): Coming => ({ title: p.content.title, holds: p.content.applicability, says: String((p.kind === 'knowledge' ? p.content.details['statement'] : p.kind === 'skill' ? p.content.payload['steps'] : null) ?? ''), from: p.kind === 'knowledge' ? p.content.payload['valid_from'] : undefined, until: p.content.details['valid_until'] })
 /** Shows the person exactly what would be submitted, and opens a one-time confirmation for it. */
 async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, replaces?: string, filled: string[] = []) {
   const { content } = given; let p = given
@@ -428,7 +428,7 @@ const commit = defineOp<{ intent_id: string; digest?: string; person_said_yes?: 
       if (old?.['status'] === 'verified') { if (!mayStop(ctx, old)) return fail('CONFIRMATION_REQUIRED', '内容或范围已变化，请重新预览并确认。'); await stopVersion(ctx, p.asset_id, p.base_revision, 'wrong_content', { why: p.stops_base.why, swapped: true }) }
     }
     // Either both happen or neither: whatever is in the way of the answer takes back the rule as well.
-    if (p.answers) await answerWith(ctx, p.answers, formatRef(done['asset_id'], done['result_revision']), byChat)
+    if (p.answers) await answerWith(ctx, p.answers, formatRef(done['asset_id'], done['result_revision']), coming(p).says, byChat)
     const stopped = p.stops_base ? { stopped: formatRef(p.asset_id, p.base_revision) } : {}
     return { ...await (first ? outcome(ctx, done) : receipt(ctx, done)), ...stopped, ...(first ? await asked(ctx, done) : {}), ...await offerOnce(ctx, 'weekly') }
   },

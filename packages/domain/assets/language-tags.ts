@@ -25,6 +25,19 @@ export function languageCovers(wide: string, narrow: string): boolean {
 /** Whether something can be for both: one of them covers the other. Two regions, or two scripts, are not the same: zh-CN and zh-TW. */
 export const sameLanguage = (a: string, b: string): boolean => languageCovers(a, b) || languageCovers(b, a)
 
+const NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' }), COUNTRIES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' })
+/** Codes that say that there is no one language, or no one country. */
+const NO_ONE = ['mul', 'und', 'zxx', 'mis', 'un', 'zz']
+/** Languages too, but hardly ever meant so: Kanuri and Twi, which can be told as knc and ak. */
+const COUNTRY_MEANT = ['kr', 'tw']
+/** The code itself where it is one of a language. Of the code of a country that people write by mistake, such as jp, the language most spoken there. Otherwise nothing. */
+export function likelyLanguage(s: string): string | null {
+  const tag = languageTag(s), first = tag.split('-')[0]!
+  if (!partsOf(tag) || NO_ONE.includes(first)) return null
+  if (!COUNTRY_MEANT.includes(first) && NAMES.of(first)) return tag
+  return first.length === 2 && COUNTRIES.of(first.toUpperCase()) ? new Intl.Locale(`und-${first}`).maximize().language : null
+}
+
 /** The names among `used` that can be for the language that was asked for. `exact`: only another spelling of it. Both in small letters and with the asked one, for comparing in SQL. */
 export function languagesFor(used: string[], asked: string): { exact: string[]; all: string[] } {
   const names = [...new Set([asked, ...used].map((n) => n.toLowerCase()))].filter((n) => n !== '*' && sameLanguage(n, asked)), exact = names.filter((n) => languageTag(n) === languageTag(asked))
