@@ -346,10 +346,11 @@ the person's own pages (/do) ───────────── browser ses
 - `narrow_by` says which condition really tells the fitting methods apart (`narrowBy`): language, market, environment or a narrower kind of work, with codes to choose from, the commonest first, and the
   condition that leaves least first. It stands next to `too_wide`, and next to the cards when four to six fit ("if the limits of the card do not fit"). Worked out by what the further call would leave of these methods, from what
   this person may use as it stands; one exception among many or a limit that all share is not named. When not every value is named, it says so. Where nothing tells them apart it says so and what is missing, but only
-  next to titles, never next to cards. Nothing at all where the organization's default or the given environment settled it. An environment is only named through a capability this person may see. Nothing is guessed, and cards stay at three.
-  It gets its room last: in a budget that was named after news and every title; without one after news and the titles filed under the name, before titles of other work. So with very many methods under one name it is left out.
-  The names of languages are each read once per question (`sameLanguages`), and only the commonest are compared: taking a code apart is slow, and nothing else in the process runs meanwhile.
-- `get_version` says with `settled` that what a version settles need not be asked again: knowledge, skill, workflow, judgment and decision only, approved or confirmed by its keeper, and not where a newer version may be used.
+  next to titles, never next to cards. Nothing at all where the organization's default or the given environment settled it, that is, chose one of these methods that holds for every language or market that was not named; a default that is only a fact, or only for one language, settles nothing. An environment is only named through a capability this person may see. Nothing is guessed, and cards stay at three.
+  It gets its room last: in a budget that was named after news and every title; without one after news and the titles filed under the name, before titles of other work. Where the titles filed under the name do not all fit anyway,
+  a few of them give way to a short form: only the condition that leaves least with its values, the others by name. Where they just all fit and nothing more does, the list stays whole and it is left out. Whether a list is only a sample is decided without it.
+  Taking the code of a language apart is slow, and nothing else in the process runs meanwhile. So each step (the names in use, the lines of a list, `narrowBy`) reads a name once, however many methods carry it (`against`, `sameLanguages`), with a language given or without, and `narrowBy` compares only the commonest.
+- `get_version` says with `settled` that what a version settles need not be asked again: knowledge, skill, workflow, judgment and decision only, approved or confirmed by its keeper, and not where a newer version may be used, or another record that is linked as superseding it.
 - `search_assets` compares words and nothing else: no model, no outside service, no list of synonyms. Other wordings and languages
   come from two sides: the agent that asks sends up to six in `also`, and a method carries `details.search_words`, up to twelve,
   which the person sees before confirming and the next version corrects. They are part of the digest and of exports.
@@ -361,7 +362,7 @@ the person's own pages (/do) ───────────── browser ses
 - **Where no word matches, `search_assets` names the titles** of what the person may use, under the conditions of the search, as `suggest_assets` does (`insteadOf`,
   `toChoose`): "send the lamp back" and "returns" share no letter, but the agent that asks knows what both mean. It is no match and says so; up to 2000 estimated tokens,
   the nearest by words first. With many more methods than fit the right one may not be among them, and other wordings in `also` are asked for.
-- `node scripts/finding-scale.ts` shows what is offered with 1 to 95 methods under one name and up to 10,000 others around them, and with `--only time` how long one question holds up the others; no model takes part in it.
+- `node scripts/finding-scale.ts` shows what is offered with 1 to 95 methods under one name and up to 10,000 others around them, with `--only room` how many titles of ordinary length there is room for, and with `--only time` how long one question holds up the others; no model takes part in it.
 - `node scripts/search-newcomer.ts --misses` measures it for somebody new; `node scripts/search-quality.ts --misses` measures this on invented methods; `tests/integration/search-quality.test.ts` holds
   what was reached.
 

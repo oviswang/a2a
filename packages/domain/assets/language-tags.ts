@@ -41,10 +41,16 @@ export function likelyLanguage(s: string): string | null {
   if (!COUNTRY_MEANT.includes(first) && NAMES.of(first)) return tag
   return first.length === 2 && COUNTRIES.of(first.toUpperCase()) ? new Intl.Locale(`und-${first}`).maximize().language : null
 }
+/** `asked` against any number of others, for one question: `covered`: what holds for that one holds for it too; `covers`: the other way round. Each name is read once. */
+export interface Against { covered: (by: string) => boolean; covers: (other: string) => boolean }
+export function against(asked: string): Against {
+  const own = nameOf(asked), read = new Map<string, Name>(), of = (s: string): Name => { let n = read.get(s); if (!n) read.set(s, n = nameOf(s)); return n }
+  return { covered: (by) => covers(of(by), own), covers: (other) => covers(own, of(other)) }
+}
 
 /** The names among `used` that can be for the language that was asked for. `exact`: only another spelling of it. Both in small letters and with the asked one, for comparing in SQL. */
 export function languagesFor(used: string[], asked: string): { exact: string[]; all: string[] } {
-  const names = [...new Set([asked, ...used].map((n) => n.toLowerCase()))].filter((n) => n !== '*' && sameLanguage(n, asked)), exact = names.filter((n) => languageTag(n) === languageTag(asked))
+  const to = against(asked), names = [...new Set([asked, ...used].map((n) => n.toLowerCase()))].filter((n) => n !== '*' && (to.covers(n) || to.covered(n))), exact = names.filter((n) => languageTag(n) === languageTag(asked))
   return { exact, all: [...exact, ...names.filter((n) => !exact.includes(n))] }
 }
 /** Every language that something in the organization is filed under, also what this person may not see: to compare with, never to be told. */
