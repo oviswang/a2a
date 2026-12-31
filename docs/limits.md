@@ -10,6 +10,8 @@
 - An ordinary method works for the whole organization before anybody checked it. The checks at that moment find secrets, copies and programs that would run, never whether the method is right. It is marked as new until two colleagues say that it worked, and a wrong one may be used a few times before somebody says so. An owner can switch back to approval first.
 - Whether a method is ordinary depends on its kind and on what the author's agent says about it. A price or a company rule that was kept as an ordinary method works at once too; the page asks the author not to do that.
 - Somebody who agreed to say yes in the conversation relies on their agent to report that yes truthfully. It counts only for ordinary methods, ten a day, and can be switched off on “My connections”. A method that was kept by mistake can be taken back, but not what colleagues already read.
+- The sentence that says why a method was stopped is written by the person who stopped it. Colleagues who could read the method see it, and nobody checks it.
+- A fact kept on somebody's own word says so. The service did not look for a source.
 - One colleague who says that a method is wrong holds it for everybody until its author or a maintainer looks.
 - Members see that somebody independent checked a method, but not who. Maintainers see the name, unless they wrote part of it.
 - The record of who has seen what others said about a version is deleted after 365 days, like the record of who read what. If the version is still not approved by then, a check by such a person counts as independent again.

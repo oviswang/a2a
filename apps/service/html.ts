@@ -112,6 +112,7 @@ export const WORDS: Record<string, Record<string, string>> = {
   hints: { goal_missing: '没有写要达成的目标，可以补上', basis_missing: '没有写明依据哪一份固定版本的规格。规格改版时，系统不会提醒复核这项内容', tool_grant: '正文开头要求使用某些工具。这里只当作文字，不会给任何人或智能体增加权限', not_a_code: '任务类型、语言或市场没有写成短代码。请写成例如 end_card_check、zh、sg，否则其他人的智能体很难找到它' },
   actions: { read: '查看', download: '下载', review: '评审' }, severity: { normal: '一般', critical: '严重' }, evidence_status: { complete: '完整', partial: '部分可以计算', unavailable: '没有可以计算的数据' },
   fields: { event_id: '事件编号', project: '项目', delivery_id: '交付编号', revision: '交付版本', source_revision: '来源修订号', status: '验收状态', review_ref: '评审编号', rubric_rev: '标准版本', occurred_at: '发生时间', rework_minutes: '返工分钟数', cost_minor: '每件成本（最小货币单位）', currency: '币种' },
+  source_basis: { own_word: '本人确认，没有核对过外部资料' },
   reason_code: { wrong: '内容有误', incomplete: '内容不完整', duplicate: '重复', out_of_scope: '不在范围内', other: '其他' },
   markets: ANY, 市场: ANY, task_kinds: ANY, 任务类型: ANY, languages: LANGUAGES, 语言: LANGUAGES, purposes: PURPOSES, allowed_uses: PURPOSES, 用途: PURPOSES,
 }

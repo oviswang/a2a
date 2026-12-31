@@ -219,6 +219,10 @@ the person's own pages (/do) ───────────── browser ses
 31. **Before a question goes to colleagues, one method may be named** (`before_sending` in `leave_question`): only one filed under that very kind of work, only where this client may look things up by itself, and
     never that somebody else asked the same. It is told to the agent and not stored with the preview. After an answer with a method that the question's name does not lead to, `not_found_under` offers to propose the name:
     as a kind of work in `applicability.task_kinds` where it is a short name that no other method has, so that every way leads there, otherwise as a search word. A method for certain markets only is not named while nobody said which market the question is about (`market`, not kept).
+32. **What is wrong is stopped and put right in one step** (`packages/domain/assets/stop.ts`, migration 054). `prepare_share` with `stops_base` stops the version it corrects when the new one is handed in. If the author corrects their own ordinary method, the new one works at once (rule 23).
+    A version that **somebody else** stopped never comes back that way: a maintainer looks first. `suspend_version` with `go_back_to` stops the newer one and puts the earlier one back in the same transaction; a pause of writing refuses that, never the stop itself. Every stop is written to `version_stops` with who, the kind of reason and one sentence that the person saw before their yes.
+    A lookup for the same kind of work then says what was stopped, that sentence and whether a correction waits, only to those who could read the version, never who stopped it or what it said. After `leaked_content` and `rights_problem` nothing at all is told, and nothing takes its place at once. A later stop for such a reason silences an earlier note.
+    A fact that rests on the person's own word needs no digest of a document: the service records `source_basis: own_word`, and pages and answers say that no outside source was checked.
 
 ## Connecting
 

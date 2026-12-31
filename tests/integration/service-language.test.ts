@@ -12,6 +12,7 @@ import { describe, forPage, LABELS, LEFT_OUT, NOTHING, RULES, when, WORDS } from
 import { otherLanguage, preferred } from '#service/language.ts'
 import { offered } from '#service/texts.ts'
 import { Browser, startTestService, type Page } from '#service/testing.ts'
+import { tell } from '#service/answers.ts'
 import { heading, problem, say, TITLES } from '#service/words.ts'
 import { world, type Session } from '../harness.ts'
 import { source, texts } from '../source.ts'
@@ -303,6 +304,8 @@ test('every operation, and every Chinese text that a preview is built from, has 
   for (const refusal of ['独立复验还没有完成。还有人没有检查，所以这里不说明有没有结果。', ...Object.values(LOOKUP).map((x) => x.unanswered)]) assert.ok(found.delete(refusal), refusal)
   // Why nothing can be sent to the team of A2A.FUN now, which the next test looks at. What an agent is told about one that was handed in already is no text of a preview: see messages.test.ts.
   for (const told of ['向 A2A.FUN 团队反馈的功能目前关闭，这次没有发送。', '这个组织的所有者不允许从这里向 A2A.FUN 团队反馈，这次没有发送。']) assert.ok(found.delete(told), told)
+  // Said beside the preview of a correction, and what a version that was stopped is called elsewhere. Neither is a text of a preview, and answers.ts has the English of each.
+  for (const beside of [...found.keys()].filter((zh) => /^(旧版本是别人停用的|本人不能停用旧版本|这一份设了 review_first|这个版本(已停用|已退役|已隔离|没有通过复验|现在不能使用)，请先|它或它依赖的资料，独立复验)/.test(zh))) { assert.ok(tell(beside), beside); found.delete(beside) }
   const done = (zh: string) => heading(zh, LABELS[zh] ?? zh) !== zh && !HAN.test(heading(zh, LABELS[zh] ?? zh)) || !HAN.test(say(zh)) || !HAN.test(say(`{}${zh}`).replace('{}', '')) || zh === '你没有权限查看标题'
   assert.deepEqual([...found].filter(([zh]) => !done(zh)).map(([zh, where]) => `${where}: ${zh}`), [])
   for (const zh of Object.values(LABELS)) assert.doesNotMatch(heading(zh, zh), HAN, zh)

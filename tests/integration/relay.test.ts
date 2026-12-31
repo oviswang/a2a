@@ -113,7 +113,8 @@ test('SYNTHETIC the next day, in a new conversation: the newest approved version
 
 test('SYNTHETIC stopped in the middle of the work: said once, nothing put in its place, and what was done stays on record', async () => {
   const at = await client('bo', 'Codex', true), before = await n('uses'); await finds(at)
-  await agreed(chen, 'chen', 'suspend_version', { ref: two, reason: 'critical_failure' })
+  // The page offers to bring the earlier one back. Here the person only stops this one.
+  const asked = ok(await chen('suspend_version', { ref: two, reason: 'critical_failure' })); await press('chen', await page('chen', new URL(asked['confirm_url']).pathname), 'back', 'no', { decision: 'approve' }); ok(await chen('suspend_version', {}, { intent: asked['intent_id'] }))
   assert.deepEqual(no(await at('report_use', { explicit: true, ref: two, purpose: 'internal_production', task_alias: 'subtitle_overlap' }), 'PRECONDITION')['details'], { reason: 'version_stopped' }); assert.equal(await n('uses'), before)
   assert.deepEqual(ok(await at('suggest_assets', { task_kind: 'subtitle_overlap', language: 'zh' }))['cards'], [], 'the earlier version is not slipped in')
   const going = ok(await at('suggest_assets', { task_kind: 'subtitle_overlap', language: 'zh', in_progress_ref: two })); assert.match(JSON.stringify(going), /"blocked":true/)

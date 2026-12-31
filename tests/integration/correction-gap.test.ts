@@ -137,7 +137,7 @@ test('the pages ask one question with one filled button, in both languages, and 
       page = await owner.open(`/confirm/${ask.intent_id}`); assert.ok(main(page).includes(`<h1>${back}</h1>`)); assert.equal(filled(main(page)), 1); assert.ok(main(page).includes('会缩水'))
       await owner.submit(page, { decision: 'approve' }); assert.equal(await usable(zhou, two), true); assert.equal(await usable(zhou, three.ref), false)
       const alone = await submit(lin, piece(`Alone ${lang}`)), end = await mei.call('suspend_version', { ref: alone.ref, reason: 'wrong_content' })
-      page = await owner.open(`/confirm/${end.intent_id}`); assert.ok(main(page).includes(`<h1>${stop}</h1>`)); assert.equal(filled(main(page)), 1)
+      page = await owner.open(`/confirm/${end.intent_id}`); assert.ok(main(page).includes(`<h1>${stop}</h1>`)); assert.equal(filled(main(page)), 0, 'it only takes something away')
       await owner.submit(page, { decision: 'approve' }); assert.equal(await usable(zhou, alone.ref), false)
       const q = piece(`Held ${lang}`), first = await submit(lin, q), second = await submit(lin, { ...mended(q, first.ref), stops_base: undefined }); await says(zhou, second.ref, 'wrong')
       page = await author.open(`/do/version/${second.ref}/studio`); assert.ok(main(page).includes(held)); assert.equal(filled(main(page)), 1)

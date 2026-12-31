@@ -40,7 +40,7 @@ test('a person who used a version that was stopped is told why, and nobody else 
   const e = await rejects(zhou.call('get_version', { ref: 'cut@1' }), 'PRECONDITION'); assert.match(e.message, /内容有误.*请不要继续使用/)
   assert.equal((await rejects(zhou.call('get_version', { ref: 'mute@1' }), 'PRECONDITION')).message, '这个版本已停用，请不要继续使用。')
   await w.join('bo', 'studio'); await rejects((await w.session('bo', 'claude_code', 'studio')).call('get_version', { ref: 'cut@1' }), 'NOT_FOUND')
-  assert.match(says('suspend_version'), /told the reason/); assert(kim)
+  assert.match(says('suspend_version'), /told what was wrong/); assert(kim)
 })
 
 test('why reports were split off and why a sample stopped counting can be read by maintainers, and by no member', async () => {

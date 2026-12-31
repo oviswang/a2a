@@ -183,7 +183,7 @@ const ROWS: Row[] = [
   { op: 'resolve_submission', input: { submission_id: narrow, expected_version: 1, decision: 'accept', reason: '内容完整，进入复验' }, some: true, never: { submission_id: 'sub_never', expected_version: 1, decision: 'accept', reason: '内容完整，进入复验' }, is: 'nf     nf       no    ok     nf    nf      nf    org    nf' },
   { op: 'record_review', input: sample('asset:seal@2'), some: true, never: sample('asset:never@2'), is:             'nf     nf       nf    ok     nf    ok      nf    org    nf' },
   { op: 'approve_version', input: { ref: 'seal@2', reason: '独立复验通过' }, some: true, never: { ref: 'never@2', reason: '独立复验通过' }, is: 'no     no       no    ok     nf    no      nf    org    nf' },
-  { op: 'suspend_version', input: { ref: 'seal@1', reason: 'wrong_content' }, some: true, never: { ref: 'never@1', reason: 'wrong_content' }, is: 'no     no       no    ok     nf    no      nf    org    ok' },
+  { op: 'suspend_version', input: { ref: 'seal@1', reason: 'wrong_content' }, some: true, never: { ref: 'never@1', reason: 'wrong_content' }, is: 'no     nf       no    ok     nf    nf      nf    org    ok' },
   // Who looks after it, and who gets it.
   { op: 'list_access', input: { asset_id: 'seal' }, some: true, never: { asset_id: 'never' }, is:                   'no     no       no    ok     nf    no      nf    org    ok' },
   { op: 'grant_access', input: access('seal'), some: true, never: access('never'), is:                              'no     no       no    ok     nf    no      nf    org    nf' },
