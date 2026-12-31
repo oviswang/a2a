@@ -260,7 +260,7 @@ export async function answerBeside(ctx: Ctx, a: Answers, coming: Coming, inForce
   if (!inForce) return fail('PRECONDITION', LATER)
   const { q, all, limits } = await subject(ctx, asAnswer({ question_id: a.question_id, version: a.version }, 'coming@1', coming.says), coming), words = await wordsOf(ctx, all), rest = all.filter((r) => r !== q)
   return { answers: { question_id: a.question_id, version: a.version, seen: versionsOf(all) }, shown: { question_id: a.question_id, task_kind: q['task_kind'], ...(q['language'] ? { language: q['language'] } : {}), ...(q['market'] ? { market: q['market'] } : {}), question: words(q), ...(rest.length ? { together: rest.flatMap(words) } : {}),
-    says: saysOutcome('already_answered', coming), ...(limits.length ? { limits } : {}), sent_to: rest.length ? '答复只发给提出这些问题的人。' : '答复只发给提出这个问题的人。', becomes: '上面的内容同时成为整个组织的做法，会一直有效，直到有人改正或停用它。以后问同一件事的同事会直接查到它。' } }
+    says: saysOutcome('already_answered', coming), ...(limits.length ? { limits } : {}), sent_to: rest.length ? '答复只发给提出这些问题的人。' : '答复只发给提出这个问题的人。', becomes: '这份内容同时成为整个组织的做法，会一直有效，直到有人改正或停用它。以后问同一件事的同事会直接查到它。' } }
 }
 /** Whether that is still so, before their yes is taken and before anything is written. */
 export async function stillAnswers(ctx: Ctx, a: Answers, coming: Coming): Promise<void> {
