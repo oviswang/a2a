@@ -37,7 +37,7 @@ export const MESSAGES: Record<string, string> = {
   '只有维护人可以停用它，作者只能停用自己写的、没有经过批准的方法。发现它不对，请用 give_feedback 说明。': 'Only a maintainer can stop this. Authors can stop only what they wrote themselves and nobody approved. If it is wrong, say so with give_feedback.',
   '确认后立即停用，所有人都不能再使用它。已经拿到的副本收不回来。': 'After the yes it stops at once, and nobody can use it any more. Copies that people already have cannot be called back.',
   '旧版本是别人停用的，所以这份更正要等维护人看过才能用。': 'Somebody else stopped the earlier version, so this correction can only be used once a maintainer has looked at it.',
-  '本人不能停用旧版本，所以它现在还在用，这里只提交更正。可以用 give_feedback 说明它不对，等作者或维护人处理。': 'The person may not stop the earlier version, so it is still in use and only the correction is handed in. Say with give_feedback that it is wrong, and its author or a maintainer takes it from there.',
+  '本人不能停用旧版本，所以它现在还在用。你写的理由会和更正一起给负责人看，由他决定。': 'The person may not stop the earlier version, so it is still in use. Whoever looks after it sees the reason you wrote together with the correction, and decides.',
   '这一份设了 review_first，要等维护人批准，同事才能用。只有本人要求先审批，或者它是价格、合同、对客户的承诺、公司规定时才这样。一位成员说“以后大家都这么做”，不算公司规定。不是的话，去掉 review_first 重新预览。': 'review_first is set, so colleagues can use this only once a maintainer approved it. That is right only if the person asked for it, or for prices, contracts, promises to customers and company rules. “From now on everybody should do it like this”, said by a member, is no company rule. If it is neither, preview again without review_first.',
   '新版本停用，回到这个版本': 'The newer version was stopped, so everybody uses this one again',
   '组织已暂停写入，目前只能停用，不能恢复旧版本。': 'The organization has paused writing. For now this can only be stopped, and no earlier version can come back.',

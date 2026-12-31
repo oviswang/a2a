@@ -57,7 +57,7 @@ const discover = defineOp<{ summary: string; consent: { allow_remote_dedupe: tru
 const EMPTY = new Set(['placeholder', 'minLength', 'minItems', 'minProperties']), isMissing = ({ rule }: Problem): boolean => EMPTY.has(rule) || /(^|_)required$/.test(rule)
 const INCOMPLETE = '内容还不完整，没有保存。请按 fields 一次补齐 missing 里的全部内容，再预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。只有本人才知道的，一次问清，不要编造。'
 
-export interface Content { title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string
+export interface Content { /** Why the version before is wrong, as whoever may not end it wrote. It ends when its keeper puts this one in its place. */ stops_base?: StopsBase; title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string
   /** The person was told that the counterexample will stand beside the version made of this, see beside.ts. Without it, it never does. */ beside?: true } }
 export interface Proposal {
   purpose: 'share' | 'change'; asset_id: string; kind: Kind; base_revision: number; content: Content; audience: Audience; license_id: string; export_allowed: boolean
@@ -178,8 +178,8 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   let aside = ''
   if (p.stops_base && base) {
     if (base['status'] === 'suspended') aside = (await lastStop(ctx, p.asset_id, p.base_revision))?.actor === ctx.user.id ? '' : '旧版本是别人停用的，所以这份更正要等维护人看过才能用。'
-    else if (base['status'] !== 'verified' || !mayStop(ctx, base)) aside = '本人不能停用旧版本，所以它现在还在用，这里只提交更正。可以用 give_feedback 说明它不对，等作者或维护人处理。'
-    if (base['status'] !== 'verified' || !mayStop(ctx, base)) { const { stops_base: _, ...rest } = p; p = rest }
+    else if (base['status'] !== 'verified' || !mayStop(ctx, base)) aside = '本人不能停用旧版本，所以它现在还在用。你写的理由会和更正一起给负责人看，由他决定。'
+    if (base['status'] !== 'verified' || !mayStop(ctx, base)) { const { stops_base: why, ...rest } = p; p = base['status'] === 'verified' ? { ...rest, content: { ...rest.content, stops_base: why } } : rest }
   }
   if (p.source_ref && p.source_ref.includes('@') && !(await refReadable(ctx, p.source_ref))) problems.push({ field: 'source_ref', rule: 'ref_unavailable' })
   // Nobody could accept it like that, so nobody is asked to confirm it. Any other flaw is sent and marked: some of them only a maintainer can clear up.
@@ -194,7 +194,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const answered = p.answers && await answerBeside(ctx, p.answers, coming(p), first); if (answered) p = { ...p, answers: answered.answers }
   const alone = !first && await isAlone(ctx), onPage = confirmed || first && !!base?.['proven_at']
   const sheet: Obj = {
-    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(base!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
+    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(base!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!] } : p.content.stops_base ? { why_stopped: p.content.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.content.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : [...readers, ...(named ? standing : [])].map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     ...(confirmed ? { works_at_once: CONFIRMS } : first ? { works_at_once: '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。' } : {}),
