@@ -181,7 +181,7 @@ export const assetSchemas: Record<string, OpDoc> = {
     example: { input: { grant_id: 'grant_demo' }, data: { grant_ids: ['grant_demo'], status: 'revoked' } },
   },
   suspend_version: {
-    output: confirmable(obj({ ref, status: is('suspended'), note: str }, { restored: describe(ref, 'The earlier version that everybody uses again.') })),
+    output: confirmable(obj({ ref, status: is('suspended'), note: str }, { restored: describe(ref, 'The earlier version that everybody uses again.'), past_work: describe(str, 'What holds now for finished work made with it, as colleagues are told. Tell the person. Missing: nobody is told anything.') })),
     example: { input: { ref: 'skill@1', reason: 'critical_failure' }, data: { ref: 'skill@1', status: 'suspended', note: '已经读到、复制或下载到本地的内容无法远程收回。' } },
   },
 }

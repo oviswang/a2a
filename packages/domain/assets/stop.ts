@@ -16,16 +16,24 @@ import { PAST_WORK, UNTOLD, type Past } from './stop-words.ts'
 /** One line, as it is shown. */
 export const oneLine = (ctx: Ctx, why: string): string => { const line = why.replace(/\s+/g, ' ').trim(); refuseUnsafe(ctx, { why: line }); return line.length < 2 ? fail('INVALID', '请用一句话写明哪里不对。', { field: 'why' }) : line }
 
-export interface Stopped { actor: string; reason: string; why: string | null; swapped: boolean }
+export interface Stopped { actor: string; reason: string; why: string | null; swapped: boolean; /** What holds for finished work, also where only the kind of reason says so. */ past: Past | null }
 /** SQL: the last stop of the version `v`, as `z`. */
 export const LAST_STOP = `LATERAL (SELECT z.id, z.actor, z.reason, z.why, z.swapped, z.past_work, z.at FROM version_stops z WHERE z.org_id=v.org_id AND z.asset_id=v.asset_id AND z.revision=v.revision ORDER BY z.id DESC LIMIT 1) z`
-export const lastStop = async (ctx: Ctx, id: string, revision: number): Promise<Stopped | undefined> => (await ctx.tx.one(`SELECT z.* FROM asset_versions v CROSS JOIN ${LAST_STOP} WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.status='suspended'`, [id, revision])) as Stopped | undefined
+export const lastStop = async (ctx: Ctx, id: string, revision: number): Promise<Stopped | undefined> => (await ctx.tx.one(`SELECT z.*, ${PAST_WORK} AS past FROM asset_versions v CROSS JOIN ${LAST_STOP} WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.status='suspended'`, [id, revision])) as Stopped | undefined
 /** SQL: `v` is stopped, and the person in `me` did that themselves for a reason that a correction can answer. */
 export const STOPPED_BY = (me: string): string => `(v.status='suspended' AND EXISTS (SELECT 1 FROM ${LAST_STOP} WHERE z.actor=${me} AND z.reason NOT IN ('${UNTOLD.join("','")}')))`
 
 interface Told { why?: string | null; swapped?: boolean; past_work?: Past | undefined }
+/** What is said about one stop is written one after the other: the last row counts, and none may bring back what another has just silenced. */
+export const holdStop = (ctx: Ctx, id: string, revision: number): Promise<void> => ctx.tx.lock(`stop:${ctx.org.id}:${formatRef(id, revision)}`)
 export async function noteStop(ctx: Ctx, id: string, revision: number, reason: string, { why = null, swapped = false, past_work }: Told = {}): Promise<void> {
+  await holdStop(ctx, id, revision)
   await ctx.tx.run('INSERT INTO version_stops(org_id,asset_id,revision,actor,reason,why,swapped,past_work,at) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,$8)', [id, revision, ctx.user.id, reason, why, swapped, UNTOLD.includes(reason) ? null : past_work ?? null, ctx.now])
+}
+/** Says something else about finished work, after the stop. A row of its own, so that what was said first can still be read; who stopped it, when and for what stay as they were. */
+export async function sayPast(ctx: Ctx, id: string, revision: number, past_work: Past, why: string | null): Promise<void> {
+  await ctx.tx.run(`INSERT INTO version_stops(org_id,asset_id,revision,actor,reason,why,swapped,past_work,at) SELECT org_id,asset_id,revision,actor,reason,coalesce($4,why),swapped,$3,at FROM version_stops WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 ORDER BY id DESC LIMIT 1`, [id, revision, past_work, why])
+  await ctx.audit('version.past_work', formatRef(id, revision), { past_work })
 }
 export async function stopVersion(ctx: Ctx, id: string, revision: number, reason: string, more: Told = {}): Promise<void> {
   const ref = formatRef(id, revision)

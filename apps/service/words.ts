@@ -65,7 +65,8 @@ export const SAYS: Record<string, string> = {
   '组织里的所有成员': 'Everybody in the organization',
   '确认后立即停用，所有人都不能再使用它。已经拿到的副本收不回来。': 'After your yes it stops at once, and nobody can use it any more. Copies that people already have cannot be called back.',
   '登记过使用它的同事，可以回头看看以前的工作要不要重做。只有他们自己看得到是哪些工作。': 'Colleagues who recorded a use can look again whether earlier work has to be done over. Only they see which work that is.',
-  '以前的工作不用回头看。': 'Earlier work does not have to be looked at again.',
+  '以前的工作不用回头看。': 'Earlier work does not have to be looked at again.', '没有说过以前的工作要不要回头看。': 'Nobody said whether earlier work has to be looked at again.',
+  '这个版本已经停用。确认后只改一点：以前的工作要不要回头看。': 'This version is stopped already. After your yes only one thing changes: whether earlier work has to be looked at again.',
   '本人确认，没有核对过外部资料': 'Confirmed by the person who shared it. No outside source was checked',
   // codes, after html.ts has turned them into its Chinese words
   '组织已暂停写入，目前只能收回权限。': 'The organization has paused writing. For now permissions can only be taken away.',
