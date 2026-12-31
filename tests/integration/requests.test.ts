@@ -65,6 +65,12 @@ test('a yes in the conversation is enough only where they agreed to that for ask
   await agrees(lin, 'asks_off'); assert.equal((await lin.call('ask_colleague', { to: 'amy', text: '能借我一下提词器吗？' })).status, 'confirmation_required')
 })
 
+test('the sheet that somebody agrees to before a leave or a removal names the requests, and says that answers stay', async () => {
+  const kim = await someone(), max = await someone(), id = await asks(max, { to: kim.user, text: '这张图你同意用吗？' }), preview = async () => (await viewLeaving(w.env, kim.user, 'studio'))!.preview as Obj
+  assert.doesNotMatch(JSON.stringify(await preview()), /请同事决定|答复/); await answers(await agreeing(kim), id, { outcome: 'agreed' }); assert.deepEqual((await preview())['注意'], ['你对同事请你决定的事的答复，会留给对方。'])
+  const owner = await w.session('mei', 'codex', 'studio'), sheet = async (s: Session) => (await owner.call('remove_member', { user_id: s.user })).preview, a = await sheet(kim), b = await sheet(max); assert.match(a['注意'], /请同事决定的事（如有）/); assert.equal(a['注意'], b['注意'], 'whether there are any is not told')
+})
+
 test('nobody by that name, oneself, somebody who left or belongs elsewhere: the same refusal, which names nobody', async () => {
   await w.join('gone', 'studio'); await w.sql(`UPDATE memberships SET status='left', ended_at=now() WHERE user_id='user_gone'`); await w.join('elsewhere', 'guild')
   const said = new Set<string>()
@@ -129,7 +135,7 @@ test('whoever leaves, or leaves and comes back, has nothing to do with it any mo
   await leave(zoe); const [x] = await waits(kim, 'own_request'); assert.equal(x!['group'], 'act'); assert.match(x!['why'], /不在组织/); assert.equal((await mine(kim, open))!['status'], 'gone'); assert.deepEqual(await waits(kim, 'own_request'), [])
   await w.sql(`UPDATE memberships SET status='active', ended_at=NULL, joined_at=now(), epoch=epoch+1 WHERE user_id=$1`, [zoe.user]); const back = await on(zoe.user.slice(5)); assert.deepEqual(await waits(back, 'request'), []); await rejects(back.call('send_reply', { to: 'request', id: open }), 'NOT_FOUND'); assert.equal((await mine(kim, open))!['status'], 'gone')
   // One's own go with the one who leaves, who is told so before.
-  assert.ok((await leave(kim))['questions'].includes('这份海报你能负责吗？')); assert.deepEqual([(await row(open))['status'], (await row(open))['text']], ['withdrawn', null]); assert.equal((await mine(max, other))!['status'], 'gone')
+  { const v = await leave(kim); assert.deepEqual([v['questions'], v['requests'], v['preview']['一起撤回的提问数'], v['preview']['一起撤回的、请同事决定的事数']], [[], ['这份海报你能负责吗？'], undefined, 1], 'under its own name, not as a question') } assert.deepEqual([(await row(open))['status'], (await row(open))['text']], ['withdrawn', null]); assert.equal((await mine(max, other))!['status'], 'gone')
 })
 
 test('the write stop, the pause, and ORG_LEARNING hold for it, and one switch ends new ones while the open ones can still be answered', async () => {
@@ -184,6 +190,9 @@ test('a method for one language only: the agent hears that telling the language 
   const kim = await someone(), kind = 'only_ja_price', input = { to: 'yang', text: '这个多少钱？', task_kind: kind }; await inForce(kind, { applicability: { task_kinds: [kind], markets: ['*'], languages: ['ja'] } })
   const p = await kim.call('ask_colleague', input); assert.deepEqual(p.before_sending.tell_first, ['language']); assert.equal(p.before_sending.method, undefined); assert.match(p.before_sending.how, /language/)
   assert.equal((await kim.call('ask_colleague', { ...input, language: 'ja' })).before_sending.method.title, `${kind} 的费用`); assert.equal((await kim.call('ask_colleague', { ...input, language: 'fr' })).before_sending, undefined)
+  // A name or the code of a country finds nothing, and nobody would hear that a method settles it. So it is refused as for a question, switched on or not.
+  const wrong = async () => { for (const [language, right] of [['Japanese', /语言代码/], ['日语', /语言代码/], ['jp', /“ja”/], ['nonsense words', /语言代码/]] as const) assert.match((await rejects(kim.call('ask_colleague', { ...input, language }), 'INVALID')).message, right) }
+  await wrong(); await w.sql('UPDATE orgs SET ask_colleagues=false'); try { await wrong() } finally { await w.sql('UPDATE orgs SET ask_colleagues=true') }
 })
 
 test('agreeing to answer questions in the chat, which said nothing of requests, does not answer a request without a press', async () => {

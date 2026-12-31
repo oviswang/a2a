@@ -9,6 +9,7 @@ import { refuseWhenStopped } from '#core/stop.ts'
 import { digestOf, newId, sha256, type Json } from '#core/util.ts'
 import { BAD_ORG_NAME, beforeLeaving, checkNewOrg, type Closing, closingOf, endConnection, holdProposals, insideOwn, invitedLookup, join, leave, makeOrg, mayCreate, NEW_ORG, noteLookup, openInvites, ownConnections, ownOrgs, removeRestored, shut, stopLookup, stopLookupEverywhere, switchAskColleagues, switchOrgLookup, switchUseFirst } from '#ops/identity.ts'
 import { goesWithYou } from './questions.ts'
+import { whenLeaving } from './requests.ts'
 
 /** Which organization a new connection uses. `invite` and `new` first make the person a member of it. */
 export type Choice = { kind: 'session' } | { kind: 'none' } | { kind: 'org' | 'invite'; id: string } | { kind: 'new'; name: string }
@@ -127,8 +128,8 @@ export async function disconnectAll(env: Env, userId: string, ids: string[]): Pr
 }
 
 /** `questions`: how each question starts that this person left for the organization. They are taken back with them. Not while the organization is closed to them, like everything else there. */
-export interface Leaving { org: { id: string; name: string; closing?: Closing }; last: boolean; alone: boolean; preview: Record<string, Json>; digest: string; questions: string[] }
-const leaving = (ctx: Ctx, orgId: string): Promise<Leaving> => insideOwn(ctx, orgId, true, async (c) => { const { last, alone, preview } = await beforeLeaving(c), asked = await shut(c) ? [] : await goesWithYou(c), closing = await closingOf(c); return { org: { id: orgId, name: c.org.name, ...(closing ? { closing } : {}) }, last, alone, preview, digest: digestOf(['leave_org', orgId, preview, asked.map((q) => [q.id, q.text])]), questions: asked.map((q) => q.text) } })
+export interface Leaving { org: { id: string; name: string; closing?: Closing }; last: boolean; alone: boolean; preview: Record<string, Json>; digest: string; questions: string[]; /** What they asked one colleague to decide, in the same way. */ requests: string[] }
+const leaving = (ctx: Ctx, orgId: string): Promise<Leaving> => insideOwn(ctx, orgId, true, async (c) => { const { last, alone, preview } = await beforeLeaving(c), open = !await shut(c), asked = open ? await goesWithYou(c) : [], requests = open ? (await whenLeaving(c)).asked : [], closing = await closingOf(c); return { org: { id: orgId, name: c.org.name, ...(closing ? { closing } : {}) }, last, alone, preview, digest: digestOf(['leave_org', orgId, preview, [...asked, ...requests].map((q) => [q.id, q.text])]), questions: asked.map((q) => q.text), requests: requests.map((r) => r.text) } })
 /** Null: they belonged to it and do not any more, so there is nothing left to leave. An organization they never were in is not found. */
 const stillIn = async (ctx: Ctx, orgId: string): Promise<boolean> => ((await ctx.tx.one('SELECT status FROM memberships WHERE org_id=$1 AND user_id=$2', [orgId, ctx.user.id])) ?? notFound())['status'] === 'active'
 export const viewLeaving = (env: Env, userId: string, orgId: string): Promise<Leaving | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => (await stillIn(ctx, orgId) ? leaving(ctx, orgId) : null))

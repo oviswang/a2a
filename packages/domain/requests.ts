@@ -7,7 +7,7 @@ import { fail } from '#core/errors.ts'
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { writesStopped } from '#core/stop.ts'
-import { dayAt, sameName, SEND_REPLY } from '#core/util.ts'
+import { brief, dayAt, sameName, SEND_REPLY } from '#core/util.ts'
 
 export type Answered = 'agreed' | 'declined' | 'answered' | 'other_person'
 export const OPEN = 5, A_DAY = 10, TO_ONE = 3, ANSWERS_A_DAY = 20
@@ -28,6 +28,10 @@ const asRead = (r: Row, ctx: Ctx): Asked => {
 }
 /** The newest first: all of this person's, or this one. */
 export const requestsOf = async (ctx: Ctx, id: string | null = null): Promise<Asked[]> => (await ctx.tx.rows(`SELECT r.*, a.alias AS asker_alias, t.alias AS to_alias, o.alias AS other_alias, ${THERE} AS there FROM ${FROM} WHERE ${SEES} AND ($2::text IS NULL OR r.request_id=$2) ORDER BY r.created_at DESC, r.request_id`, [ctx.user.id, id])).map((r) => asRead(r, ctx))
+/** For somebody who leaves: what they asked goes with them, what they answered stays with whoever asked. */
+export async function whenLeaving(ctx: Ctx): Promise<{ asked: { id: string; text: string }[]; answered: number }> {
+  const all = (await requestsOf(ctx)).reverse(); return { asked: all.filter((r) => r.mine).map((r) => ({ id: r.id, text: brief(r.text) })), answered: all.filter((r) => !r.mine && !isOpen(r)).length }
+}
 /** For the lists. `received`: theirs to answer. `sent`: their own, as long as they wait or have news. While organization learning is off nobody could answer, so nobody is asked to. */
 export async function requestsHere(ctx: Ctx): Promise<{ received: Asked[]; sent: Asked[] }> {
   const off = ctx.env.orgLearning === 'off', all = await requestsOf(ctx)
