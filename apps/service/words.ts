@@ -380,7 +380,7 @@ export const PROBLEMS: Record<string, string> = {
   '邀请对象请只填一项：user_id 或 email。': 'Name the person in one way only.',
   '内容刚刚有变化，还没有执行。请重新核对。': 'The content has just changed. Nothing was done. Please check it again.',
   // questions that members leave, and how a report went
-  '请选择一个方法。': 'Choose a method.', '请写出具体内容。': 'Write something definite.', '请选择你看到了什么。': 'Choose what you saw.', '请写出想问的内容。': 'Write what you want to ask.', '请写明任务类型，例如 subtitle_check。': 'Give the kind of work, such as subtitle_check.',
+  '请选择一个方法。': 'Choose a method.', '请选择留哪一份。': 'Choose the one that stays.', '请写出具体内容。': 'Write something definite.', '请选择你看到了什么。': 'Choose what you saw.', '请写出想问的内容。': 'Write what you want to ask.', '请写明任务类型，例如 subtitle_check。': 'Give the kind of work, such as subtitle_check.',
   '补充时不能改任务类型、谁能看到或相关版本。需要改的话，请撤回后重新留下。': 'What you add cannot change the kind of work, who can see it or the version it is about. For that, take the question back and leave it again.',
   '另一位维护人刚刚接手了这个问题。你可以处理下一个，或等他放回。': 'Another maintainer has just taken this question. Take the next one, or wait until it is released.', '这个问题刚刚有变化，请重新查看后再处理。': 'This question has just changed. Look at it again before you deal with it.', '这个问题已经答复。': 'This question has been answered.', '这两个问题已经在一起处理。': 'These two questions are already dealt with together.',
   '请写明答复的结果 outcome。': 'Choose what the answer is.', '这一步的内容不对，请按 needs 和 may_have 填写。': 'Something is missing, or does not belong here.', '只能合并同一类工作、同样的人能看到、相关版本也相同的问题。': 'Only questions about the same kind of work, for the same people and about the same version can be dealt with together.',

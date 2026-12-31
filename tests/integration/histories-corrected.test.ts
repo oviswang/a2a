@@ -82,10 +82,11 @@ test('kind 3, two rules contradict each other: nobody is given either until a ke
   const heard = kinds(await h.mornings(1)); assert.ok(heard['mei']?.includes('conflict') && heard['amy']?.includes('conflict')); assert.equal((await h.zhou.raw('resolve_conflict', { issue_ids: [x.issue], keep_ref: b, reason: '选一个' }))['code'], 'FORBIDDEN')
   assert.deepEqual((await settles(x))['suspended'], [a]); await h.checked(b, 'amy', 'amy'); const m = (await h.yang.works(k, 'y1'))!; assert.deepEqual([m.ref, m.made], [b, EIGHT]); assert.deepEqual(await finished(h.zhou, a), [['z1', null]]); await h.staysHere(k); h.told('E09-3')
 })
-test('kind 3: a keeper decides where they are, in the conversation or on the page that the list sends them to', { todo: 'both send them to the A2A Companion; whoever has only a connection cannot decide, and both rules stay out of use' }, async () => {
-  const { h, b, issue } = await contradicting(), said = await h.mei.raw('resolve_conflict', { issue_ids: [issue], keep_ref: b, reason: '以 8 秒为准' }), page = await h.mei.page(`/do/report/${issue}`); assert.ok(!said['code'] || /name="(step|decision|keep)"/.test(page), `${said['code']}: ${said['message']}`)
+test('kind 3: a keeper decides where they are, in the conversation or on the page that the list sends them to', async () => {
+  const { h, a, b, issue } = await contradicting(), said = await h.mei.raw('resolve_conflict', { issue_ids: [issue], keep_ref: b, reason: '以 8 秒为准' }), page = await h.mei.page(`/do/report/${issue}`); assert.ok(!said['code'] || /name="(step|decision|keep)"/.test(page), `${said['code']}: ${said['message']}`)
+  assert.ok(String(said['message']).includes(`/do/report/${issue}`), said['message']); assert.ok(page.includes(FIVE) && page.includes(EIGHT), 'both stand there in full'); await h.mei.decides(`/do/report/${issue}`, 'keep', { keep: b, reason: '以 8 秒为准' }); assert.equal((await h.zhou.call('my_affected_uses'))['uses'][0].ref, `asset:${a}`); assert.ok(!(await h.mei.waits('conflict')).length)
 })
-test('kind 3: whoever delivered work by the rule that lost hears which one holds and can look at that work', { todo: 'they read that nothing takes its place yet, also once the other rule is in force, and their work gets no check to answer' }, async () => {
+test('kind 3: whoever delivered work by the rule that lost hears which one holds and can look at that work', async () => {
   const x = await contradicting(), { h, a, b } = x; await settles(x); await h.checked(b, 'amy', 'amy'); await h.mornings(2); const [line] = await h.zhou.waits('stopped_use'), [u] = (await h.zhou.call('my_affected_uses'))['uses']; assert.deepEqual([line!['instead']?.ref, !!u.own_uses[0].check], [b, true], `${line!['why']} (${a})`)
 })
 test('kind 3, variant: two ordinary methods contradict each other. The service does not notice, a person does, and only the wrong one is paused', async () => {

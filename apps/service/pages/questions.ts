@@ -5,8 +5,7 @@
 import express, { type Response } from 'express'
 import type { Env } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
-import { COMPANION_SETUP } from '#core/util.ts'
-import { CHANGED, previewStep, takeStep, viewQuestion, viewReport, type QuestionView, type Step } from '#domain/act.ts'
+import { CHANGED, previewStep, takeStep, viewQuestion, viewReport, type QuestionView, type ReportView, type Step } from '#domain/act.ts'
 import { OUT_OF_SIGHT } from '#domain/questions.ts'
 import { copyable } from './copyable.ts'
 import { day, html, WORDS, type Html } from '../html.ts'
@@ -137,6 +136,14 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
 
   // ── A report ──────────────────────────────────────────────────────────────────────────────
   const HOW = { held: ['用过了，没有再出现', 'It was used and did not come back'], not_observed: ['用得太少，还说不准', 'Too little use to tell'], recurred: ['又出现了', 'It came back'] } as const
+  /** Two rules that contradict each other: which one holds is decided here, with both in view. Until then nobody is given either. */
+  function decideSides(res: Response, me: WebSession, id: string, v: ReportView, tried?: Tried): Html {
+    const t = inLang(res), was = (n: string) => tried?.was(n) ?? '', { sides } = v
+    if (!sides?.some((x) => x.mine)) return html`<p>${t('这两份互相矛盾。留哪一份，由负责它的维护人或组织所有者决定。', 'These two contradict each other. Which one stays is decided by the maintainer who looks after it, or by an owner of the organization.')}</p>`
+    return html`<p>${t('这两份互相矛盾。你决定以前，同事两份都拿不到。', 'These two contradict each other. Until you decide, colleagues are given neither.')}</p>${sides.map((x) => html`<div class="preview"><p><a href="/do/version/${x.ref}/${v.place.id}">${said(x.title)}</a></p>${!!x.says && html`<p>${said(x.says)}</p>`}</div>`)}
+      <form method="post" action="/do/report/${id}">${csrf(me)}${once()}<input type="hidden" name="org" value="${v.place.id}">${group(t('留哪一份？另一份会停用。', 'Which one stays? The other one is stopped.'), html`${sides.filter((x) => x.mine).map((x) => option('keep', x.ref, said(x.title), was('keep'), x.says ? said(x.says) : ''))}`, wrong(res, tried, 'keep'))}
+        ${words('reason', t('为什么（一句话，用过另一份的同事会看到）', 'Why (one sentence, read by colleagues who used the other one)'), was('reason'), 500, wrong(res, tried, 'reason'))}${button('keep', t('就这样决定', 'Decide'))}</form>`
+  }
   async function reportPage(res: Response, me: WebSession, id: string, tried?: Tried): Promise<void> {
     const v = await viewReport(env, me.userId, id), t = inLang(res), i = v.issue, newer = v.newer?.replace(/^asset:/, ''), was = (n: string) => tried?.was(n) ?? '', ref = /^asset:(.+)$/.exec(i['target'])?.[1], closed = i['status'] === 'closed', conflict = i['issue_type'] === 'conflict'
     const rest: [Html | string, unknown][] = [[t('组织', 'Organization'), named(res, v.place)], [t('问题代号', 'Code of the problem'), i['issue_type']], [t('第一次出现', 'First seen'), day(i['created_at'], tagOf(res))]]
@@ -147,7 +154,7 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
       ${!!v.said.length && html`<h2>${t('使用的人写了什么', 'What people wrote')}</h2><p class="muted">${t('这里不显示是谁写的。', 'Who wrote it is not shown.')}</p>${v.said.map((f) => html`<div class="preview"><p>${said(f['note'])}</p>${f['counterexample'] && shown(res, { counterexample: f['counterexample'] })}</div>`)}`}
       ${v.due ? html`<form method="post" action="/do/report/${id}">${csrf(me)}${once()}<input type="hidden" name="org" value="${v.place.id}"><input type="hidden" name="seen" value="${v.digest}">${group(t('你看到了什么', 'What you saw'), html`${Object.entries(HOW).map(([k, [zh, en]]) => option('result', k, t(zh, en), was('result')))}`, wrong(res, tried, 'result'))}
           ${words('note', t('你看了什么（一句话就可以）', 'What you looked at (one sentence is enough)'), was('note'), 500, wrong(res, tried, 'note'))}<p class="muted">${t('选“又出现了”会重新打开这个反馈。', '“It came back” opens this report again.')}</p>${button('follow', t('登记', 'Record it'))}</form>`
-        : !closed && html`<h2>${t('怎么处理', 'What to do')}</h2>${conflict ? html`<p>${t('两份依据互相矛盾。目前要在 Claude Code 或 Codex 里通过 A2A Companion 决定保留哪一份。', 'Two pieces of evidence contradict each other. For now, deciding which one stays needs the A2A Companion in Claude Code or Codex.')} <a href="${COMPANION_SETUP}">${t('怎么设置', 'How to set it up')}</a></p><p>${t('已经在用的，请在那里说：', 'If you have it, say there:')}</p>${copyable(res, t('列出互相矛盾的依据，我来决定保留哪一份', 'Show me the evidence that contradicts itself, I will decide which one stays'), 'agent')}` : html`<p>${t('要改方法，请对你的智能体说：', 'To change the method, tell your agent:')}</p>${copyable(res, t(z`给 ${ref ?? i['target']} 提一个修改，处理反馈 ${id}`, e`Suggest a change to ${ref ?? i['target']} that deals with report ${id}`), 'agent')}
+        : !closed && html`<h2>${t('怎么处理', 'What to do')}</h2>${conflict ? decideSides(res, me, id, v, tried) : html`<p>${t('要改方法，请对你的智能体说：', 'To change the method, tell your agent:')}</p>${copyable(res, t(z`给 ${ref ?? i['target']} 提一个修改，处理反馈 ${id}`, e`Suggest a change to ${ref ?? i['target']} that deals with report ${id}`), 'agent')}
             ${more(t('改好以后…', 'Once that is done…'), html`<p>${t('要关闭这份反馈，请对你的智能体说：', 'To close this report, tell your agent:')}</p>${copyable(res, t(z`写明改了什么，两周后由我看看后来怎样，然后关闭反馈 ${id}`, e`Close report ${id}, say what was changed, and I will look in two weeks how it went`), 'agent')}
             ${!!newer && html`${facts([[t('后来批准的版本', 'Approved since then'), v.newer!.startsWith('asset:') ? html`<a href="/do/version/${newer}/${v.place.id}">${newer}</a>` : newer]])}<p>${t('如果它修好了这个问题，请改说：', 'If it solves this problem, say this instead:')}</p>${copyable(res, t(z`写明改了什么，修好的版本是 ${newer}，两周后由我看看后来怎样，然后关闭反馈 ${id}`, e`Close report ${id}, say what was changed, name ${newer} as the version that solves it, and I will look in two weeks how it went`), 'agent')}`}`, !!newer)}`}`}
       ${more(t('技术信息', 'Technical details'), facts(rest))}`))
@@ -156,6 +163,11 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
   r.post('/do/report/:id', ...posted(async (req, res, me) => {
     const id = String(req.params['id']), result = field(req, 'result')
     await orAgain(req, res, (tried) => reportPage(res, me, id, tried), async () => {
+      if (field(req, 'step') === 'keep') {
+        const keep = field(req, 'keep'), org = field(req, 'org'), t = inLang(res); if (!keep) return fail('INVALID', '请选择留哪一份。', { field: 'keep' })
+        const out = await takeStep(env, me.userId, org, 'resolve_conflict', { issue_ids: [id], keep_ref: keep, reason: field(req, 'reason').trim() }, taking(req))
+        return send(res, t('已经决定', 'Decided'), html`<p>${out['usable'] ? t('同事现在用的就是你留下的这一份。', 'Colleagues now use the one you kept.') : t('你留下的这一份还要检查和批准，同事才能用。', 'The one you kept still has to be checked and approved before colleagues can use it.')}</p><p><a class="button" href="/do/version/${keep}/${org}">${t('打开它', 'Open it')}</a></p>`)
+      }
       if (field(req, 'step') !== 'follow') return fail('INVALID', '请选择要做什么。')
       if (!Object.hasOwn(HOW, result)) return fail('INVALID', '请选择你看到了什么。', { field: 'result' })
       await takeStep(env, me.userId, field(req, 'org'), 'record_follow_up', { issue_id: id, result, note: field(req, 'note').trim() }, taking(req))

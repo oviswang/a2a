@@ -6,7 +6,7 @@ import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access
 import { plain } from '../lookup.ts'
 import { refuseUnsafe } from './checks.ts'
 import { REF, array, fixedRef, input, latestVisible, refOf, text, type Obj } from './common.ts'
-import { noteStop } from './stop.ts'
+import { noteStop, oneLine } from './stop.ts'
 import { sameLanguage } from './language-tags.ts'
 
 interface Fact { asset_id: string; payload: Obj; details: Obj | null; applicability: Obj }
@@ -51,8 +51,8 @@ export async function openConflictIssues(ctx: Ctx, ref: string, others: string[]
 }
 
 const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string }, unknown>({
-  name: 'resolve_conflict', title: '处理相互矛盾的依据', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true,
-  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. Whatever requires a suspended one stops, and checks measured by a suspended standard stop counting. The kept version still needs its normal review before it is recommended.',
+  name: 'resolve_conflict', title: '处理相互矛盾的依据', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true, page: (i) => { const [id] = (i['issue_ids'] ?? []) as unknown[]; return typeof id === 'string' && /^\w{1,80}$/.test(id) ? `report/${id}` : undefined },
+  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. Whatever requires a suspended one stops, and checks measured by a suspended standard stop counting. Whoever used a suspended one reads the reason. The kept version still needs its normal review before it is recommended.',
   input: input({ issue_ids: { ...array(text(80)), minItems: 1 }, keep_ref: REF, reason: text(1000) }, ['issue_ids', 'keep_ref', 'reason']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
@@ -72,7 +72,8 @@ const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string
     const suspended = [...new Set(losers.map(refOf))]
     for (const ref of suspended) {
       await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id||'@'||revision=$2`, [ctx.org.id, ref])
-      await noteStop(ctx, fixedRef(ref).id, fixedRef(ref).revision, 'conflict')
+      // The other one was the rule all along, so whoever worked by this one may want to look at that again.
+      await noteStop(ctx, fixedRef(ref).id, fixedRef(ref).revision, 'conflict', { why: oneLine(ctx, i.reason), past_work: 'look_again' })
       await rightsNarrowed(ctx, 'conflict_resolved', ref)
     }
     // A suspended version no longer contradicts anyone, so its other open conflicts end too.
@@ -84,4 +85,14 @@ const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string
     return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false, ...(standard ? { notice: '已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。' } : {}) }
   },
 })
+/** Both sides of the open contradiction that this issue is about, for the page where it is decided. `mine`: this person may keep it. Undefined: it is over, or they cannot read both and so cannot decide. */
+export interface Side { ref: string; title: string; says: string | null; mine: boolean }
+export async function sidesOf(ctx: Ctx, issue: string): Promise<Side[] | undefined> {
+  const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, d.details->>'statement' AS says FROM issues i JOIN issues o ON o.org_id=i.org_id AND o.trait=i.trait AND o.issue_type='conflict' AND o.target_type='asset' AND o.status<>'closed'
+      JOIN asset_access($1,$2,$3) a ON a.asset_id=o.target_id AND a.revision=o.target_rev AND a.can_see JOIN asset_versions v ON v.org_id=o.org_id AND v.asset_id=o.target_id AND v.revision=o.target_rev LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
+    WHERE i.org_id=app_org() AND i.issue_id=$4 AND i.issue_type='conflict' AND i.status<>'closed' ORDER BY v.created_at, 1, 2`, [...accessParams(ctx), issue])
+  if (rows.length !== 2) return undefined
+  const out: Side[] = []; for (const r of rows) out.push({ ref: refOf(r), title: r['title'], says: r['says'], mine: await maintains(ctx, 'asset', r['asset_id']) })
+  return out
+}
 export const conflictOps: Op[] = [resolve]

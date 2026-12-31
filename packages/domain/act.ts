@@ -21,6 +21,7 @@ import { getOp } from './registry.ts'
 import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
 import { differences, standsNow } from './assets/find.ts'
 import { firstUseOf, type FirstUse } from './assets/first-use.ts'
+import { sidesOf, type Side } from './assets/conflicts.ts'
 import { wayBackFrom } from './assets/stop.ts'
 import { donePrepared, MENTIONED, type PreparedApproval } from './assets/prepared.ts'
 import { stepsOf, type Prepared, type PreparedStep } from '#ops/prepare.ts'
@@ -49,7 +50,7 @@ export const OWN_WORK = '这是你自己提交的内容，要由另一位维护�
 const BOTH = 'check_and_approve'
 /** The operations that have a page here. */
 export type Step = 'invite_member' | 'revoke_invite' | 'set_member_permissions' | 'resolve_submission' | 'record_review' | 'approve_version' | 'remove_member' | 'assign_maintainer'
-  | 'leave_question' | 'withdraw_question' | 'handle_question' | 'answer_request' | 'record_follow_up'
+  | 'leave_question' | 'withdraw_question' | 'handle_question' | 'answer_request' | 'record_follow_up' | 'resolve_conflict'
   | 'undo_return' | 'start_use' | 'resume_held_version' | 'withdraw_submission' | 'suspend_version'
   | 'request_org_closure' | 'cancel_org_closure' | 'set_org_controls'
   | 'request_export' | 'cancel_export' | 'manage_license' | 'grant_access' | 'revoke_access' | 'set_default' | 'quarantine_default'
@@ -111,7 +112,7 @@ const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = {
  * that the form was drawn with, as taking a question and giving it back do.
  */
 async function shownFor(c: Ctx, name: Step, input: Obj): Promise<{ preview: Obj; digest: string } | null> {
-  if (['undo_return', 'start_use', 'resume_held_version', 'withdraw_submission', 'revoke_invite', 'cancel_export', 'revoke_access', 'cancel_org_closure'].includes(name)) return null
+  if (['undo_return', 'start_use', 'resume_held_version', 'withdraw_submission', 'revoke_invite', 'cancel_export', 'revoke_access', 'cancel_org_closure', 'resolve_conflict'].includes(name)) return null
   if (name === 'resolve_submission') {
     if ((await standingOf(c, input['submission_id'])).own) fail('FORBIDDEN', OWN_WORK)
     const preview = await read(c, 'get_submission', { submission_id: input['submission_id'] })
@@ -434,7 +435,7 @@ const issueHere = (c: Ctx, id: string): Promise<Row | undefined> => c.tx.one(`SE
 /** What a follow-up is about: closed how, and until when it was watched. */
 const followedUp = async (c: Ctx, id: string): Promise<Obj> => { const i = await issueHere(c, id) ?? notFound(); return { issue: id, status: i['status'], changed: i['resolution'], until: i['watch_until']?.toISOString() ?? null } }
 /** `said`: what people wrote with it, for whoever maintains it; never who. `due`: this person may say now how it went. `newer`: the newest approved version after the one it is about, whether or not it mends this. */
-export interface ReportView { place: Place; issue: Obj; title: string | null; keeper: boolean; said: Obj[]; due: boolean; newer: string | null; digest: string }
+export interface ReportView { place: Place; issue: Obj; title: string | null; keeper: boolean; said: Obj[]; due: boolean; newer: string | null; digest: string; /** Only of an open contradiction that this person can read. */ sides?: Side[] | undefined }
 /** For whoever maintains what it is about, and for the member who agreed to look again. Nobody else learns that it has a page. */
 export const viewReport = (env: Env, userId: string, id: string): Promise<ReportView> => person(env, userId, async (ctx) => {
   for (const { owner: _, ...place } of await placesOf(ctx)) {
@@ -448,7 +449,8 @@ export const viewReport = (env: Env, userId: string, id: string): Promise<Report
       if (!issue) return fail('CONFLICT', CHANGED)
       const said: Obj[] = []; if (keeper) for (const e of (issue['attempts'] as Obj[]).filter((e) => e['source'] === 'feedback').slice(-SOME)) said.push(...(await read(c, 'list_feedback', { feedback_id: e['event_id'] }))['feedback'])
       const v = at.type === 'delivery' ? undefined : await c.tx.one(`SELECT title FROM ${at.type}_versions WHERE org_id=app_org() AND ${at.type}_id=$1 AND revision=$2`, [at.id, at.revision])
-      return { place, issue, title: v?.['title'] ?? null, keeper, said, newer: await newerApproved(c, at), due: row['status'] === 'closed' && !row['follow_up_result'] && !!row['watch_until'] && row['watch_until'] <= c.now, digest: digestOf(['record_follow_up', c.org.id, await followedUp(c, id)]) }
+      const sides = keeper && row['issue_type'] === 'conflict' && row['status'] !== 'closed' ? await sidesOf(c, id) : undefined
+      return { place, issue, sides, title: v?.['title'] ?? null, keeper, said, newer: await newerApproved(c, at), due: row['status'] === 'closed' && !row['follow_up_result'] && !!row['watch_until'] && row['watch_until'] <= c.now, digest: digestOf(['record_follow_up', c.org.id, await followedUp(c, id)]) }
     })
     if (found) return found
   }
