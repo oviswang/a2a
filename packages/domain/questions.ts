@@ -9,7 +9,7 @@ import type { Row } from '#core/db.ts'
 import { daySql, formatRef, parseRef } from '#core/util.ts'
 import { accessParams, isKeeper } from './access.ts'
 import { offered } from './assets/caution.ts'
-import { languageCovers, languageTag, likelyLanguage, sameLanguage } from './assets/language-tags.ts'
+import { countryOfSeveral, languageCovers, languageTag, likelyLanguage, sameLanguage } from './assets/language-tags.ts'
 
 /** `decided` is how the answers call it. It is kept as no_conclusion with a mark of its own (migration 056), which record() writes and eventsOf() reads. */
 export type Outcome = 'already_answered' | 'other_name' | 'condition_corrected' | 'conflict' | 'no_conclusion' | 'decided'
@@ -61,6 +61,7 @@ export const limitsFor = (h: Holds, qs: Asks[]): string[] => [
 /** Codes of languages only: a name such as Japanese, two codes in one or the code of a country would never be found to fit anything. */
 export function refuseNoLanguage(s: string): void {
   const likely = likelyLanguage(s); if (likely === languageTag(s)) return
+  if (countryOfSeveral(s)) fail('INVALID', `language 里的“${s.trim()}”是国家或地区的代码，不是语言。请写材料用的语言，例如 zh、en 或 ms。`)
   if (likely) fail('INVALID', `language 里的“${s.trim()}”不是要写的语言代码，应该是“${likely}”。请核对以后再试。`)
   fail('INVALID', 'language 请只写一个语言代码，例如 zh 或 ja。涉及几种语言的问题，请分开留下。')
 }

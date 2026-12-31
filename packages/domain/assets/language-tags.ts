@@ -28,14 +28,29 @@ export const sameLanguage = (a: string, b: string): boolean => languageCovers(a,
 const NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' }), COUNTRIES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' })
 /** Codes that say that there is no one language, or no one country. */
 const NO_ONE = ['mul', 'und', 'zxx', 'mis', 'un', 'zz']
-/** Languages too, but hardly ever meant so: Kanuri and Twi, which can be told as knc and ak. */
-const COUNTRY_MEANT = ['kr', 'tw']
+/** Languages too, but hardly ever meant so: Kanuri, Twi and Sango, which can be told as knc, ak and sag. */
+const COUNTRY_MEANT = ['kr', 'tw', 'sg']
+/** People there speak several, so none of them is a good guess. */
+const SEVERAL = ['sg']
 /** The code itself where it is one of a language. Of the code of a country that people write by mistake, such as jp, the language most spoken there. Otherwise nothing. */
 export function likelyLanguage(s: string): string | null {
   const tag = languageTag(s), first = tag.split('-')[0]!
   if (!partsOf(tag) || NO_ONE.includes(first)) return null
   if (!COUNTRY_MEANT.includes(first) && NAMES.of(first)) return tag
   return first.length === 2 && COUNTRIES.of(first.toUpperCase()) ? new Intl.Locale(`und-${first}`).maximize().language : null
+}
+
+/** The code of a country where several languages are as likely. */
+export const countryOfSeveral = (s: string): boolean => SEVERAL.includes(languageTag(s).split('-')[0]!)
+const IN_CHINESE = new Intl.DisplayNames(['zh'], { type: 'language', fallback: 'none' })
+/** Those of three letters, or spelled like a country, that are mostly meant as they are. */
+const USUAL = ['ar', 'ms', 'vi', 'yue', 'fil']
+/** In words what a code stands for that may have been meant otherwise: my is Burmese and not Malaysia, sin is Sinhala and not Singapore. Nothing for one that says what it seems to. */
+export function nameOfUnlikely(s: string): string | null {
+  const first = languageTag(s).split('-')[0]!, country = first.length === 2 && COUNTRIES.of(first.toUpperCase())
+  if (USUAL.includes(first) || first.length === 2 && (!country || new Intl.Locale(`und-${first}`).maximize().language === first)) return null
+  const zh = IN_CHINESE.of(first), en = NAMES.of(first)
+  return zh && en ? `${zh}（${en}）` : zh ?? en ?? null
 }
 
 /** The names among `used` that can be for the language that was asked for. `exact`: only another spelling of it. Both in small letters and with the asked one, for comparing in SQL. */
