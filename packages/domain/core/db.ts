@@ -58,6 +58,9 @@ export class Tx {
     await this.#query(`SELECT set_config('app.user',$1,true), set_config('app.org',$2,true), set_config('app.email',$3,true)`,
       [s.user ?? '', s.org ?? '', s.email ?? ''])
   }
+  /** Done in a transaction of its own once this one is kept, for what has to wait for somebody who waits for us. The answer waits for it, but does not fail with it. */
+  afterwards(scope: Scope, fn: (tx: Tx) => Promise<void>): void { this.later.push([scope, fn]) }
+  readonly later: [Scope, (tx: Tx) => Promise<void>][] = []
   /** Serializes work on one named thing within one org until commit. */
   async lock(name: string): Promise<void> {
     await this.#query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [name])
@@ -97,8 +100,11 @@ export class Db {
       if (!e.code && /timeout exceeded/.test(e.message)) this.#report(Object.assign(e, { code: POOL_FULL }))
       throw e
     })
+    let later: Tx['later'] = []
     // Closing the connection ends whatever still waits on it, and the pool forgets it.
-    const work = this.#run(client, scope, fn, limit); return limit ? within(work, limit.until + SILENT, () => { void (client as unknown as pg.Client).end().catch(() => {}) }) : work
+    const work = this.#run(client, scope, (tx) => { later = tx.later; return fn(tx) }, limit), out = await (limit ? within(work, limit.until + SILENT, () => { void (client as unknown as pg.Client).end().catch(() => {}) }) : work)
+    for (const [who, what] of later) await this.tx(who, what).catch(this.#report)
+    return out
   }
   async #run<T>(client: pg.PoolClient, scope: Scope, fn: (tx: Tx) => Promise<T>, limit?: Limit): Promise<T> {
     let broken: Error | undefined

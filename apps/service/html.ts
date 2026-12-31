@@ -135,7 +135,7 @@ export const RULES: Record<string, string> = {
 }
 /** What the person has to judge comes first. JSON from the database does not keep the order it was written in. */
 const FIRST = ['works_at_once', 'stops_now', 'answers', 'second_maintainer', 'question', 'title', 'why_stopped', 'past_work', 'change', 'diff', 'payload', 'details', 'applicability', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'name_seen_by', 'export_allowed', 'license', 'filled_in', 'flags', 'runs_unasked', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'counterexample_seen_by', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
-  '操作', '注销的组织', '组织名称', '组织', '邀请人', '邀请人邮箱', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
+  '发给', '答复给', '请对方决定的事（原文）', '对方请你决定的事（原文）', '最晚答复', '操作', '注销的组织', '组织名称', '组织', '邀请人', '邀请人邮箱', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
 const LAST = ['影响', '注意', '说明']
 const rank = (k: string): number => { const i = FIRST.indexOf(k); return i >= 0 ? i : FIRST.length + 1 + LAST.indexOf(k) }
 /** Own keys only: a field may be called "constructor". */
@@ -159,7 +159,7 @@ function writer(whose: Whose, parent: string, row: Record<string, unknown>, k: s
   return whose === 'record' || RECORDS.has(k) ? 'record' : 'ours'
 }
 /** Times that the service itself wrote down. Their thousandths of a second say nothing to anybody. */
-const STAMPS = new Set(['生效时间', '有效期至', '复验日期', '原复验日期', '邀请到期'])
+const STAMPS = new Set(['生效时间', '有效期至', '复验日期', '原复验日期', '邀请到期', '最晚答复'])
 const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', ...STAMPS])
 /** Where the name of a license stands. The one that every organization starts with is ours. */
 const LICENSED = new Set(['label', 'license', 'rights', '名称', '许可名称'])
@@ -174,6 +174,7 @@ export function forPage(action: string, preview: Record<string, unknown> | null,
   // What the service filled in stands with its value, so that nobody has to look for it.
   if (action === 'commit_share' && Array.isArray(preview['filled_in'])) preview = { ...preview, filled_in: Object.fromEntries((preview['filled_in'] as string[]).map((f) => f.split('.')).map((path) => [path.at(-1)!, path.reduce((o: any, k) => o?.[k], preview)])) }
   if ('replaces' in preview && ['commit_share', 'leave_question'].includes(action)) { const { replaces: _, ...rest } = preview; preview = rest }      // said in words above it, see pages/confirm.ts
+  if (action === 'ask_colleague') { const { 组织: _, ...rest } = preview; preview = rest }      // stands above it already
   if (action === 'commit_share' && preview['base_ref'] === null) return { ...preview, diff: pick(lang, '全部是新增内容，列在下面。', 'All of it is new. It is listed below.') }
   if (action === 'request_export' && preview['scope'] === 'all') return { ...preview, scope: pick(lang, '全部可以导出的内容', 'Everything that may be exported') }
   return preview
@@ -362,7 +363,7 @@ details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0}main summary{paddin
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-inline-start:24px}
 /* Of three answers to one question only the form of the chosen one is in sight, see questions.ts and act.ts. An older browser shows all, each under its name. */
-.ways:has(fieldset) h3,.ways:not(:has([name=way][value=yes]:checked)) .way-yes,.ways:not(:has([name=way][value=no]:checked)) .way-no,.ways:not(:has([name=way][value=once]:checked)) .way-once,.ways:not(:has([name=way][value=ask]:checked)) .way-ask,.ways:not(:has([name=way][value=accept]:checked)) .way-accept,.ways:not(:has([name=way][value=return]:checked)) .way-return,.ways:not(:has([name=way][value=reject]:checked)) .way-reject,form:not(:has([value=other_name]:checked)) .renamed,form:has([value=other_name]:checked) .noted{display:none}
+.ways:has(fieldset) h3,.ways:not(:has([name=way][value=yes]:checked)) .way-yes,.ways:not(:has([name=way][value=no]:checked)) .way-no,.ways:not(:has([name=way][value=once]:checked)) .way-once,.ways:not(:has([name=way][value=ask]:checked)) .way-ask,.ways:not(:has([name=way][value=accept]:checked)) .way-accept,.ways:not(:has([name=way][value=return]:checked)) .way-return,.ways:not(:has([name=way][value=reject]:checked)) .way-reject,form:not(:has([value=other_name]:checked)) .renamed,form:not(:has([value=other_person]:checked)) .named,form:has([value=other_name]:checked) .noted{display:none}
 /* Without an organization there is nothing to look up, so one plain way to connect is left, and it is the main one. An older browser shows both names of that button. */
 form:has(label.same input:checked) .moved,form:has([name=choice][value=none]:checked) .lookup,form:not(:has([name=choice][value=none]:checked)) .bare{display:none}
 form:has([name=choice][value=none]:checked) button.only{background:var(--lime);border-color:var(--lime);color:var(--ink)}.actions.ways-in{flex-direction:column;gap:8px;max-width:460px;margin-top:16px}div.lookup>p{margin:10px 0}

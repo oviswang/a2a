@@ -12,6 +12,7 @@ import { accessParams, maintainerOf, rightsNarrowed } from '#domain/access.ts'
 import { CAP_TITLE, keeps, TITLE, unkept } from '#domain/keepers.ts'
 import { newsInPassing, newsOnOpening } from '#domain/attention.ts'
 import { goesWithYou, takeBack } from '#domain/questions.ts'
+import { takeBackRequests, whenLeaving } from '#domain/requests.ts'
 
 const s256 = (s: string): string => createHash('sha256').update(s).digest('base64url')
 /** What the local adapter sends to select_org. It keeps the verifier to itself until redeem_context. */
@@ -91,6 +92,7 @@ async function endMembership(ctx: Ctx, userId: string, status: 'left' | 'removed
   await tx.run(`UPDATE grants SET status='revoked', epoch=epoch+1 WHERE org_id=$1 AND user_id=$2 AND status='active'`, [org.id, userId])
   await tx.run('UPDATE contribution_preferences SET notices=false, updated_at=$3 WHERE org_id=$1 AND user_id=$2', [org.id, userId, now])
   await tx.run('UPDATE download_tickets SET expires_at=$3 WHERE org_id=$1 AND user_id=$2 AND redeemed_at IS NULL AND expires_at>$3', [org.id, userId, now])
+  await takeBackRequests(ctx, userId)
   await takeBack(ctx, userId)                       // nobody would be there for an answer, and nobody could erase the text later
   // The same for what nobody has accepted yet: its author could neither finish it nor take it back.
   for (const s of await tx.rows(`UPDATE submissions SET status='withdrawn', content=NULL, version=version+1, resolved_at=$3, resolved_by=$4 WHERE org_id=$1 AND submitter_id=$2 AND ${OPEN} RETURNING submission_id`, [org.id, userId, now, ctx.user.id])) await ctx.audit('submission.withdrawn', `submission:${s['submission_id']}`)
@@ -414,14 +416,16 @@ export const setMemberPermissions = defineOp<{ user_id: string; permissions: Per
   },
 })
 
+/** Whether members can or could ask one another here. Whether this one did is nobody else's business, so it is never said. */
+const everAsked = async (ctx: Ctx): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 FROM orgs o WHERE o.id=$1 AND (o.ask_colleagues OR EXISTS (SELECT 1 FROM audit_log l WHERE l.org_id=o.id AND l.action='org.ask_colleagues'))`, [ctx.org.id])
 const removeMember = defineOp<{ user_id: string }, unknown>({
   name: 'remove_member', title: '移除成员', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'people', write: true, allowWhenPaused: true,
   input: object({ user_id: text() }, ['user_id']),
-  description: 'Use when an owner asks to end someone\'s membership of the current organization. An owner approves on a trusted page, then repeat with intent_id. Their sessions, grants, invitations and unused confirmations here stop at once, and their questions and proposals that nobody accepted yet are withdrawn; their other organizations are not affected. Approved organization versions stay; use assign_maintainer for what they looked after. Copies they already have cannot be recalled. To leave yourself, use leave_org.',
+  description: 'Use when an owner asks to end someone\'s membership of the current organization. An owner approves on a trusted page, then repeat with intent_id. Their sessions, grants, invitations and unused confirmations here stop at once, and their questions, requests to colleagues and proposals that nobody accepted yet are withdrawn; their other organizations are not affected. Approved organization versions stay; use assign_maintainer for what they looked after. Copies they already have cannot be recalled. To leave yourself, use leave_org.',
   confirm: async (ctx, i) => {
     if (i.user_id === ctx.user.id) fail('INVALID', '不能移除自己。要退出，请用“退出组织”。')
     const m = await activeMember(ctx, i.user_id)
-    return { preview: { '组织': ctx.org.name, '移除成员': m['alias'], '现有权限': labels(m['permissions']), ...await keeps(ctx, i.user_id, '由其维护'), '影响': `其在本组织的访问立即结束，已接受的版本保留。${COPIES_REMAIN}`, '说明': '其留下的提问和还没有接受的提案（如有）会一起撤回，文字会清除。' } }
+    return { preview: { '组织': ctx.org.name, '移除成员': m['alias'], '现有权限': labels(m['permissions']), ...await keeps(ctx, i.user_id, '由其维护'), '影响': `其在本组织的访问立即结束，已接受的版本保留。${COPIES_REMAIN}`, '说明': '其留下的提问和还没有接受的提案（如有）会一起撤回，文字会清除。', ...(await everAsked(ctx) ? { 注意: '其请同事决定的事（如有）也会一起撤回，文字会清除。' } : {}) } }
   },
   handler: async (ctx, i) => {
     await holdProposals(ctx, i.user_id)
@@ -463,12 +467,12 @@ async function onlyFixed(ctx: Ctx, orgId: string): Promise<void> {
 /** What somebody should know before they leave. `last`: nobody else owns the organization, so they cannot, unless it is being closed. `preview` holds all of it, in the chat as on the page. */
 /** `alone`: nobody else belongs to it, so instead of leaving they may close it, see OWN_PREVIEW in act.ts. */
 export async function beforeLeaving(c: Ctx): Promise<{ last: boolean; alone: boolean; preview: Record<string, Json> }> {
-  const members = await lockMembers(c), only = lastOwner(members, c.user.id), ending = !!await openClosure(c), why = await shut(c), copies = await ownCopies(c), asked = why ? 0 : (await goesWithYou(c)).length
+  const members = await lockMembers(c), only = lastOwner(members, c.user.id), ending = !!await openClosure(c), why = await shut(c), copies = await ownCopies(c), asked = why ? 0 : (await goesWithYou(c)).length, between = why ? null : await whenLeaving(c)
   const promised = why ? 0 : (await c.tx.one(`SELECT count(*)::int AS n FROM issues i JOIN visible_targets($1,$2,$3) v ON v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev WHERE i.org_id=app_org() AND i.status='closed' AND i.follow_up_result IS NULL AND i.follow_up_by=$4`, [...accessParams(c), c.org.alias]))!['n'] as number
   const open = why ? [] : (await c.tx.rows(`SELECT content->>'title' AS title FROM submissions WHERE org_id=$1 AND submitter_id=$2 AND ${OPEN} ORDER BY submitted_at, submission_id`, [c.org.id, c.user.id])).map((s) => s['title'] as string)
   const told = await c.tx.one('SELECT 1 FROM platform_reports WHERE user_id=$1 AND from_org=$2 AND withdrawn_at IS NULL LIMIT 1', [c.user.id, c.org.id])
-  const heed = [...(why ? [why, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问，和你提交的、还没有人接受的提案也会撤回，文字会清除。'] : []), ...(only && ending ? ['这个组织正在注销，你是最后一位所有者。你退出后，没有人能再取消注销，保留期满后内容由服务运营方删除。'] : []), ...(told ? ['你给 A2A.FUN 团队的反馈不受影响，可以另外撤回。以后的答复请到“等你处理的事”看，智能体可能不会再提醒。'] : [])]
-  return { last: only && !ending, alone: members.size === 1, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(heed.length ? { 注意: heed } : {}), ...(why ? {} : await keeps(c, c.user.id, '由你维护')), ...(asked ? { 一起撤回的提问数: asked } : {}), ...(open.length ? { 一起撤回的提案数: open.length, 一起撤回的提案: open.slice(0, 50) } : {}), ...(promised ? { 转给维护人和所有者的回访数: promised } : {}),
+  const heed = [...(why ? [why, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问，和你提交的、还没有人接受的提案也会撤回，文字会清除。'] : []), ...(only && ending ? ['这个组织正在注销，你是最后一位所有者。你退出后，没有人能再取消注销，保留期满后内容由服务运营方删除。'] : []), ...(between?.answered ? ['你对同事请你决定的事的答复，会留给对方。'] : []), ...(told ? ['你给 A2A.FUN 团队的反馈不受影响，可以另外撤回。以后的答复请到“等你处理的事”看，智能体可能不会再提醒。'] : [])]
+  return { last: only && !ending, alone: members.size === 1, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(heed.length ? { 注意: heed } : {}), ...(why ? {} : await keeps(c, c.user.id, '由你维护')), ...(asked ? { 一起撤回的提问数: asked } : {}), ...(between?.asked.length ? { '一起撤回的、请同事决定的事数': between.asked.length } : {}), ...(open.length ? { 一起撤回的提案数: open.length, 一起撤回的提案: open.slice(0, 50) } : {}), ...(promised ? { 转给维护人和所有者的回访数: promised } : {}),
     影响: '你在本组织的访问立即结束。已接受的版本保留，并继续显示你的名字。你发出的反馈、问题记录、回访结果、工作流的检查说明和试用方法的结果也会保留。你留下的提问，和你提交的、还没有人接受的提案会撤回，文字会清除。你复查旧工作时写的备注会清除。你已经读到、复制或下载到本地的内容无法远程收回。',
     再次加入: '需要新的邀请。', ...(copies.length ? { 说明: '这些是你提交过、许可允许下载的版本。退出后不能再下载，需要的请先下载。只列出当前会话能看到的，最多 50 个。' } : {}) } }
 }
@@ -612,6 +616,12 @@ export const switchUseFirst = (ctx: Ctx, orgId: string, on: boolean): Promise<vo
   await lockMembersAsOwner(c)
   if (await c.tx.run('UPDATE orgs SET use_first=$2 WHERE id=$1 AND use_first<>$2', [c.org.id, on])) await c.audit('org.use_first', `org:${c.org.id}`, { on })
 })
+/** Whether members may ask one another for a decision. Only an owner, on the trusted page. */
+export const switchAskColleagues = (ctx: Ctx, orgId: string, on: boolean): Promise<void> => insideOwn(ctx, orgId, true, async (c) => {
+  if (on) await refuseWhenStopped(c.tx)
+  await lockMembersAsOwner(c)
+  if (await c.tx.run('UPDATE orgs SET ask_colleagues=$2 WHERE id=$1 AND ask_colleagues<>$2', [c.org.id, on])) await c.audit('org.ask_colleagues', `org:${c.org.id}`, { on })
+})
 
 // ── Closing an organization ─────────────────────────────────────────────────────────────────
 
@@ -742,12 +752,12 @@ const endLeftContext = defineOp<{ handle_digest: string }, unknown>({
 export interface Closing { org: string; until: Date; owner: boolean; over?: true }
 export const closingOf = async (c: Ctx): Promise<Closing | undefined> => { const x = await c.tx.one(`SELECT keep_until FROM org_closures WHERE org_id=app_org() AND status='requested'`); return x && { org: c.org.id, until: x['keep_until'], owner: c.org!.permissions.has('owner'), ...(x['keep_until'] <= c.now ? { over: true as const } : {}) } }
 /** This person's organizations, whether members' agents may look things up there, and for those who cannot change that, who can. */
-export async function ownOrgs(ctx: Ctx): Promise<{ id: string; name: string; lookup: boolean; /** Whether members may write to the A2A.FUN team from here. Null: no owner has decided, and it is not forbidden. */ feedback: boolean | null; /** Whether ordinary methods work before anybody approved them. */ use_first: boolean; owner: boolean; owners: string[]; closing?: Closing }[]> {
-  const orgs = await ctx.tx.rows(`SELECT o.id, o.name, o.auto_suggest, o.platform_feedback, o.use_first, 'owner'=ANY(m.permissions) AS owner FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [ctx.user.id]), out = []
+export async function ownOrgs(ctx: Ctx): Promise<{ id: string; name: string; lookup: boolean; /** Whether members may write to the A2A.FUN team from here. Null: no owner has decided, and it is not forbidden. */ feedback: boolean | null; /** Whether ordinary methods work before anybody approved them. */ use_first: boolean; /** Whether members may ask one another for a decision here. */ ask_colleagues: boolean; owner: boolean; owners: string[]; closing?: Closing }[]> {
+  const orgs = await ctx.tx.rows(`SELECT o.id, o.name, o.auto_suggest, o.platform_feedback, o.use_first, o.ask_colleagues, 'owner'=ANY(m.permissions) AS owner FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [ctx.user.id]), out = []
   for (const o of orgs) {
     const { owners, closing } = await insideOwn(ctx, o['id'], false, async (c) => (await shut(c) ? { owners: [], closing: await closingOf(c).then((x) => (x?.over ? x : undefined)) }
       : { owners: o['owner'] ? [] : (await c.tx.rows(`SELECT alias FROM memberships WHERE org_id=$1 AND status='active' AND 'owner'=ANY(permissions) ORDER BY alias`, [c.org.id])).map((m) => m['alias'] as string), closing: await closingOf(c) }))
-    out.push({ id: o['id'] as string, name: o['name'] as string, lookup: o['auto_suggest'] as boolean, feedback: o['platform_feedback'] as boolean | null, use_first: o['use_first'] as boolean, owner: o['owner'] as boolean, owners, ...(closing ? { closing } : {}) })
+    out.push({ id: o['id'] as string, name: o['name'] as string, lookup: o['auto_suggest'] as boolean, feedback: o['platform_feedback'] as boolean | null, use_first: o['use_first'] as boolean, ask_colleagues: o['ask_colleagues'] as boolean, owner: o['owner'] as boolean, owners, ...(closing ? { closing } : {}) })
   }
   return out
 }
@@ -758,7 +768,7 @@ export const invitedLookup = (ctx: Ctx, orgId: string): Promise<boolean> => insi
  * This person's own active connections. `called`: what the client says its name is. `agent`: which agent stands behind a helper program, as that program said, see oauth.ts.
  * `back`: they belong to its organization, but joined it again since. `ready`: its client holds a token. Without one it can do nothing: nobody fetched what the sign-in brought, or it was not used for a month.
  */
-export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.agent, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, c.chat_yes_at, c.chat_steps_at, o.name AS org_name, o.auto_suggest, m.org_id IS NULL AND c.bound_org IS NOT NULL AND EXISTS (SELECT 1 FROM memberships x WHERE x.org_id=c.bound_org AND x.user_id=c.user_id AND x.status='active') AS back, r.payload->>'client_name' AS called,
+export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.agent, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, c.chat_yes_at, c.chat_steps_at, c.chat_asks_at, o.name AS org_name, o.auto_suggest, m.org_id IS NULL AND c.bound_org IS NOT NULL AND EXISTS (SELECT 1 FROM memberships x WHERE x.org_id=c.bound_org AND x.user_id=c.user_id AND x.status='active') AS back, r.payload->>'client_name' AS called,
     c.grant_id IS NULL OR EXISTS (SELECT 1 FROM oauth_store t WHERE t.grant_id=c.grant_id AND t.model IN ('AccessToken','RefreshToken') AND t.expires_at>now()) AS ready FROM connections c
   LEFT JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id
   LEFT JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.bound_membership_epoch LEFT JOIN orgs o ON o.id=m.org_id

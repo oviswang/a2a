@@ -4,6 +4,7 @@ import type { Row } from '#core/db.ts'
 import { daySql } from '#core/util.ts'
 import { accessParams, isKeeper, OTHERS_DECIDE, type Node } from './access.ts'
 import { questionsHere, type Listed } from './questions.ts'
+import { requestsHere, type Asked } from './requests.ts'
 import { WAITING, who } from './assets/proposals.ts'
 import { mayApprove } from './capabilities/approve.ts'
 import { askedAbout, daysWaited, REMIND_AFTER_DAYS, TELL_AFTER_DAYS } from './capabilities/author.ts'
@@ -17,16 +18,16 @@ export interface Item { ref: string; title: string; kind: string; /** Only of wh
  * it has what an approval needs, and it is theirs to approve, as mayDecide() says. `own`: they wrote it, so it waits for somebody else. `failed`: they
  * wrote it and it did not pass, so it is theirs to go on with, until they have. `undecided`: theirs to decide on, everybody has judged it, and that does not settle it; `open` where the checks themselves do not. `later`: how many more they judged and
  * could perhaps approve, that nobody looked at here. `questions`: what members left and this person can deal with now. `pending`: such questions that are with somebody else or
- * have no method as their answer. `asked`: their own. `held`: methods that work without an approval, which somebody said are wrong, for their author and whoever maintains them.
+ * have no method as their answer. `asked`: their own. `requests`: what a colleague asked of this one person, `sent`: what they asked of one, both only for the two of them. `held`: methods that work without an approval, which somebody said are wrong, for their author and whoever maintains them.
  */
-export interface Waits { proposals: { id: string; title: string; kind: string; change: boolean }[]; checks: Item[]; approvals: Item[]; later: number; own: { title: string; id?: string; ref?: string; told?: Told }[]; failed: { title: string; ref: string; told: Told }[]; undecided: (Item & { open: boolean })[]; questions: Listed[]; pending: Listed[]; asked: Listed[]; held: Item[] }
+export interface Waits { proposals: { id: string; title: string; kind: string; change: boolean }[]; checks: Item[]; approvals: Item[]; later: number; own: { title: string; id?: string; ref?: string; told?: Told }[]; failed: { title: string; ref: string; told: Told }[]; undecided: (Item & { open: boolean })[]; questions: Listed[]; pending: Listed[]; asked: Listed[]; requests: Asked[]; sent: Asked[]; held: Item[] }
 
-/** All that this session may see, the oldest first. `most`: how many approvals are looked at closely, because that asks the database a good deal. `brief`: for the notice, which has nothing to say of their own version before anybody judged it or a week went by, so that is not looked into. */
-export async function waitingFor(ctx: Ctx, most: number, brief = false): Promise<Waits> {
+/** All that this session may see, the oldest first. `most`: how many approvals are looked at closely, because that asks the database a good deal. `brief`: for the notice, which has nothing to say of their own version before anybody judged it or a week went by, so that is not looked into. `requests`: where they were read already. */
+export async function waitingFor(ctx: Ctx, most: number, brief = false, requests?: Awaited<ReturnType<typeof requestsHere>>): Promise<Waits> {
   const proposals = await ctx.tx.rows(`SELECT s.submission_id, s.content->>'title' AS title, s.kind, s.purpose FROM submissions s WHERE ${WAITING} ORDER BY s.submitted_at, s.submission_id`, who(ctx))
   const sent = await ctx.tx.rows(`SELECT submission_id, content->>'title' AS title FROM submissions WHERE org_id=app_org() AND submitter_id=$1 AND status='submitted' AND ($2 OR audience='org') ORDER BY submitted_at, submission_id`, [ctx.user.id, ctx.org.trusted])
-  const { open: questions, later: pending, own: asked } = await questionsHere(ctx)
-  const out: Waits = { proposals: proposals.map((s) => ({ id: s['submission_id'], title: s['title'] ?? '', kind: s['kind'], change: s['purpose'] === 'change' })), checks: [], approvals: [], later: 0, own: sent.map((s) => ({ title: s['title'] ?? '', id: s['submission_id'] })), failed: [], undecided: [], questions, pending, asked,
+  const { open: questions, later: pending, own: asked } = await questionsHere(ctx), { received, sent: between } = requests ?? await requestsHere(ctx)
+  const out: Waits = { proposals: proposals.map((s) => ({ id: s['submission_id'], title: s['title'] ?? '', kind: s['kind'], change: s['purpose'] === 'change' })), checks: [], approvals: [], later: 0, own: sent.map((s) => ({ title: s['title'] ?? '', id: s['submission_id'] })), failed: [], undecided: [], questions, pending, asked, requests: received, sent: between,
     held: (await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.kind FROM asset_versions v JOIN assets s ON s.org_id=v.org_id AND s.asset_id=v.asset_id WHERE v.org_id=app_org() AND v.status='verified' AND v.held_at IS NOT NULL AND v.scope='org'
         AND (v.author_id=$1 OR s.maintainer_id=$1 OR $2) AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified') ORDER BY v.held_at, v.asset_id`, [ctx.user.id, ctx.org.permissions.has('owner')])).map((v) => ({ ref: `${v['asset_id']}@${v['revision']}`, title: v['title'], kind: v['kind'] })) }
   // Asked at every lookup until there is something to say, and most people have nothing here: first the versions they may have to do with at all, then what asset_access says of those.

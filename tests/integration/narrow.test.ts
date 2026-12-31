@@ -41,7 +41,7 @@ test('a condition that tells nothing apart is not named: all alike, one exceptio
 
 test('a narrower kind of work is named where it leaves few, and an environment where the methods were tried', async () => {
   const w = await world(), s = await someone(w); await file(w, [...alike(8), ...alike(2, { kinds: [KIND, 'jar_label_glass'] }, 'glass')])
-  const r = await ask(s); assert.deepEqual([r['too_wide'], by(r)], [{ task_kinds: ['jar_label_glass'] }, { task_kind: ['jar_label_glass'] }]); assert.deepEqual(cards(await ask(s, {}, 'jar_label_glass')), ['glass0', 'glass1'])
+  const r = await ask(s); assert.deepEqual([r['too_wide'], by(r)], [{ task_kinds: ['jar_label_glass'] }, undefined], 'what stands in too_wide is not said twice'); assert.deepEqual(cards(await ask(s, {}, 'jar_label_glass')), ['glass0', 'glass1'])
   // Verified there with a capability that this person may see. One they may not see names no environment.
   await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,client,confidence,fingerprint,reported_by) VALUES ('studio','env-1','p','m','c','reported','f1','user_mei'),('studio','env-2','p','m','c','reported','f2','user_mei')`)
   const tried = async (id: string, env: string, of: string, needs?: string) => {
@@ -51,7 +51,7 @@ test('a narrower kind of work is named where it leaves few, and an environment w
     await w.sql(`INSERT INTO adaptation_state(org_id,capability_id,capability_revision,task_scope,env_id,state) VALUES ('studio',$1,1,$3,$2,'verified')`, [id, env, KIND])
   }
   await tried('seen', 'env-1', 'jar1'); await file(w, [{ id: 'closed', title: 'For a few', kinds: ['other'], scope: 'restricted' }]); await tried('hidden', 'env-2', 'jar2', 'closed')
-  assert.deepEqual(by(await ask(s)), { env_id: ['env-1'], task_kind: ['jar_label_glass'] }); assert.deepEqual(cards(await ask(s, { env_id: 'env-1' })), ['jar1']); assert.equal('narrow_by' in await ask(s, { env_id: 'env-1' }), false, 'the environment settled it')
+  assert.deepEqual(by(await ask(s)), { env_id: ['env-1'] }); assert.match((await ask(s))['narrow_by'].how, /the name in too_wide/); assert.deepEqual(cards(await ask(s, { env_id: 'env-1' })), ['jar1']); assert.equal('narrow_by' in await ask(s, { env_id: 'env-1' }), false, 'the environment settled it')
 })
 
 test('nothing that this person may not see or use changes what is named, and what is no code is not passed on', async () => {
@@ -92,7 +92,7 @@ test('ten kinds of work with seven methods each: with what is known of the work 
 
 test('get_version says once that what a version settles is settled, and never of one that is new, stopped or waiting', async () => {
   const w = await world({ useFirst: true }), s = await someone(w), read = (ref: string, who = s): Promise<Obj> => who.call('get_version', { ref }); await put(w, 'fee@1', { kind: 'knowledge' })
-  const r = await read('fee@1'); assert.equal(r['maintainer'], 'mei'); assert.match(r['settled'], /without asking again[^]*leaves open[^]*exception[^]*maintainer/); assert.ok(r['settled'].length <= 420, String(r['settled'].length)); assert.equal((await read('skill@1'))['settled'], r['settled'], 'the same for all')
+  const r = await read('fee@1'); assert.equal(r['maintainer'], 'mei'); assert.match(r['settled'], /without asking again[^]*leaves open[^]*exception[^]*maintainer/); assert.ok(r['settled'].length <= 200, String(r['settled'].length)); assert.equal((await read('skill@1'))['settled'], r['settled'], 'the same for all')
   await put(w, 'old@1', { status: 'suspended' }); const mei = await w.session('mei', 'codex', 'studio'); assert.equal('settled' in await read('old@1', mei), false); await put(w, 'wait@1', { status: 'candidate' }); assert.equal('settled' in await read('wait@1', mei), false)
   const lin = await w.connect('lin', 'codex', { singleOrg: 'studio' }), fresh = await submit(lin, share('skill', { export_allowed: false, origin: undefined }))
   const n = await read(fresh.ref); assert.equal(n['evidence_level'], 'new_unproven'); assert.equal('settled' in n, false, 'only a hint')
@@ -113,7 +113,7 @@ async function rests(w: World, id: string, on: string, { env, chosen }: { env?: 
 test('four to six that fit get their cards, and the condition that nobody named and that tells them apart; never that nothing does', async () => {
   const w = await world(), s = await someone(w); await file(w, [...alike(3, { languages: ['en'] }), ...alike(2, { languages: ['ja'] }, 'bin'), ...alike(1, { languages: ['zh'] }, 'pot')])
   const r = await ask(s); assert.deepEqual([r['cards'].length, r['omitted'].length, r['too_wide'], by(r)], [3, 3, undefined, { language: ['en', 'ja', 'zh'] }])
-  assert.match(r['narrow_by'].how, /^If the limits of the card do not fit this work, call once more[^]*true for this work[^]*ask the person[^]*only if/); assert.doesNotMatch(r['narrow_by'].how, /title/)
+  assert.match(r['narrow_by'].how, /^If no card fits this work within its limits, call once more[^]*true for this work[^]*ask the person[^]*only if/); assert.doesNotMatch(r['narrow_by'].how, /title/)
   assert.deepEqual(cards(await ask(s, { language: 'zh' })), ['pot0']); const ja = await ask(s, { language: 'ja' }); assert.deepEqual([cards(ja), ja['narrow_by']], [['bin0', 'bin1'], undefined])
   // Nothing tells them apart, or there is a card for each of them: not a word.
   await file(w, alike(6, { kinds: ['lid_label'] }, 'lid')); const same = await ask(s, {}, 'lid_label'); assert.deepEqual([same['cards'].length, same['narrow_by']], [3, undefined])
@@ -130,7 +130,7 @@ test('where the organization chose one that holds for whatever was not named, or
     const w = await world(), s = await someone(w); await file(w, alike(n).map((m, k) => ({ ...m, languages: k === 3 ? own : [['en', 'ja', 'zh'][k % 3]!] }))); await rests(w, 'cap', 'jar3', how)
     const r = await ask(s, how.env ? { env_id: how.env } : {}), what = JSON.stringify([n, how, own]); if (n > 6 || how.env) assert.ok(cards(r).includes('jar3'), what)
     // One that is only for English settles nothing for whoever did not say the language.
-    if (own[0] === '*') assert.equal('narrow_by' in r, false, what); else { assert.deepEqual(by(r), { language: ['en', 'ja', 'zh'] }, what); assert.match(r['narrow_by'].how, /^If the limits of the card do not fit/, what); assert.ok(cards(await ask(s, { language: 'zh', ...(how.env ? { env_id: how.env } : {}) })).every((x) => ['jar2', 'jar5'].includes(x)), what) }
+    if (own[0] === '*') assert.equal('narrow_by' in r, false, what); else { assert.deepEqual(by(r), { language: ['en', 'ja', 'zh'] }, what); assert.match(r['narrow_by'].how, /^If no card fits this work within its limits/, what); assert.ok(cards(await ask(s, { language: 'zh', ...(how.env ? { env_id: how.env } : {}) })).every((x) => ['jar2', 'jar5'].includes(x)), what) }
     assert.equal('narrow_by' in await ask(s, { language: 'en', ...(how.env ? { env_id: how.env } : {}) }), false, `${what}: the language was named`)
   }
 })
@@ -138,15 +138,15 @@ test('where the organization chose one that holds for whatever was not named, or
 test('a default that holds none of these methods, only a fact, settles nothing among them', async () => {
   for (const n of [6, 8]) {
     const w = await world(), s = await someone(w); await file(w, [...alike(n).map((m, k) => ({ ...m, languages: [['en', 'ja', 'zh'][k % 3]!] })), { id: 'fact', title: 'Jars have a deposit', kinds: [KIND], kind: 'knowledge' }]); await rests(w, 'cap', 'fact', { chosen: true })
-    const r = await ask(s); assert.deepEqual(by(r), { language: ['en', 'ja', 'zh'] }, String(n)); if (n > 6) { assert.deepEqual(cards(r), ['fact']); assert.match(r['narrow_by'].how, /^This tells them apart/, 'the card is about none of them') }
+    const r = await ask(s); assert.deepEqual(by(r), { language: ['en', 'ja', 'zh'] }, String(n)); if (n > 6) { assert.deepEqual(cards(r), ['fact']); assert.match(r['narrow_by'].how, /^If one named here is plainly this work, read it/, 'the card is about none of them') }
   }
 })
 
 test('narrower kinds of work are counted among what is asked about, all of them are named once one helps, and it is never said that there is none next to their names', async () => {
   const w = await world(), s = await someone(w), row = (n: number, id: string, kind: string, markets: string[]): Filed[] => alike(n, { kinds: [KIND, kind], markets }, id)
   await file(w, [...row(4, 'sg-g', 'glass_label', ['SG']), ...row(4, 'sg-m', 'metal_label', ['SG']), ...row(10, 'th-g', 'glass_label', ['TH']), ...row(10, 'th-m', 'metal_label', ['TH'])])
-  const r = await ask(s, { market: 'SG' }); assert.deepEqual([r['too_wide'].task_kinds, by(r)], [['glass_label', 'metal_label'], { task_kind: ['glass_label', 'metal_label'] }]); assert.equal((await ask(s, { market: 'SG', task_kind: 'glass_label' })).cards.length, 3)
-  const o = await world(), z = await someone(o); await file(o, [...row(7, 'g', 'glass_label', ['*']), ...row(3, 'm', 'metal_label', ['*'])]); assert.deepEqual(by(await ask(z)), { task_kind: ['glass_label', 'metal_label'] })
+  const r = await ask(s, { market: 'SG' }); assert.deepEqual([r['too_wide'].task_kinds, by(r)], [['glass_label', 'metal_label'], undefined]); assert.equal((await ask(s, { market: 'SG', task_kind: 'glass_label' })).cards.length, 3)
+  const o = await world(), z = await someone(o); await file(o, [...row(7, 'g', 'glass_label', ['*']), ...row(3, 'm', 'metal_label', ['*'])]); { const all = await ask(z); assert.deepEqual([all['too_wide'].task_kinds, by(all)], [['glass_label', 'metal_label'], undefined]) }
   // Seven of eight are glass: the name leaves nearly all, but it is there.
   const p = await world(), y = await someone(p); await file(p, [...row(7, 'g', 'glass_label', ['*']), ...alike(1)]); const most = await ask(y); assert.deepEqual([most['too_wide'].task_kinds, by(most)], [['glass_label'], {}]); assert.doesNotMatch(most['narrow_by'].how, /narrower kind of work tells/); assert.match(most['narrow_by'].how, /too_wide/)
 })
@@ -190,7 +190,7 @@ test('at every size at which their own titles do not all fit, what tells them ap
   const w = await world(), s = await someone(w), codes = Array.from({ length: 20 }, (_, n) => `M${'ABCDEFGHIJKLMNOPQRST'[n]}`); let had = 0
   for (const [n, were] of [[50, 48], [60, 48], [80, 48], [95, 48], [140, 48]] as const) {      // `were`: as many titles as before there was a word about conditions (counted then)
     await file(w, Array.from({ length: n - had }, (_, k) => ({ id: `jar${had + k}`, title: `玻璃罐标签的写法与核对要点，第 ${had + k} 号货架`, kinds: [KIND], markets: [codes[(had + k) % 20]!], languages: [['en', 'ja'][(had + k) % 2]!] }))); had = n
-    const r = await ask(s), size = estimateTokens(JSON.stringify(r)); assert.deepEqual(Object.keys(by(r) ?? {}), ['market'], `${n}`); assert.equal(by(r)!['market'].length, 20); assert.match(r['narrow_by'].how, /call once more[^]*true for this work[^]*language[^]*ask the person[^]*only if/i)
+    const r = await ask(s), size = estimateTokens(JSON.stringify(r)); assert.equal(Object.keys(by(r) ?? {})[0], 'market', `${n}: all of it where there is room, and always what leaves least`); assert.equal(by(r)!['market'].length, 20); assert.match(r['narrow_by'].how, /call once more[^]*true for this work[^]*language[^]*ask the person[^]*only if/i)
     assert.ok(ids(r).length >= were - 3 && r['titles'].more && size <= 2000, `${n}: ${ids(r).length} titles, ${size}`); const then = await ask(s, { market: 'MC' }); if (n < 140) assert.equal(then.cards.length, 3); else assert.equal(ids(then).filter((x) => x.startsWith('jar')).length, 7, 'more than six: the titles of all of them')
   }
   // Nothing tells them apart, and not all of them are listed: where to look is said, for one or two titles.

@@ -37,6 +37,7 @@ import { requireRubric, toTest, wasShown } from './capabilities/reviews.ts'
 import { pointId, requireStandard, STANDARD } from './capabilities/standard.ts'
 import { lookAtOwn, ownQuestions } from './answers.ts'
 import { nobodyThere, NOT_OWN, OWN, SEES, seesParams, sharedMethod } from './questions.ts'
+import { lookAt, requestsOf, type Asked as Request } from './requests.ts'
 import { becameHere, reportsHere, waitingFor, type Outcome, type Report, type Waits } from './waiting.ts'
 
 type Obj = Record<string, any>
@@ -48,7 +49,7 @@ export const OWN_WORK = '这是你自己提交的内容，要由另一位维护�
 const BOTH = 'check_and_approve'
 /** The operations that have a page here. */
 export type Step = 'invite_member' | 'revoke_invite' | 'set_member_permissions' | 'resolve_submission' | 'record_review' | 'approve_version' | 'remove_member' | 'assign_maintainer'
-  | 'leave_question' | 'withdraw_question' | 'handle_question' | 'record_follow_up'
+  | 'leave_question' | 'withdraw_question' | 'handle_question' | 'answer_request' | 'record_follow_up'
   | 'undo_return' | 'start_use' | 'resume_held_version' | 'withdraw_submission' | 'suspend_version'
   | 'request_org_closure' | 'cancel_org_closure' | 'set_org_controls'
   | 'request_export' | 'cancel_export' | 'manage_license' | 'grant_access' | 'revoke_access' | 'set_default' | 'quarantine_default'
@@ -95,7 +96,8 @@ const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = {
   manage_license: previewLicense as NonNullable<Op['confirm']>,
   quarantine_default: previewQuarantine as NonNullable<Op['confirm']>,
   // Only the person's own words: whatever a keeper does meanwhile does not keep them from taking it back.
-  withdraw_question: async (c, i) => {
+  withdraw_question: async (c, i): Promise<{ preview: Record<string, Json> }> => {
+    const asked = (await requestsOf(c, i.question_id))[0]; if (asked?.mine) return { preview: { 发给: asked.with, '请对方决定的事（原文）': asked.text, 说明: '你写的内容和对方的答复都会清除，不能恢复。已经看过的内容无法收回。' } }
     const [own] = await ownQuestions(c, i.question_id); if (!own) return notFound()
     return { preview: { 任务类型: own.task_kind, 你写的内容: own.entries.filter((e) => e.by === 'you' && e.text).map((e) => e.text), 说明: '你写的内容和维护人的答复都会清除，不能恢复。已经有人看过的内容无法收回。' } }
   },
@@ -286,7 +288,7 @@ const invitedKeepers = async (c: Ctx): Promise<number> => (await c.tx.one(`SELEC
 /** Everything that waits for this person, in each of their organizations or in one, by the rule that the notices count by. */
 export const viewWaiting = (env: Env, userId: string, orgId?: string): Promise<{ stopped: boolean; orgs: Waiting[]; invitations: Awaited<ReturnType<typeof openInvites>> }> => person(env, userId, async (ctx) => {
   const orgs: Waiting[] = []
-  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, invited: 0, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], failed: [], held: [], undecided: [], questions: [], pending: [], asked: [], follow: [], reports: [], unkept: 0, became: [], lately: [] }
+  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, invited: 0, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], failed: [], held: [], undecided: [], questions: [], pending: [], asked: [], requests: [], sent: [], follow: [], reports: [], unkept: 0, became: [], lately: [] }
     : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), became: await becameHere(c), lately: await doneInChat(c), unkept: await orphans(c), ...await otherKeepers(c).then(async (others) => ({ alone: !others, invited: others || !owner ? 0 : await invitedKeepers(c) })), empty: ![w.proposals, w.checks, w.approvals, w.own, w.failed, w.undecided].some((x) => x.length) && await nothingUsable(c) })))))
   if (orgId !== undefined && !orgs.length) return notFound()
   return { stopped: await writesStopped(ctx.tx), orgs, invitations: await openInvites(ctx) }
@@ -402,6 +404,24 @@ export const viewQuestion = (env: Env, userId: string, id: string): Promise<Ques
       const methods = await c.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.title FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.usable AND a.can_see AND v.scope='org' AND v.verified_at IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified') ORDER BY coalesce(jsonb_exists(v.applicability->'task_kinds',$4),false) DESC, v.title, v.asset_id LIMIT ${METHODS + 1}`, [...accessParams(c), q['task_kind']]) as { ref: string; title: string }[]
       return { ...base, own: null, question, group: of(question['together_with']), alike: of(question['same_kind']), methods: methods.slice(0, METHODS), more: methods.length > METHODS }
+    })
+    if (found) return found
+  }
+  return notFound()
+})
+
+// ── A request between two people ───────────────────────────────────────────────────────────
+
+/** `off`: the operator has switched new work off, so nothing can be answered. */
+export interface RequestView { place: Place; you: 'asked' | 'were_asked'; off: boolean; request: Request }
+/** For the two of them alone. Whoever was asked has it before them from now on, and for whoever asked it is no news any more. */
+export const viewRequest = (env: Env, userId: string, id: string): Promise<RequestView> => person(env, userId, async (ctx) => {
+  for (const { owner: _, ...place } of await placesOf(ctx)) {
+    const found = await insideOwn(ctx, place.id, true, async (c): Promise<RequestView | undefined> => {
+      if (!(await requestsOf(c, id)).length) return undefined
+      const why = await shut(c); if (why) return fail('UNAVAILABLE', why)
+      const request = (await lookAt(c, id))[0]!
+      return { place, you: request.mine ? 'asked' : 'were_asked', off: env.orgLearning === 'off', request }
     })
     if (found) return found
   }

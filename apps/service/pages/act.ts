@@ -6,11 +6,12 @@ import express, { type Request, type RequestHandler, type Response } from 'expre
 import type { Env, Permission } from '#core/types.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { STOPPED } from '#core/stop.ts'
-import { COMPANION_SETUP, newId, sha256 } from '#core/util.ts'
+import { brief, COMPANION_SETUP, newId, sha256 } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { filledIn } from './filled.ts'
 import { CHANGED, checkAndApprove, checkSaid, OWN_WORK, previewGood, previewStep, takeStep, viewInvitations, viewInvite, viewNext, viewPrepared, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Waiting } from '#domain/act.ts'
 import { waitingForTeam } from '#domain/desk.ts'
+import { saysNews } from '#domain/requests.ts'
 import { REMIND_AFTER_DAYS } from '#domain/capabilities/author.ts'
 import type { Told } from '#domain/capabilities/outcome.ts'
 import { viewConnections } from '#domain/connect.ts'
@@ -53,7 +54,7 @@ export interface PageKit {
   /** The answer of a form that `decide` ended: yes or no. */
   decision: (req: Request) => 'approve' | 'deny'
   /** `removes`: something is gone after the yes, so that button is not green either. */
-  decide: (res: Response, yes: string, removes?: boolean) => Html
+  decide: (res: Response, yes: string, removes?: boolean, no?: string) => Html
 }
 /** Four thousand Chinese characters, as a browser sends them, and room for the rest of the form. */
 const LONG_FORM = '64kb'
@@ -189,7 +190,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   }
 
   // ── What waits ────────────────────────────────────────────────────────────────────────────
-  const FIRST_FEW = 50, LATELY = { answered: ['答复了问题', 'answered a question'], asked_back: ['追问了问题', 'asked back'], returned: ['退回了提案', 'sent a proposal back'], kept: ['留下了方法', 'kept a method'] } as const
+  const FIRST_FEW = 50, LATELY = { answered: ['答复了问题', 'answered a question'], asked_back: ['追问了问题', 'asked back'], returned: ['退回了提案', 'sent a proposal back'], kept: ['留下了方法', 'kept a method'], promised: ['答复了同事', 'answered a colleague'], requested: ['请同事决定', 'asked a colleague'] } as const
   /** One thing that waits. `act`: what its button says while it is the first of all. */
   interface Thing { href: string; title: Text; note: Text; act: string; facts?: Html }
   r.get(['/do', '/do/all/:org'], signedIn(async (req, res, me) => {
@@ -202,6 +203,10 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     const toCheck = (v: Waiting['checks'][number], o: Waiting): Thing => ({ href: `/do/version/${v.ref}${at(o.place.id)}`, title: v.title, note: of(o, kindName(res, v.kind), v.waited ? t(z`请你检查，作者已经等了 ${v.waited} 天`, many(v.waited, e`needs your check, and its author has waited 1 day`, e`needs your check, and its author has waited ${v.waited} days`)) : t(...STEPS.check)), act: t('开始检查', 'Start the check') })
     const report = (r: Waiting['reports'][number], o: Waiting): Thing => ({ href: `/do/report/${r.id}`, title: r.title ?? r.ref, note: of(o, r.severity === 'critical' ? t('严重问题', 'Critical problem') : t('使用反馈', 'Report from use'), r.issue_type, day(r.day, tagOf(res))), act: t('处理这份反馈', 'Deal with this report') })
     add((o) => o.reports.filter((r) => r.severity === 'critical'), report)
+    // Only this one person can answer it, so it comes before what others could do as well.
+    const between = (r: Waiting['sent'][number], o: Waiting): Thing => ({ href: `/do/request/${r.id}`, title: brief(r.text), note: of(o, told(res, saysNews(r)), !!r.by && !r.news && t(z`最晚 ${when(r.by, tagOf(res))}`, e`by ${when(r.by, tagOf(res))}`)), act: r.mine ? t('看看答复', 'See the answer') : t('答复这件事', 'Answer it') })
+    add((o) => o.requests, between)
+    add((o) => o.sent.filter((r) => r.news), between)
     add((o) => o.held, (v, o) => ({ href: `/do/version/${v.ref}${at(o.place.id)}`, title: v.title, note: of(o, kindName(res, v.kind), t('有同事说它不对，已经暂停', 'a colleague said it is wrong, so it is held')), act: t('看看对不对', 'See whether it is right') }))
     add((o) => o.checks.filter((v) => v.waited), toCheck)
     add((o) => o.proposals, (p, o) => ({ href: `/do/proposal/${p.id}`, title: p.title, note: of(o, p.change ? t('修改建议', 'Suggested change') : t('新提案', 'New proposal'), kindName(res, p.kind), t(...STEPS.decide)), act: p.change ? t('处理这条修改建议', 'Decide on this change') : t('处理这份提案', 'Decide on this proposal') }))
@@ -239,9 +244,10 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(tagOf(res))}${more(t('看一个例子', 'See an example'), html`${o.owner && html`<p>${t('可以先放三条：一个常用方法、一个容易犯的错、一个看起来不对但其实允许的例子。', 'Start with three things: a method you use often, a usual mistake, and a case that looks wrong but is allowed.')}</p>`}
           <p class="note"><strong>${made(res, 'label')}</strong></p>${facts([[t('方法', 'Method'), made(res, 'title')], [t('步骤', 'Steps'), made(res, 'steps')], [t('容易犯的错', 'Usual mistake'), made(res, 'usual_mistake')], [t('例外', 'Exception'), made(res, 'exception')]])}`)}${o.owner && html`<p class="links"><a href="/do/invite/${o.place.id}">${t('邀请成员、调整权限', 'Invite and set permissions')}</a></p>`}`}</section>`)}
       ${under(t('你留下的问题', 'Questions you left'), (o) => o.asked.filter((q) => q.status !== 'needs_more').map((q) => ({ href: `/do/question/${q.id}`, title: q.text, note: of(o, day(q.day, tagOf(res)), t(...ASKED[q.status]!)), act: '' })))}
+      ${under(t('你请同事决定的事', 'What you asked colleagues'), (o) => o.sent.filter((r) => !r.news).map((r) => between(r, o)))}
       ${under(t('你提交的，等别人处理', 'Yours, waiting for somebody else'), (o) => o.own.map((x) => ({ href: x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, title: x.title, note: of(o, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : x.told ? how(t, x.told) : t('等别人检查并批准', 'waits for others to check and approve it')), act: '' })), (o) => o.alone && o !== stuck && alone(res, o.owner, o.place, o.invited, true))}
       ${under(t('你的提案后来怎样', 'What became of your proposals'), (o) => o.became.filter((x) => x.became !== 'returned').map((x) => became(x, o)))}
-      ${!whole && orgs.some((o) => o.lately.length) && more(t('你的智能体最近替你做的', 'What your agents did for you lately'), html`<p>${t('这些是你在对话里说“好”以后，由智能体记录的。有不对的，点进去可以改或收回。', 'Your agents recorded these after you said yes in a conversation. If something is wrong, open it to change it or take it back.')}</p>${orgs.map((o) => o.lately.map((x) => quiet(res, x.kind === 'answered' || x.kind === 'asked_back' ? `/do/question/${x.id}` : `/do/proposal/${x.id}`, x.title, of(o, t(LATELY[x.kind][0], LATELY[x.kind][1]), day(x.at, tagOf(res))))))}`)}
+      ${!whole && orgs.some((o) => o.lately.length) && more(t('你的智能体最近替你做的', 'What your agents did for you lately'), html`<p>${t('这些是你在对话里说“好”以后，由智能体记录的。有不对的，点进去可以改或收回。', 'Your agents recorded these after you said yes in a conversation. If something is wrong, open it to change it or take it back.')}</p>${orgs.map((o) => o.lately.map((x) => quiet(res, x.kind === 'answered' || x.kind === 'asked_back' ? `/do/question/${x.id}` : x.kind === 'promised' || x.kind === 'requested' ? `/do/request/${x.id}` : `/do/proposal/${x.id}`, x.title, of(o, t(LATELY[x.kind][0], LATELY[x.kind][1]), day(x.at, tagOf(res))))))}`)}
       ${!whole && !!settings.text.trim() && more(t('设置和记录', 'Settings and records'), settings)}`)
   }))
 

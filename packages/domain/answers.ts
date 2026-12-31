@@ -18,7 +18,7 @@ import { aboutOf, asksOf, eventsOf, HELD_BY, holdsOf, lacks, LEFT, limitsFor, NO
  * `ends`: when it and the ones after it were stopped, paused or ran out. Of one stopped for a leak or its rights there is nothing here. `aside`: it is a newer one that ended it. `at`: since when it holds, after a pause or a return from then on.
  */
 interface Since { title: string; state: 'holds' | 'paused' | 'over'; ends: Ended[]; aside?: true; at?: Date }
-interface Version { ref: string; title: string; revision: number; at: Date; holds: Holds; paused: boolean; /** A newer one was stopped, so it is not offered. */ aside: boolean }
+interface Version { ref: string; title: string; kind: string; revision: number; at: Date; holds: Holds; paused: boolean; /** A newer one was stopped, so it is not offered. */ aside: boolean }
 async function sinceThen(ctx: Ctx, refs: string[]) {
   const told = new Map<string, { ref: string; title: string } | null>(), since = new Map<string, Since>()
   for (const ref of refs) told.set(ref, await sharedMethod(ctx, ref, true))
@@ -34,8 +34,8 @@ async function sinceThen(ctx: Ctx, refs: string[]) {
   }
   // Of each, everything in force or only paused, newest first: which one holds for a question depends on what was asked, as in a lookup.
   const all = new Map<string, Version[]>()
-  for (const v of refs.length ? await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.applicability, greatest(v.verified_at,v.first_use_at) AS at, NOT a.usable AS paused, ${NEWER_STOPPED} AS aside FROM ${READABLE} WHERE a.can_see AND v.status='verified' AND (a.usable OR a.reason='held' AND v.scope='org') AND v.asset_id=ANY($4) ORDER BY v.asset_id, v.revision DESC`, [...accessParams(ctx), [...new Set(refs.map((r) => parseRef(r)!.id))]]) : []) {
-    const ref = formatRef(v['asset_id'], v['revision']); all.set(v['asset_id'], [...all.get(v['asset_id']) ?? [], { ref, title: plainTitle(v['title']), revision: v['revision'], at: v['at'], holds: v['applicability'] ?? {}, paused: v['paused'], aside: v['aside'] }])
+  for (const v of refs.length ? await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.kind, v.applicability, greatest(v.verified_at,v.first_use_at) AS at, NOT a.usable AS paused, ${NEWER_STOPPED} AS aside FROM ${READABLE} WHERE a.can_see AND v.status='verified' AND (a.usable OR a.reason='held' AND v.scope='org') AND v.asset_id=ANY($4) ORDER BY v.asset_id, v.revision DESC`, [...accessParams(ctx), [...new Set(refs.map((r) => parseRef(r)!.id))]]) : []) {
+    const ref = formatRef(v['asset_id'], v['revision']); all.set(v['asset_id'], [...all.get(v['asset_id']) ?? [], { ref, title: plainTitle(v['title']), kind: v['kind'], revision: v['revision'], at: v['at'], holds: v['applicability'] ?? {}, paused: v['paused'], aside: v['aside'] }])
     const x = told.get(ref); if (x) since.set(ref, { title: x.title, state: 'holds', ends: may(ref), at: v['at'] })
   }
   for (const [ref, x] of told) if (x && !since.has(ref)) since.set(ref, { title: x.title, state: 'holds', ends: may(ref) })
@@ -49,13 +49,15 @@ export async function standingOf(ctx: Ctx, refs: string[]): Promise<Map<string, 
 
 const latest = (xs: Date[]): Date | null => xs.reduce<Date | null>((a, x) => (a && a >= x ? a : x), null)
 
+/** So long after an answer its asker is told, without asking, what became of it. Whoever used the version is told of that for as long. */
+const STILL_MS = 180 * 86_400_000
 interface OwnQuestion {
   question_id: string; task_kind: string; language?: string; market?: string; audience: string; about_ref: string | null; asked_at: Date; status: string; message: string; ref: string | null; limits?: string[]; instead?: { ref: string; title: string }; /** The version of then, where another holds now or none does. */ answered_with?: string
   entries: ({ by: 'you' | 'maintainer'; what: string; outcome?: string; text: string | null; at: Date; by_agent?: true; /** That it no longer holds or is paused: an old figure is never read without that. */ note?: string })[]
 }
 const OVER = '这是当时的答复，现在已经不再有效。', PAUSED = '这是当时的答复，现在暂停，等负责人看过。'
 /** What the asker has yet to hear of it. `mark` goes up with every answer, and with every version that ends or takes the place of the one named. `ended`: the versions whose end it is about. */
-export interface Heard { id: string; what: 'answer' | 'replaced' | 'newer' | 'ended' | 'again' | 'paused' | 'elsewhere' | 'resumed'; mark: number; ended: string[]; instead?: { ref: string; title: string }; at: Date }
+export interface Heard { id: string; what: 'answer' | 'replaced' | 'newer' | 'ended' | 'again' | 'paused' | 'elsewhere' | 'resumed'; mark: number; ended: string[]; /** They have not read the answer itself yet. */ unread: boolean; /** What was answered, or what holds of it now. `words`: what the keeper wrote to it. */ answer: string; words?: string; instead?: { ref: string; title: string }; at: Date }
 /** One's own questions and what became of them, newest first. Nothing of how they were dealt with together with others, and a method only while one may use it. */
 export const ownQuestions = async (ctx: Ctx, id: string | null = null): Promise<OwnQuestion[]> => (await ownWithNews(ctx, id)).map((x) => x.own)
 async function ownWithNews(ctx: Ctx, id: string | null = null): Promise<{ own: OwnQuestion; version: number; news: Heard | null }[]> {
@@ -94,9 +96,12 @@ async function ownWithNews(ctx: Ctx, id: string | null = null): Promise<{ own: O
     }
     // Unread is what came at or after the last look. Whoever has read the version that holds now since it came to hold knows of it.
     const seen = q['asker_read_at'] as Date | null, unread = (at: Date | null | undefined): boolean => !!at && (!seen || at >= seen), moved = !later && !back ? null : latest([...ends.map((x) => x.at!), ...(now ? [now.at] : []), ...(back ? [back] : [])])
-    const fresh = status === 'answered' && !!last && unread(last['at']), changed = !!moved && !fresh && unread(moved) && !(now && (read.get(now.ref) ?? 0) >= moved!), at = !last || !fresh && !changed ? null : latest([last['at'] as Date, ...(moved ? [moved] : [])])!
-    const what = !later && back && !fresh ? 'resumed' as const : !later ? 'answer' as const : past ? 'again' as const : was!.state === 'holds' ? 'newer' as const : was!.state === 'paused' ? instead ? 'elsewhere' as const : 'paused' as const : instead ? 'replaced' as const : held ? 'paused' as const : 'ended' as const
-    out.push({ own, version: q['version'] as number, news: at && { id: q['question_id'] as string, what, mark: at.getTime(), ended: ends.filter((x) => +x.at! === +moved!).map((x) => formatRef(parseRef(ref!)!.id, x.revision)), ...(instead ? { instead } : {}), at } })
+    // A better way beside it takes nothing away: whoever opens the answer finds it, and nobody is reminded of it. Of a fact, such as a fee, the newer one is what they need.
+    const newer = was?.state === 'holds' && !!later && !past, better = newer && now?.kind !== 'knowledge', fresh = status === 'answered' && !!last && unread(last['at']), changed = !!moved && !fresh && !better && +ctx.now - +at0 < STILL_MS && unread(moved) && !(now && (read.get(now.ref) ?? 0) >= moved!), at = !last || !fresh && !changed ? null : latest([last['at'] as Date, ...(moved ? [moved] : [])])!
+    // Their words belong to it where the message does not have them. An old figure never stands without what holds now.
+    const words = !later && !['decided', 'other_name'].includes(as ?? '') ? own.entries.at(-1)?.text : null
+    const what = fresh || !later && !back ? 'answer' as const : !later ? 'resumed' as const : past ? 'again' as const : newer ? 'newer' as const : was!.state === 'paused' ? instead ? 'elsewhere' as const : 'paused' as const : instead ? 'replaced' as const : held ? 'paused' as const : 'ended' as const
+    out.push({ own, version: q['version'] as number, news: at && { id: q['question_id'] as string, what, mark: at.getTime(), ended: ends.filter((x) => +x.at! === +moved!).map((x) => formatRef(parseRef(ref!)!.id, x.revision)), unread: fresh, answer: own.message, ...(words ? { words } : {}), ...(instead ? { instead } : {}), at } })
   }
   return out
 }

@@ -89,6 +89,13 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
       send(res, t('这一项现在不能确认', 'This cannot be confirmed now'), notice(res, { ...tried, error: why, was: () => '' }, html`${inOrg(res, place)}${no}`))
       return true
     }
+    if (step === 'answer_request') {
+      const { 结果: result, 说明: says, '对方请你决定的事（原文）': text } = v.preview
+      send(res, t('这样答复吗？', 'Send this answer?'), notice(res, tried, html`${inOrg(res, place)}<p>${t('你的智能体按你说的写好了。请核对，没有要填的。', 'Your agent wrote this down from what you said. Look it over. There is nothing to fill in.')}</p>
+        <h2>${t(z`${v.preview['答复给']} 请你决定`, e`${v.preview['答复给']} asks you to decide`)}</h2><p>${said(text)}</p><h2>${t('对方会看到', 'What they will read')}</h2><div class="preview"><p><strong>${ours(res, String(result))}</strong></p>${input['text'] && html`<p>${said(input['text'])}</p>`}</div><p class="muted">${ours(res, String(says))}</p>
+        <form method="post">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="yes">${t('确认答复', 'Yes, answer')}</button></div></form>${no}`))
+      return true
+    }
     // First what the colleague wrote, then what goes to them.
     const about = back ? null : await viewQuestion(env, me.userId, input['question_id']), asked = about && !about.own ? (about.question['entries'] as Obj[]).filter((y) => y['by'] === 'asker' && y['text']) : []
     const { 操作: _, 你写的内容: _w, 目标版本: _r, 一起处理的问题: others, ...p } = v.preview, answer = p['结果'] as string | undefined
@@ -104,9 +111,9 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
     const t = inLang(res)
     await orAgain(req, res, async (tried) => { if (!await replyPage(res, me, id, tried)) res.redirect(303, `/confirm/${id}`) }, async () => {
       await takeStep(env, me.userId, x.place.id, x.step, x.input, { seen: field(req, 'seen'), once: id, prepared: id })
-      const final = x.input['decision'] === 'reject' || x.input['action'] === 'erase', offer = !final && (await viewConnections(env, me.userId)).connections.some((c) => c['id'] === x.connection && c['ready'] && !c['chat_steps_at'])
-      send(res, x.input['decision'] === 'reject' ? t('已拒绝', 'Rejected') : final ? t('文字已清除', 'The text is gone') : x.step === 'resolve_submission' ? t('已退回', 'Sent back') : t('已发出', 'Sent'), offer ? html`<h2>${t('以后不用再打开网页？', 'No page next time?')}</h2><p>${t('同意以后，答复问题、追问和退回提案时，在对话里看过原文、说一声“好”就行。对方会看到是由智能体代为记录的。随时可以在“我的连接”关闭。', 'If you agree, it is enough to read the text in the conversation and say yes there when you answer a question, ask back or send a proposal back. They see that an agent recorded it. You can switch this off at any time under “My connections”.')}</p>
-        <form method="post" action="/connections">${csrf(me)}<input type="hidden" name="back" value="confirm"><input type="hidden" name="connection" value="${x.connection}"><div class="actions"><button name="change" value="replies_on">${t('以后在对话里确认', 'Confirm in the chat')}</button></div></form><p class="muted">${t('不需要的话，关闭这个页面就可以。', 'If you do not want that, just close this page.')}</p>` : nothingMore(tagOf(res)))
+      const final = x.input['decision'] === 'reject' || x.input['action'] === 'erase', request = x.step === 'answer_request', offer = !final && (await viewConnections(env, me.userId)).connections.some((c) => c['id'] === x.connection && c['ready'] && !c[request ? 'chat_asks_at' : 'chat_steps_at'])
+      send(res, x.input['decision'] === 'reject' ? t('已拒绝', 'Rejected') : final ? t('文字已清除', 'The text is gone') : x.step === 'resolve_submission' ? t('已退回', 'Sent back') : t('已发出', 'Sent'), offer ? html`<h2>${t('以后不用再打开网页？', 'No page next time?')}</h2><p>${request ? t('同意以后，请同事决定一件事，或答复同事请你决定的事时，在对话里看过原文、说一声“好”就行。每次仍然要你同意，对方会看到是由智能体代为记录的。随时可以在“我的连接”关闭。', 'If you agree, it is enough to read the text in the conversation and say yes there when you ask a colleague for something, or answer what a colleague asks you to decide. It still needs your yes each time, and they see that an agent recorded it. You can switch this off at any time under “My connections”.') : t('同意以后，答复问题、追问和退回提案时，在对话里看过原文、说一声“好”就行。对方会看到是由智能体代为记录的。随时可以在“我的连接”关闭。', 'If you agree, it is enough to read the text in the conversation and say yes there when you answer a question, ask back or send a proposal back. They see that an agent recorded it. You can switch this off at any time under “My connections”.')}</p>
+        <form method="post" action="/connections">${csrf(me)}<input type="hidden" name="back" value="confirm"><input type="hidden" name="connection" value="${x.connection}"><div class="actions"><button name="change" value="${request ? 'asks_on' : 'replies_on'}">${t('以后在对话里确认', 'Confirm in the chat')}</button></div></form><p class="muted">${t('不需要的话，关闭这个页面就可以。', 'If you do not want that, just close this page.')}</p>` : nothingMore(tagOf(res)))
     })
     return true
   }

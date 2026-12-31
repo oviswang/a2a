@@ -18,10 +18,10 @@ test('every tool has a title in both languages and a description that no client 
 })
 /** Read in each handler on 2026-12-25. What a client asks the person before a call rests on this, so a new operation is put here by somebody, never by default. */
 const LOSES = ['resume_held_version', 'invite_member', 'set_member_permissions', 'assign_maintainer', 'set_org_controls', 'cancel_org_closure', 'manage_license', 'set_default', 'adjudicate', 'resolve_submission', 'resolve_conflict', 'close_issue', 'split_issue', 'record_adaptation_decision',
-  'record_review', 'link_assets', 'record_learning_event', 'record_outcome', 'record_eval_run', 'register_opportunity', 'handle_question', 'send_reply', 'undo_return',
+  'record_review', 'link_assets', 'record_learning_event', 'record_outcome', 'record_eval_run', 'register_opportunity', 'handle_question', 'answer_request', 'send_reply', 'undo_return',
   'decline_invite', 'revoke_invite', 'remove_member', 'leave_org', 'request_org_closure', 'close_context', 'end_left_context', 'revoke_connection', 'cancel_share', 'withdraw_submission', 'revoke_access', 'suspend_version', 'mark_sample_leaked', 'mark_contamination', 'quarantine_default', 'set_connector_state', 'cancel_export', 'withdraw_question', 'withdraw_platform_feedback', 'retest_platform_feedback']
 const ADDS = ['start_use', 'prepare_approval', 'prepare_step', 'create_org', 'accept_invite', 'select_org', 'redeem_context', 'prepare_share', 'propose_change', 'commit_share', 'grant_access', 'create_capability', 'publish_capability_version', 'approve_version', 'report_model_version', 'verify_environment', 'publish_delivery', 'request_adaptation_eval', 'reserve_eval_run',
-  'reconcile_eval_cost', 'record_follow_up', 'report_source_change', 'report_use', 'record_checkpoint', 'give_feedback', 'create_connector', 'import_preview', 'import_commit', 'register_experiment', 'record_result', 'record_pilot_cost', 'request_export', 'leave_question', 'send_platform_feedback']
+  'reconcile_eval_cost', 'record_follow_up', 'report_source_change', 'report_use', 'record_checkpoint', 'give_feedback', 'create_connector', 'import_preview', 'import_commit', 'register_experiment', 'record_result', 'record_pilot_cost', 'request_export', 'leave_question', 'ask_colleague', 'send_platform_feedback']
 test('what a tool does to what was there is said for every operation that writes, whether or not a person approves it', () => {
   const own = ['stop_automatic_lookup', 'set_contribution_preferences'], writes = allOps.filter((o) => o.write)
   assert.deepEqual(writes.map((o) => o.name).sort(), [...LOSES, ...ADDS, ...own].sort())
@@ -38,7 +38,7 @@ test('the everyday list carries no output schemas, and what it leaves out is fou
   assert.deepEqual(box.full.map((t) => t.name).filter((n) => !named.includes(n)), [])
   assert.deepEqual(all.not_on_this_connection.tools.filter((n: string) => !allOps.find((o) => o.name === n)!.sensitive), ['discover_candidates'])
   for (const n of ['set_org_controls', 'select_org', 'context_status', 'close_context']) assert.ok(all.others.some((o: any) => o.name === n), `${n}: the Companion is not what it needs, or not for all of it`)
-  assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'request_org_closure', 'cancel_org_closure', 'resolve_submission', 'manage_license', 'grant_access', 'list_access', 'revoke_access', 'start_use', 'record_review', 'approve_version', 'set_default', 'quarantine_default', 'request_export', 'export_status', 'list_exports', 'handle_question'] })
+  assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'request_org_closure', 'cancel_org_closure', 'resolve_submission', 'manage_license', 'grant_access', 'list_access', 'revoke_access', 'start_use', 'record_review', 'approve_version', 'set_default', 'quarantine_default', 'request_export', 'export_status', 'list_exports', 'handle_question', 'answer_request'] })
   assert.ok(all.others.every((o: any) => o.title)); assert.ok(JSON.stringify(all).length < 5400)
 })
 test('the everyday list shows the same inputs, shorter: only what tells a model nothing is left out, and what only a Companion can fill in', () => {
@@ -59,7 +59,10 @@ test('find_tools: plain words in English or Chinese lead to the operation, its i
   }
   assert.equal(find('把还在等的那份用起来').matches[0].name, 'start_use')
   // A report of theirs is not a question of theirs.
-  for (const query of ['我报告的问题还没解决', '我反馈的问题后来怎样了']) assert.equal(find(query).matches[0].name, 'my_feedback_receipts', query); assert.equal(find('撤回我的问题').matches[0].name, 'withdraw_question')
+  for (const query of ['我报告的问题还没解决', '我反馈的问题后来怎样了', '看看我的问题的答复', '我的问题有答复了吗']) assert.equal(find(query).matches[0].name, 'my_feedback_receipts', query);
+  // To ask and to answer are two things. The page's own step for an answer is never offered: from a conversation send_reply does it.
+  for (const [query, first] of [['ask a colleague', 'ask_colleague'], ['请同事决定', 'ask_colleague'], ['answer a colleague', 'send_reply'], ['答复同事', 'send_reply']] as const) { const { matches } = find(query); assert.equal(matches[0].name, first, query); assert.ok(!matches.some((m: { name: string }) => m.name === 'answer_request'), query) }
+  assert.equal(find('撤回我的问题').matches[0].name, 'withdraw_question')
   for (const query of ['给维护人留一个问题', '替我问一下维护人', '问所有者一个问题']) assert.ok(find(query).matches.some((m: any) => m.name === 'leave_question'), query)
   assert.deepEqual(find('list_members').matches.map((m: any) => [m.name, m.run_with, m.input_schema.type]), [['list_members', 'run_read_tool', 'object']])
   assert.deepEqual([find('leave_org').matches[0].run_with, find('qwzx').matches], ['run_change_tool', []])
