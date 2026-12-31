@@ -40,5 +40,5 @@ CREATE INDEX request_events_by ON request_events (org_id, actor_id, at) WHERE by
 
 -- Whether members may ask one another here. Only an owner switches it on.
 ALTER TABLE orgs ADD COLUMN ask_colleagues boolean NOT NULL DEFAULT false;
--- When the person agreed that their yes in a conversation is enough to send one, for this connection. Apart from the consent for answers, which said nothing of this.
+-- When the person agreed that their yes in a conversation is enough to send one and to answer one, for this connection. Apart from the consent for answering questions, which said nothing of this.
 ALTER TABLE connections ADD COLUMN chat_asks_at timestamptz;
