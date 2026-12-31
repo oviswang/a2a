@@ -171,8 +171,6 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   if (p.audience === 'restricted' && !content.reader_ids.length) return fail('INVALID', '限定成员时请指定读者。')
   const { license, base, readers, standing, reviewer, others } = await admissible(ctx, p), restricted = p.audience === 'restricted', named = standing.length > 0 && await governsAll(ctx, p.asset_id), unnamed = standing.length > 0 && !named, { beside, ...change } = content.change ?? {}
   const { problems, unverified } = await readiness(ctx, p)
-  // Said once: whoever prepares it again in place of an earlier preview has looked and decided.
-  const there = p.base_revision ? null : await thereAlready(ctx, p.kind, versionDigest(p.kind, content), content), already = there && (there.same || !replaces) ? there : null
   // Whoever may not end it only proposes the change. It says so, and nobody is told that it was stopped.
   let aside = ''
   if (p.stops_base && base) {
@@ -214,7 +212,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const shownNow = { ...sheet, ...(place.replaces.length ? { replaces: place.replaces } : {}) } as Record<string, Json>
   const c = still ? stillAgreed(ctx, still, shownNow)
     : await openConfirmation(ctx, ACTION, { ...full, ...(minutes < DAY ? { minutes } : {}), ...(place.took.length ? { took: place.took } : {}) }, shownNow, minutes)
-  return { ...c, target_org_id: ctx.org.id, asset_id: still ? (still.payload as Proposal).asset_id : p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, works_at_once: first, onPage, aside, already, superseded_confirmations: place.count, alone, standing: unnamed || standing.map((m) => m['alias'] as string),
+  return { ...c, target_org_id: ctx.org.id, asset_id: still ? (still.payload as Proposal).asset_id : p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, works_at_once: first, onPage, aside, superseded_confirmations: place.count, alone, standing: unnamed || standing.map((m) => m['alias'] as string),
     place, sent: place.named === 'sent' ? await ctx.tx.one('SELECT submission_id AS id, status FROM submissions WHERE org_id=$1 AND confirmation_id=$2 AND submitter_id=$3', [ctx.org.id, replaces, ctx.user.id]) ?? null : null, before: (base?.['applicability'].task_kinds ?? []) as string[] }
 }
 /** For how many minutes a preview that quotes this version may wait: a day, or until this person can no longer read it. Rights that somebody narrows are asked again anyway, but nobody does anything when a time runs out. */
@@ -244,7 +242,7 @@ const IN_CHAT = '不用打开网页。本人在对话里看过这段完整原文
 const ALREADY = { same: '组织里已经有完全相同的一条，见 already_there。不用再留一份：请调用 cancel_share，并用一句话告诉本人。本人仍然要提交，才照下面继续。',
   near: '组织里可能已经有这一条，见 already_there。先用 get_version 读它。没有新内容，就调用 cancel_share，并用一句话告诉本人已经有了。是补充或更正，就用它的 asset_id 和 base_revision 重新预览，带上 replaces_intent_id，给本人看改好的全文。确实是另一件事，才照下面继续。' }
 /** What the agent and the person do with a preview. */
-const toConfirm = async <T extends Around & { already: { ref: string; title: string; same?: true } | null; intent_id: string; confirm_url: string; works_at_once: boolean; base_revision: number; ready_for_review: boolean; before: string[]; preview: Obj; onPage: boolean }>(ctx: Ctx, { before, alone, aside, already, onPage, place, sent, standing, ...p }: T) => {
+const toConfirm = async <T extends Around & { already?: { ref: string; title: string; same?: true } | null; intent_id: string; confirm_url: string; works_at_once: boolean; base_revision: number; ready_for_review: boolean; before: string[]; preview: Obj; onPage: boolean }>(ctx: Ctx, { before, alone, aside, already, onPage, place, sent, standing, ...p }: T) => {
   const notice = await beforehand(ctx, { place, sent, alone, aside, standing }, p.base_revision)
   const left = place.left.length ? LEFT_OVER : '', there = already ? { already_there: already } : {}, look = already ? ALREADY[already.same ? 'same' : 'near'] : ''
   if (place.still) return { ...p, ...(notice ? { notice } : {}), ...leftOver(place), next: `本人已经确认过内容完全相同的这一份，不用再确认。请直接调用 commit_share。本人不想提交了，就调用 cancel_share，内容会立即清除。${left}` }
@@ -334,7 +332,9 @@ const prepare = defineOp<Prepare, unknown>({
       source_ref: i.source_ref ?? null, reviewer_id: i.reviewer_id ?? null, regression_refs: base ? await affectedFailures(ctx, formatRef(i.asset_id!, base)) : [], rollback_ref: null, origin_known: i.origin?.org_id === ctx.org.id,
       ...(i.answers ? { answers: i.answers } : {}), ...(i.review_first ? { review_first: i.review_first } : {}), ...(i.stops_base && base ? { stops_base: { why: oneLine(ctx, i.stops_base.why) } } : {}),
     }, i.origin, i.replaces_intent_id, filled)
-    return { ...await toConfirm(ctx, shown), ...(read ? { dropped: read.dropped } : {}) }
+    // Said once: whoever prepares it again in place of an earlier preview has looked and decided.
+    const there = base ? null : await thereAlready(ctx, kind, versionDigest(kind, content), content), already = there && (there.same || !i.replaces_intent_id) ? there : null
+    return { ...await toConfirm(ctx, { ...shown, already }), ...(read ? { dropped: read.dropped } : {}) }
   },
 })
 

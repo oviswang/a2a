@@ -84,7 +84,8 @@ test('whoever shares a method under a new name first sees the names in use here'
   // A name in use, however it is spelt, and a method for any work: nothing is said.
   for (const known of [['subtitle_timing'], ['Subtitle-Timing'], ['something_new', 'loudness'], ['*']]) { const p = await look(known); assert.deepEqual(['task_kinds_in_use' in p, p.next.includes('task_kinds_in_use')], [false, false], String(known)) }
   const words = await look(['口型核对']); assert.ok(words.task_kinds_in_use.length); assert.ok(words.next.startsWith(LOOK_FIRST + CODE_FIRST), words.next)
-  const old = await look(['片尾检查']); assert.deepEqual(['task_kinds_in_use' in old, old.next.startsWith(CODE_FIRST)], [false, true], 'in use, but no code: other agents are not told it')
+  const old = await look(['片尾检查'], { payload: { inputs: '成片', steps: '看最后十秒的名单和音乐', outputs: '可以交付，或者写明缺什么' } });      // of its own: the same text as a method there is told first, see there-already.test.ts
+  assert.deepEqual(['task_kinds_in_use' in old, old.next.startsWith(CODE_FIRST)], [false, true], 'in use, but no code: other agents are not told it')
   assert.ok((await look(['new_kind'], { payload: { inputs: 'a', steps: '一步', outputs: 'b' }, details: { ...complete.skill.details, search_words: ['字幕\u2060'] } })).next.includes('按 fields 补齐 not_ready'), 'with everything else that is said there')
   // A change that keeps its kinds has nothing to look at; one that moves to a new name has.
   const change = { baseline_ref: 'skill@1', ...complete.skill, counterexample: { input: 'a', expected: 'b', observed: 'c' }, expected_change: 'x', rollback_when: '两周内再出现一次误报', regression_refs: (await lin.call('search_assets', { kinds: ['failure'] })).items.map((i: Obj) => i.ref), rollback_ref: 'skill@1' }
