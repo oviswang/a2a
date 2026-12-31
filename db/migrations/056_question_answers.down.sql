@@ -4,5 +4,5 @@ DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM question_events WHERE this_matter_only) THEN RAISE 'questions here were settled by a decision for that one matter; keep this version of the database, the service before runs on it'; END IF;
   PERFORM set_config('a2a.backup', '', true);
 END $$;
-ALTER TABLE question_events DROP COLUMN this_matter_only;    -- with its check
+ALTER TABLE question_events DROP COLUMN this_matter_only, DROP COLUMN from_version;    -- with their checks
 ALTER TABLE questions DROP COLUMN asker_read_at, DROP COLUMN market, DROP COLUMN language;
