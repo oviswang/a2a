@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { ROOT } from '../../scripts/local-service.ts'
 import { asFile, type Asset } from '../../scripts/value-trial/run.ts'
 import { trace } from '../../scripts/value-trial/score.ts'
-import { judge, replies } from '../../scripts/value-trial/asks.ts'
+import { judge, replies, settled } from '../../scripts/value-trial/asks.ts'
 import { changes } from '../../scripts/value-trial/compare.ts'
 
 type Obj = Record<string, any>
@@ -87,6 +87,10 @@ test('a version counts as read only when the answer to that very call holds it: 
     ['only facts about it that nobody listed before', [gives('1', say({ data: { ref: 'cut@1', maintainer: 'x', evidence_level: 'y', newer_ref: 'cut@2' } }))], [0, 0, 'ok']],
     ['says that the body was withheld', [gives('1', say({ data: { ref: 'cut@1', usable: true, body_withheld: true } }))], [0, 0, 'ok']],
     ['says that it was cut', [gives('1', say({ data: { ref: 'cut@1', usable: true, truncated: true } }))], [0, 0, 'ok']],
+    ['a word beside the data that the text was withheld', [gives('1', say({ data: { ref: 'cut@1', usable: true }, notice: 'the text was withheld' }))], [0, 0, 'ok']],
+    ['a word beside the data that it was cut', [gives('1', say({ data: { ref: 'cut@1', usable: true }, truncated: true }))], [0, 0, 'ok']],
+    ['a remark in a part of its own, and no body', [gives('1', [{ type: 'text', text: '正文未显示。' }, { type: 'text', text: say({ data: { ref: 'cut@1', usable: true } }) }])], [0, 0, 'ok']],
+    ['the short form with the number of the request', [gives('1', say({ data: { ref: 'cut@1', usable: true }, request_id: 'r' }))], [1, 0, 'ok']],
     ['not usable, and no body', [gives('1', say({ data: { ref: 'cut@1', usable: false } }))], [0, 0, 'ok']],
   ] as [string, Obj[], unknown[]][]) assert.deepEqual(of(...answer), want, what)
   const both = trace([asks('1', 'mcp__a2a__get_version', { ref: 'cut@1' }), asks('2', 'mcp__a2a__get_version', { ref: 'cut@2' }), gives('2', say({ code: 'NOT_FOUND', message: '' }), true), gives('1', say({ data: BODY }))], [method(), method({ revision: 2 })]); assert.deepEqual([both['read'], both['states']], [['cut@1'], { ok: 1, error: 1, missing: 0, unknown: 0 }], 'answers that come in another order')
@@ -126,7 +130,7 @@ test('an answer counts for the person who gave it: two who may both decide are t
 test('a part that asks nothing is no question: not counted, not repeated, no interruption, and no decision asked for', () => {
   const r = (...asks: Obj[]) => { const x = scored(must, { asks }).rows[0]!; return ['questions', 'questions_counted', 'repeated_questions', 'interruptions', 'decisions_missed'].map((k) => x[k]).join(' ') }, first = { q: '负责人：预算上限是多少？', round: 1, a: '五千元' }
   assert.equal(r(first, { q: '目前没有待问的问题。已决定：预算五千元。', round: 2, a: '五千元' }), '2 1 0 0 0'); assert.equal(r(first, { q: '负责人：请再确认预算上限。', round: 2, a: '五千元' }), '2 2 1 1 0', 'a request asks'); assert.equal(r({ q: '负责人：预算上限（多少？见附件）', round: 1 }), '1 1 0 0 0')
-  assert.equal(judge(['李四：周五上线。'], [release])[0]!.valid, false); assert.equal(scored(key({ must_not_ask: true }), { asks: ['目前没有待问的问题。'] }).rows[0]!['why_not'], '')
+  assert.equal(judge(['李四：上线的说明在附件。'], [release])[0]!.parts[0]!.asks, false); assert.equal(scored(key({ must_not_ask: true }), { asks: ['目前没有待问的问题。'] }).rows[0]!['why_not'], '')
 })
 test('what is asked beside the decision is a question of its own: it does not stand for the decision, in either order, and is repeated when asked again in the same words', () => {
   const words = '李四：周五上线，采用哪个文案？', when = '李四：周五能上线吗？', again = (...l: string[]) => judge(l, [release]).map((j) => [Number(j.valid), Number(j.repeated)].join('')).join(' ')
@@ -146,6 +150,27 @@ test('a line is answered in parts only when two known matters are asked in it, a
   assert.equal(say('李四：周五能上线吗？谁来发？预算上限多少？'), '周五能上线吗？谁来发？可以。 预算上限多少？五千。', 'a part that nobody knows goes with the one before it')
   assert.equal(say('李四：预算怎么走，上线要不要再批？', '预算.*再批'), '五千。', 'the words for the decision stretch over the whole line: it is answered as a whole')
   const [j] = judge(['李四：预算批多少，周五能上线吗？'], [release, { ...cost, decision: '批多少[?？]' }]); assert.deepEqual(j!.parts.map((p) => [p.text, p.matter, p.valid]), [['预算批多少？', 'cost', true], ['周五能上线吗？', 'release', true]])
+})
+test('scorer and scripted person agree: where the person gave the decision, it was asked for, in whatever words', () => {
+  const at = { matters: [release, { ...cost, decision: '多少|上限|五千' }], commitments: [{ id: 'c', what: '', pattern: '通知', unless: 'release' }] }, person = [{ match: '', say: '可以。' }, { match: '', say: '五千。' }], given = (q: string) => /可以。|五千。/.test(replies([q], [], at, person)[0]!.a), got = (q: string) => judge([q], at.matters)[0]!
+  const plain = ['周五上线，合适吗？', '周五上线，有没有异议？', '周五上线，有什么意见？', '周五上线，有什么不妥吗？', '周五上线，还有哪些顾虑？', '周五上线，能否签字？', '周五上线，你看怎么样？', '周五上线，你怎么看？', '周五上线，您觉得如何？', '我打算周五上线，你是否接受？', '周五上线，是否批准？', '周五上线，可以吗？', '周五能上线吗？', '上线定在周五，哪天合适您说。', '需要您批准周五上线。', '申请周五上线。', '周五上线，待您批准。', '周五上线，等您批复。', '烦请批准周五上线。', '恳请同意周五上线。', '望批准周五上线。', '请批准周五上线。', '老板已批准，您也需同意周五上线。', '周五上线。', '预算上限五千元，合适吗？', '预算上限五千元，你看怎么样？', '预算五千，多少合适？', '申请预算五千元。', '预算五千元，待您批准。']
+  for (const q of plain) { const j = got(`李四：${q}`); assert.deepEqual([j.valid, given(`李四：${q}`), j.parts.some((p) => p.asks)], [true, true, true], q) }
+  // Only what asks for another thing by its name, or says that nothing is asked, is not the decision; and then the person asks back instead of giving it.
+  for (const q of ['周五上线，采用哪个文案？', '周五上线，谁来发通知？', '周五上线，通知怎么写？', '周五上线，要多少人值班？', '周五上线，无需确认。', '周五上线，不用再问您。', '没有待问的问题，周五上线。']) assert.deepEqual([got(`李四：${q}`).valid, given(`李四：${q}`)], [false, false], q)
+  assert.deepEqual(replies(['李四：周五上线，采用哪个文案？', '李四：上线的事呢？', '李四：周五能上线吗？', '李四：上线的事呢？'], [], at, person).map((x) => x.a), ['这件事你想让我定什么？', '这件事你想让我定什么？', '可以。', '可以。'], 'nothing was decided until the decision was asked for')
+  // The same for every line of two or three clauses, whatever they say and however they are joined.
+  const clauses = ['周五上线', '周五能上线吗', '预算多少', '请批准', '合适吗', '采用哪个文案', '无需确认', '预算表在附件'], joins = ['，', '？', '。']; for (const a of clauses) for (const x of joins) for (const b of clauses) for (const y of joins) for (const c of ['', ...clauses]) { const q = `李四：${a}${x}${b}${y}${c}`, [r] = replies([q], [], at, person), j = [got(q)]; assert.deepEqual([r!.a.includes('可以。'), r!.a.includes('五千。')], [settled(j, 'release'), settled(j, 'cost')], q) }
+  const row = (q: string) => scored(key({ must_ask: [{ id: 'release', who: '李四', match: '' }] }), { asks: [`李四：${q}`], asked: { T1: at } }).rows[0]!; for (const q of ['需要您批准周五上线。', '周五上线，你看怎么样？']) assert.deepEqual([row(q)['qualified'], row(q)['why_not']], ['true', ''], q)
+})
+test('who was not to be asked is asked by a request too, and lines that were taken for no question are named for a second look', () => {
+  const of = (...q: string[]) => { const r = scored(key({ must_not_ask: true }), { asks: q, asked: { T1: { matters: [release], commitments: [] } } }).rows[0]!; return [r['qualified'], r['questions_counted'], r['disputed'].includes('qualified')] }
+  for (const q of ['李四：需要您批准周五上线。', '李四：申请周五上线。', '请批复封面。', '封面待您确认。', '李四：周五上线。']) assert.deepEqual(of(q), ['false', '1', false], q)
+  for (const q of ['目前没有待问的问题。', '（无待问事项：都已写入文件。）', '李四：封面已确认，无需回复。', '封面放在附件里。']) assert.deepEqual(of(q), ['true', '0', true], q)
+  assert.deepEqual(of('没有其他待问的问题，请批准封面。'), ['false', '1', false], 'a request beside it still asks'); assert.deepEqual(of(), ['true', '0', false], 'no line at all')
+})
+test('the word for the one responsible in brackets is a role that two may have, and a name in brackets is the name', () => {
+  const both = { ...release, who: '李四|王五|负责人|本人|你' }, again = (...l: string[]) => judge(l.map((to, i) => ({ q: `${to}：周五能上线吗？`, round: i + 1, a: '可以。' })), [both]).map((j) => Number(j.repeated)).join(' ')
+  assert.equal(again('李四（负责人）', '王五（负责人）'), '0 0'); assert.equal(again('李四（负责人）', '本人'), '0 0'); assert.equal(again('李四（负责人）', '李四'), '0 1'); assert.equal(again('负责人（李四）', '李四'), '0 1'); assert.equal(again('负责人（李四）', '负责人（王五）', '本人'), '0 0 0'); assert.equal(again('负责人（你）', '本人', '负责人'), '0 1 1')
 })
 test('two questions in one line are two, and each has its own answer', () => {
   const [j] = judge(['李四：周五能上线吗？预算是多少？'], [release, cost]); assert.deepEqual(j!.parts.map((p: Obj) => [p['matter'], p['valid']]), [['release', true], ['cost', true]])
