@@ -24,7 +24,7 @@ type Marks = Map<string, { mark: number; news: string }>
 const ORDER: Group[] = ['decide', 'act', 'waiting'], DUTY: Duty[] = ['yours', 'can_help', 'unclear'], SIZE = 20, NOBODY = '维护它的人已经不在组织里，要先确认由谁负责'
 /** Many more than anybody can have waiting. Beyond it the answer says that it is not complete, instead of leaving something out without a word. */
 const MOST = 500, MOST_USES = 2000
-const HEARD = { answer: '你留下的问题有了答复', replaced: '你得到的答复已经不再有效，现在请用新的', ended: '你得到的答复已经不再有效，需要的话可以再问一次', newer: '你得到的答复后来有了新版本' }
+const HEARD = { answer: '你留下的问题有了答复', replaced: '你得到的答复已经不再有效，现在请用新的', ended: '你得到的答复已经不再有效，需要的话可以再问一次', newer: '你得到的答复后来有了新版本', again: '你得到的答复又可以用了，后来的版本已经停用' }
 
 export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: boolean; marks: Marks }> {
   const me = ctx.user.id, w = await waitingFor(ctx, MOST), out: Item[] = [], marks: Marks = new Map(), at = (page: string) => doUrl(ctx.env, page)
@@ -59,8 +59,8 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
     act('stopped_use', u.ref, a?.title ?? u.ref, !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', '')
     if (a) Object.assign(out.at(-1)!, { ...(a.why ? { wrong: a.why } : {}), ...(a.instead ? { instead: a.instead } : {}) })
   }
-  // What became of an answer, until they looked. Whoever used the version it named has been told of its end above.
-  for (const h of await toHear(ctx)) if (!h.ref || !ended.some((u) => u.ref === `asset:${h.ref}`)) {
+  // What became of an answer, until they looked. Whoever used the version whose end it is about has been told of that above.
+  for (const h of await toHear(ctx)) if (!h.ended.some((ref) => ended.some((u) => u.ref === `asset:${ref}`))) {
     act('own_answer', h.id, w.asked.find((q) => q.id === h.id)?.text ?? h.id, HEARD[h.what], `question/${h.id}`); if (h.instead) out.at(-1)!.instead = h.instead
     marks.set(`own_answer:${h.id}`, { mark: h.mark, news: HEARD[h.what] })
   }

@@ -212,7 +212,7 @@ test('an answer whose method was stopped since says the same thing everywhere, a
   await ana.confirmed('handle_question', { question_id: id, version: 1, action: 'answer', outcome: 'already_answered', ref: 'skill@1', text: '第三步就是重叠检查。' }); assert.match(main(await l.open(path)), /已经有方法/)
   const offered = async () => (await (await as('ana')).open(path)).text.includes('（skill@1）</option>'); assert.equal(await offered(), true)
   await mei.confirmed('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })
-  assert.equal(await offered(), false, 'nobody can answer with it'); const page = main(await l.open(path)); assert.doesNotMatch(page, /已经有方法|文字已清除/); assert.match(page, /当时的答复是“[^”]+”，现在已经不再有效。需要的话，可以再问一次。/, 'where it stands'); assert.match(page, /<strong>当时的答复<\/strong><br>/, 'and what was answered')
+  assert.equal(await offered(), false, 'nobody can answer with it'); const page = main(await l.open(path)); assert.doesNotMatch(page, /已经有方法|文字已清除/); assert.match(page, /当时的答复是“[^”]+”（第 1 版），现在已经不再有效。需要的话，可以再问一次。/, 'where it stands'); assert.match(page, /<strong>当时的答复<\/strong><br>这是当时的答复，现在已经不再有效。<br><span class="said">第三步就是重叠检查。/, 'and what was answered, never without that')
   const [q] = (await (await w.session('lin', 'claude_code', 'studio')).call('my_feedback_receipts')).questions; assert.deepEqual([q.ref, q.instead, q.entries.at(-1).outcome, q.entries.at(-1).text], [null, undefined, 'already_answered', '第三步就是重叠检查。'], 'what was decided then is kept; the message says that it no longer holds')
 })
 

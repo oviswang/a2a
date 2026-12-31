@@ -82,6 +82,17 @@ export async function wayBackFrom(ctx: Ctx, v: Row): Promise<{ ref: string; titl
   return { ref: formatRef(b['asset_id'], b['revision']), title: plainTitle(b['title']) }
 }
 
+/** SQL: the reason for the last stop of `v`, as `g`, from before each was written to version_stops. */
+const NOTED = `LATERAL (SELECT detail->>'reason' AS reason, g.at FROM audit_log g WHERE g.org_id=v.org_id AND g.action='version.suspended' AND g.object_ref=v.asset_id||'@'||v.revision ORDER BY g.id DESC LIMIT 1) g`
+export interface Ended { revision: number; at: Date | null; /** Not for a leak nor for its rights: more than that it ended may be told. */ told: boolean }
+/** The versions of these assets that were in force once and are stopped now, and since when. None that was for a few only. */
+export async function endsOf(ctx: Ctx, assets: string[]): Promise<Map<string, Ended[]>> {
+  const out = new Map<string, Ended[]>()
+  for (const r of assets.length ? await ctx.tx.rows(`SELECT v.asset_id, v.revision, coalesce(z.at,g.at) AS at, coalesce(z.reason,g.reason,'leaked_content')<>ALL($2) AS told FROM asset_versions v LEFT JOIN ${LAST} ON true LEFT JOIN ${NOTED} ON true
+    WHERE v.org_id=app_org() AND v.asset_id=ANY($1) AND v.status='suspended' AND v.verified_at IS NOT NULL AND v.scope<>'restricted' ORDER BY v.revision`, [assets, UNTOLD]) : []) out.set(r['asset_id'], [...out.get(r['asset_id']) ?? [], { revision: r['revision'], at: r['at'], told: r['told'] }])
+  return out
+}
+
 const TOLD_DAYS = 180, MOST_TOLD = 3
 export interface Note { ref: string; title: string; why: string; correction: 'waiting' | 'none' }
 const WHY_NOT: Record<string, string> = { critical_failure: '出现了严重问题。', wrong_content: '内容有错。' }, reasonOf = (r: Row): string => r['why'] ?? WHY_NOT[r['reason']] ?? '作者或维护人停用了它。'
@@ -108,7 +119,7 @@ export interface About { title: string; why?: string; instead?: { ref: string; t
 export async function aboutStopped(ctx: Ctx, refs: string[]): Promise<Map<string, About>> {
   if (!refs.length) return new Map()
   const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, z.why, n.revision AS now, n.title AS now_title FROM asset_versions v LEFT JOIN ${LAST} ON true
-      LEFT JOIN LATERAL (SELECT detail->>'reason' AS reason FROM audit_log g WHERE g.org_id=v.org_id AND g.action='version.suspended' AND g.object_ref=v.asset_id||'@'||v.revision ORDER BY g.id DESC LIMIT 1) g ON true
+      LEFT JOIN ${NOTED} ON true
       LEFT JOIN (SELECT DISTINCT ON (v.asset_id) v.asset_id, v.revision, v.title FROM ${READABLE} WHERE a.usable AND NOT ${NEWER_STOPPED} ORDER BY v.asset_id, v.revision DESC) n ON n.asset_id=v.asset_id
     WHERE v.org_id=app_org() AND v.status='suspended' AND v.asset_id||'@'||v.revision=ANY($4) AND coalesce(z.reason,g.reason,'leaked_content')<>ALL($5)`, [...accessParams(ctx), refs, UNTOLD])
   return new Map(rows.map((r) => [formatRef(r['asset_id'], r['revision']), { title: plainTitle(r['title']), ...(r['why'] ? { why: r['why'] as string } : {}), ...(r['now'] ? { instead: { ref: formatRef(r['asset_id'], r['now']), title: plainTitle(r['now_title']) } } : {}) }]))

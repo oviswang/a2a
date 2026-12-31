@@ -17,6 +17,9 @@ async function asked(lin: Session, more: Obj = {}, over: Obj = {}): Promise<{ k:
   const k = kind(), id = await leaves(lin, k, `${k} 收多少？`, more), p = price(k, '80 元', over), { ref } = await submit(amy, p); await answer(amy, id, 1, { outcome: 'already_answered', ref }); return { k, id, p, ref }
 }
 
+/** Stops a version, with the yes on the page where one is needed. */
+async function stops(s: Session, i: Obj): Promise<void> { const d = await desk(s), r = await d.call('suspend_version', i); if (r.status === 'confirmation_required') { await s.approve(r.intent_id); await d.call('suspend_version', {}, { intentId: r.intent_id }) } }
+
 test('a decision for this one matter is read as that, and is no rule', async () => {
   const lin = await someone(), yang = await someone()
   const k = kind(), id = await leaves(lin, k, '这位客户的定金能免吗？'); await rejects(answer(amy, id, 1, { outcome: 'decided' }), 'INVALID'); await rejects(answer(amy, id, 1, { outcome: 'decided', text: '可以免', ref: 'x@1' }), 'INVALID')
@@ -24,6 +27,12 @@ test('a decision for this one matter is read as that, and is no rule', async () 
   const mine = await receipt(lin, id); assert.equal(mine['message'], '维护人对这件事的决定：这一次可以免定金。只适用于这件事，不是组织规定。'); assert.equal(mine['ref'], null); assert.equal(mine['entries'].at(-1).outcome, 'decided')
   assert.equal((await row(id))['settled'], true); assert.ok(!(await amy.call('list_questions')).questions.some((q: Obj) => q['question_id'] === id)); assert.deepEqual(await finds(yang, k), []); assert.deepEqual((await yang.call('search_assets', { query: '免定金' })).items, [])
   assert.ok((await amy.call('list_questions', { status: 'answered' })).questions.some((q: Obj) => q['question_id'] === id))
+})
+test('such a decision is kept in a form that the version before can show as well', async () => {
+  const lin = await someone(), id = await leaves(lin, kind(), '这一单能晚付吗？'); await answer(amy, id, 1, { outcome: 'decided', text: '可以晚付三天' })
+  const [e] = await answers(id); assert.equal(e!['outcome'], 'no_conclusion'); assert.equal(e!['this_matter_only'], true); assert.equal(e!['text'], '可以晚付三天')
+  await assert.rejects(w.admin.query(`INSERT INTO question_events(org_id,question_id,actor_id,action,outcome,at) VALUES ('studio',$1,'user_amy','answered','decided',now())`, [id]), /outcome_check/)
+  const other = await leaves(lin, kind(), '另一件呢？'); await answer(amy, other, 1, { outcome: 'no_conclusion', text: '还没有定' }); assert.equal((await answers(other))[0]!['this_matter_only'], false); assert.equal((await receipt(lin, other))['message'], '目前还没有现成的方法。')
 })
 test('it can be said in the conversation, and on the page', async () => {
   const lin = await someone()
@@ -47,6 +56,47 @@ test('80 becomes 95: what was decided then stays, and what holds now stands besi
   const mine = await receipt(lin, id); assert.equal(mine['status'], 'answered'); assert.equal(mine['ref'], null); assert.deepEqual(mine['instead'], { ref: two.ref, title: `${k} 的费用` }); assert.match(mine['message'], /当时的答复.*不再有效.*现在请用/); assert.equal(mine['entries'].at(-1).outcome, 'already_answered'); assert.deepEqual(await heard(lin), [])
   w.advance(1); const three = await submit(amy, next(p, two.ref, '99 元')); assert.deepEqual((await heard(lin)).map((x) => x['ref']), [id], 'a second correction is told as well'); w.advance(1); assert.equal((await lin.call('get_version', { ref: three.ref })).usable, true); assert.deepEqual(await heard(lin), [], 'whoever read the new one knows')
   assert.equal((await receipt(lin, id))['instead'].ref, three.ref); assert.equal((await answers(id)).length, 1, 'nothing was written over the old answer'); assert.equal((await answers(id))[0]!['ref'], ref)
+})
+test('the receipt names the version of then and the one of now, and one yes keeps what was confirmed then', async () => {
+  const lin = await someone(), k = kind(), id = await leaves(lin, k, '急单另收多少？'), p = price(k, '急单另收 80 元'), one = await submit(amy, { ...p, answers: { question_id: id, version: 1 } })
+  const first = await receipt(lin, id); assert.equal(first['entries'].at(-1).text, '急单另收 80 元'); assert.equal(first['entries'].at(-1).note, undefined); assert.equal(first['answered_with'], undefined, 'it is the one in ref'); w.advance(1)
+  const two = await submit(amy, next(p, one.ref, '急单另收 95 元')), mine = await receipt(lin, id)
+  assert.equal(mine['message'], `当时的答复是“${k} 的费用”（第 1 版），现在已经不再有效。现在请用“${k} 的费用”（第 2 版）。`); assert.equal(mine['answered_with'], one.ref); assert.equal(mine['instead'].ref, two.ref); assert.equal(mine['ref'], null)
+  assert.equal(mine['entries'].at(-1).text, '急单另收 80 元'); assert.match(mine['entries'].at(-1).note, /不再有效/, 'never the old figure without saying so')
+  // Answered anew, the first answer stays among what was said, and still says that it is over.
+  w.advance(1); await answer(amy, id, (await row(id))['version'], { outcome: 'already_answered', ref: two.ref }); const [, then, now] = (await receipt(lin, id))['entries']; assert.equal(then.text, '急单另收 80 元'); assert.match(then.note, /不再有效/); assert.equal(now.note, undefined)
+  await lin.call('withdraw_question', { question_id: id }); assert.deepEqual((await answers(id)).map((x) => x['text']), [null, null])
+})
+test('what was confirmed then is not kept in sight after a leak, nor after a question of rights', async () => {
+  const lin = await someone()
+  for (const reason of ['leaked_content', 'rights_problem']) {
+    const k = kind(), id = await leaves(lin, k, '急单另收多少？'), one = await submit(amy, { ...price(k, '急单另收 81 元'), answers: { question_id: id, version: 1 } }); w.advance(1); await (await desk(amy)).call('suspend_version', { ref: one.ref, reason })
+    const mine = await receipt(lin, id); assert.doesNotMatch(JSON.stringify(mine), /81|当时/); assert.equal(mine['answered_with'], undefined); assert.equal(mine['message'], '已处理，目前没有你能查看的方法。'); await lin.call('withdraw_question', { question_id: id })
+  }
+})
+test('whoever was sent to the new one hears it when that one ends as well', async () => {
+  const lin = await someone(), stop = (ref: string) => stops(amy, { ref, reason: 'wrong_content', why: '又错了' })
+  const a = await asked(lin); w.advance(1); await receipt(lin, a.id); w.advance(1); const two = await submit(amy, next(a.p, a.ref, '95 元')); w.advance(1); assert.equal((await receipt(lin, a.id))['instead'].ref, two.ref); assert.deepEqual(await heard(lin), [])
+  w.advance(1); await stop(two.ref); assert.deepEqual((await heard(lin)).map((x) => x['ref']), [a.id]); const mine = await receipt(lin, a.id); assert.equal(mine['instead'], undefined); assert.match(mine['message'], /不再有效.*再问/); assert.deepEqual(await heard(lin), [], 'once')
+  // The one of then was never stopped, only set aside, because the newer one was wrong.
+  const k = kind(), name = k.replace('_', '-'), id = await leaves(lin, k, '怎么收？'), ref = await put(w, `${name}@1`, { about: about(k) }); await answer(amy, id, 1, { outcome: 'already_answered', ref, text: '照第三步' }); w.advance(1); await receipt(lin, id); w.advance(1)
+  await put(w, `${name}@2`, { about: about(k) }); await w.sql(`UPDATE asset_versions SET verified_at=$2 WHERE asset_id=$1 AND revision=2`, [name, w.clock]); assert.equal((await receipt(lin, id))['instead'].ref, `${name}@2`); w.advance(1); await stop(`${name}@2`)
+  assert.deepEqual((await heard(lin)).map((x) => x['ref']), [id]); const then = await receipt(lin, id); assert.match(then['message'], /当时的答复.*第 1 版.*不再有效/); assert.equal(then['answered_with'], ref); assert.equal(then['entries'].at(-1).text, '照第三步'); assert.match(then['entries'].at(-1).note, /不再有效/); assert.deepEqual(await heard(lin), [])
+})
+test('they hear it as well when the version of then is brought back', async () => {
+  const lin = await someone(), k = kind(), name = k.replace('_', '-'), id = await leaves(lin, k, '怎么收？'), ref = await put(w, `${name}@1`, { about: about(k), keeper: 'mei' }); await answer(amy, id, 1, { outcome: 'already_answered', ref }); w.advance(1); await receipt(lin, id); w.advance(1)
+  await put(w, `${name}@2`, { about: about(k), keeper: 'mei' }); await w.sql(`UPDATE asset_versions SET verified_at=$2 WHERE asset_id=$1 AND revision=2`, [name, w.clock]); await receipt(lin, id); w.advance(1); await stops(mei, { ref: `${name}@2`, reason: 'wrong_content', why: '新版错了', go_back_to: ref })
+  assert.deepEqual((await heard(lin)).map((x) => x['ref']), [id]); const mine = await receipt(lin, id); assert.equal(mine['ref'], ref); assert.equal(mine['instead'], undefined); assert.match(mine['message'], /已经停用.*请用这一版/); assert.deepEqual(await heard(lin), [])
+})
+test('the limits told are those of the version they are sent to', async () => {
+  const lin = await someone(), a = await asked(lin); w.advance(1); await receipt(lin, a.id); w.advance(1); await submit(amy, next(a.p, a.ref, '95 元', { applicability: { ...a.p['applicability'], languages: ['ja'], markets: ['JP'] } }))
+  const mine = await receipt(lin, a.id); assert.ok(mine['instead']); assert.deepEqual(mine['limits'], ['仅限语言：ja', '仅限市场：JP'])
+  const s = await startTestService(w); try { const own = await readerOf(s, 'zh')(lin.user.slice(5)), page = main(await own.open(`/do/question/${a.id}`)); assert.match(page, /仅限语言：/); assert.match(page, /ja/); assert.match(page, /第 1 版/) } finally { await s.close() }
+})
+test('an answer that comes while they are reading stays unread', async () => {
+  const lin = await someone(), { id } = await asked(lin), other = await w.admin.connect(); w.advance(1); let reads: Promise<Obj>
+  try { await other.query('BEGIN'); await other.query(`UPDATE questions SET version=version+1, asker_read_at=NULL WHERE question_id=$1`, [id]); reads = receipt(lin, id); await new Promise((r) => setTimeout(r, 400)); await other.query('COMMIT') } finally { other.release() }
+  await reads!; assert.equal((await row(id))['asker_read_at'], null)
 })
 test('nothing is said twice to whoever used the old one', async () => {
   const lin = await someone()
