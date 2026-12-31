@@ -50,8 +50,9 @@ export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' |
   if (!(op.allow ?? ['member']).some((x) => org.permissions.has(x))) fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
   refuseNewLearning(env, op, approved ? undefined : input)
   if (op.sensitive && !org.trusted) notByAgent(env, op, input)
-  if (op.write && shut.writes_paused && !op.allowWhenPaused) throw paused()
-  if (op.write && !op.allowWhenPaused && await isFull(env, tx, org.id))
+  const writes = op.write && (approved || !op.reads?.((input ?? {}) as Record<string, unknown>))
+  if (writes && shut.writes_paused && !op.allowWhenPaused) throw paused()
+  if (writes && !op.allowWhenPaused && await isFull(env, tx, org.id))
     throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
 }
 
@@ -247,12 +248,13 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       began = true
       const intentId = op.confirm ? opts.intentId : undefined
       const ctx = await authorize(env, tx, principal, op, input, requestId, seen, intentId !== undefined)
-      if (!goesOn(op)) await refuseWhenStopped(tx)
+      const reads = intentId === undefined && !!op.reads?.((input ?? {}) as Record<string, unknown>)
+      if (!reads && !goesOn(op)) await refuseWhenStopped(tx)
       if (intentId === undefined) {
         const problems = validate(op.input, input)
         if (problems.length) fail('INVALID', '输入格式不正确。', { problems: problems.slice(0, MOST_PROBLEMS), ...(problems.length > MOST_PROBLEMS ? { more_problems: problems.length - MOST_PROBLEMS } : {}) })
       }
-      if (!op.write || op.explains?.(input)) return op.handler(ctx, input)
+      if (!op.write || reads || op.explains?.(input)) return op.handler(ctx, input)
       if (op.repeatable) {
         const out = await op.handler(ctx, input)
         await ctx.audit(op.name, null)

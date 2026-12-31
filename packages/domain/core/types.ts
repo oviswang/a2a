@@ -146,6 +146,8 @@ export interface Op<I = any, O = any> {
   lookup?: (input: Record<string, unknown>) => { unanswered: string; all?: number; work?: number; each?: number }
   /** On a write, from input that fits its schema: this call only asks what a real one has to hold. It writes nothing, so it leaves no line and needs no key. */
   explains?: (input: I) => boolean
+  /** On a write: with this input, which is not checked yet, the call only reads. So it goes on where reading does, during a pause and a write stop too, leaves no line and needs no key. */
+  reads?: (input: I) => boolean
   /** Not listed over MCP (e.g. raw file import). Still reachable over HTTP. */
   httpOnly?: boolean
   /**
