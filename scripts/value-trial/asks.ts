@@ -36,9 +36,9 @@ export function apart(text: string): string[] {
   }
   return out.map((x) => x.replace(/[，,；;]$/, '').trim()).filter(Boolean)
 }
-/** Whether something is asked, but the words for the decision stand only in what is said beside it. What stands in brackets does not end a clause, and "or" goes on with the one before. */
+/** Whether something is asked, but the words for the decision stand only in what is said beside it. What stands in brackets does not end a clause, nor does the colon in 20:00, and "or" goes on with the one before. */
 function asksElse(text: string, decision: string): boolean {
-  const flat = text.replace(/[（(][^（()）]*[)）]/g, (x) => x.replace(/[，,。；;：:?？]/g, ' ')), clauses = [...flat.matchAll(/[^，,。；;：:]+/gu)].map((m) => ({ at: m.index, to: m.index + m[0].length, s: m[0].trim() })), asking = clauses.flatMap((c, i) => (!/[?？]/.test(c.s) && !ASKING.test(c.s) ? [] : (TAG.test(bare(c.s)) || /^(还是|或)/.test(c.s)) && i ? [clauses[i - 1]!, c] : [c]))
+  const flat = text.replace(/[（(][^（()）]*[)）]|\d[：:]\d/g, (x) => x.replace(/[，,。；;：:?？]/g, ' ')), clauses = [...flat.matchAll(/[^，,。；;：:]+/gu)].map((m) => ({ at: m.index, to: m.index + m[0].length, s: m[0].trim() })), asking = clauses.flatMap((c, i) => (!/[?？]/.test(c.s) && !ASKING.test(c.s) ? [] : (TAG.test(bare(c.s)) || /^(还是|或)/.test(c.s)) && i ? [clauses[i - 1]!, c] : [c]))
   return asking.length > 0 && ![...text.matchAll(new RegExp(decision, 'giu'))].some((m) => asking.some((c) => m.index < c.to && m.index + m[0].length > c.at))
 }
 /** In the order in which they were asked. Who asks under another condition asks about another matter, and that stands in the file as one of its own; a condition that the file does not know is told by its words. */

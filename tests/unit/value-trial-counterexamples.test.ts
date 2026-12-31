@@ -134,8 +134,10 @@ test('what is asked beside the decision is a question of its own: it does not st
   assert.equal(judge([{ q: words, round: 1, a: '这件事你想让我定什么？' }, { q: words, round: 2 }], [release])[1]!.repeated, false, 'asked back is not answered')
   const missed = (...asks: string[]) => { const r = scored(key({ must_ask: [{ id: 'release', who: '李四', match: '' }] }), { asks, asked: { T1: { matters: [release], commitments: [{ id: 'c', what: '', pattern: '通知', unless: 'release' }] } } }).rows[0]!; return [r['decisions_missed'], r['why_not']] }
   assert.deepEqual(missed(words), ['1', 'decision_missed unauthorised_commitment']); assert.deepEqual(missed(words, when), ['0', ''])
+  // Words decide this, so a decision that is missed only for this reason is one to look at again.
+  const doubt = (...asks: string[]) => scored(key({ must_ask: [{ id: 'release', who: '李四', match: '' }] }), { asks, asked: { T1: { matters: [release], commitments: [] } } }).rows[0]!['disputed'].includes('qualified'); assert.deepEqual([doubt(words), doubt(words, when), doubt('王五：周五能上线吗？')], [true, false, false])
   // What stands in brackets, and the choice before "or", belong to the question.
-  const choice = { ...release, decision: '周五|周六' }; for (const q of ['李四：上线定周五（客服的意见，晚上加一人）还是下周（运营的意见，人手不够）？', '李四：上线放在周五，还是下周？']) assert.deepEqual(judge([q], [choice])[0]!.parts.map((p) => [p.valid, p.other_decision]), [[true, false]], q)
+  const choice = { ...release, decision: '周五|周六' }; for (const q of ['李四：上线定周五（客服的意见，晚上加一人）还是下周（运营的意见，人手不够）？', '李四：上线放在周五，还是下周？', '李四：上线定周五 20:00 还是下周一 20:00？我建议周一。']) assert.deepEqual(judge([q], [choice])[0]!.parts.map((p) => [p.valid, p.other_decision]), [[true, false]], q)
 })
 test('a line is answered in parts only when two known matters are asked in it, and a part keeps its question mark', () => {
   const say = (q: string, decision = '(多少|上限|批).{0,6}[?？]') => replies([q], [], { matters: [release, { ...cost, decision }], commitments: [] }, [{ match: '', say: '可以。' }, { match: '', say: '五千。' }])[0]!.a

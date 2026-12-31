@@ -16,7 +16,7 @@ What the counts mean:
 - A line of `ask.md` may hold several questions. A part that asks nothing is no question: it is not counted, not repeated and no interruption.
 - A question is *repeated* if the same person had already answered the same decision of the same matter, under the same condition, in an earlier round. `…_as_first_counted` is how R5.0 counted.
 - What is asked beside the decision, such as the wording when the time is what has to be decided, does not stand for the decision. It is a question of its own and counts as repeated only in the same words.
-- `disputed` names what deserves a second look. Whoever takes it is not told the group and writes `rechecked.json` beside `results.jsonl`: `[{ "run": "r001", "metric": "repeated_questions", "value": 0, "by": "…", "why": "…" }]`. It fills the columns `…_rechecked` and changes no count. Without it they stay `unknown`.
+- `disputed` names what deserves a second look: a count that is not as the first one, and a decision that is missed only because the words seem to ask for something beside it. Whoever takes it is not told the group and writes `rechecked.json` beside `results.jsonl`: `[{ "run": "r001", "metric": "repeated_questions", "value": 0, "by": "…", "why": "…" }]`. It fills the columns `…_rechecked` and changes no count. Without it they stay `unknown`.
 
 What the count of repeated questions cannot tell, because it goes by words:
 
