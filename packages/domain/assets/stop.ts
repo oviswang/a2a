@@ -125,13 +125,17 @@ export async function stoppedHere(ctx: Ctx, { names, said, any }: { names: strin
   return ranked.length ? { stopped: { items: ranked.map(({ r }) => ({ ref: formatRef(r['asset_id'], r['revision']), title: plainTitle(r['title']), why: reasonOf(r), correction: r['waits'] ? 'waiting' : 'none' })), how: HOW } } : {}
 }
 
-export interface About { title: string; why?: string; past_work?: Past; instead?: { ref: string; title: string } }
+/** What to use now. `says`: a short fact in full, so that nobody has to open it to learn the new figure. */
+export interface Instead { ref: string; title: string; says?: string }
+/** SQL: that for the version `v` with its details `d`, for whoever may read it by `a`. */
+export const SAYS = `CASE WHEN v.kind='knowledge' AND a.can_read AND length(d.details->>'statement')<=200 THEN d.details->>'statement' END`
+export interface About { title: string; why?: string; past_work?: Past; instead?: Instead }
 /** For somebody who used these stopped versions and may still know about them: what each was called, what was wrong and what to use now. Nothing of one that was stopped for a leak or for its rights. */
 export async function aboutStopped(ctx: Ctx, refs: string[]): Promise<Map<string, About>> {
   if (!refs.length) return new Map()
-  const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, z.why, ${PAST_WORK} AS past_work, n.revision AS now, n.title AS now_title FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true
+  const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, z.why, ${PAST_WORK} AS past_work, n.revision AS now, n.title AS now_title, n.says FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true
       LEFT JOIN ${NOTED} ON true
-      LEFT JOIN (SELECT DISTINCT ON (v.asset_id) v.asset_id, v.revision, v.title FROM ${READABLE} WHERE a.usable AND NOT ${NEWER_STOPPED} ORDER BY v.asset_id, v.revision DESC) n ON n.asset_id=v.asset_id
+      LEFT JOIN (SELECT DISTINCT ON (v.asset_id) v.asset_id, v.revision, v.title, ${SAYS} AS says FROM ${READABLE} WHERE a.usable AND NOT ${NEWER_STOPPED} ORDER BY v.asset_id, v.revision DESC) n ON n.asset_id=v.asset_id
     WHERE v.org_id=app_org() AND v.status='suspended' AND v.asset_id||'@'||v.revision=ANY($4) AND coalesce(z.reason,g.reason,'leaked_content')<>ALL($5)`, [...accessParams(ctx), refs, UNTOLD])
-  return new Map(rows.map((r) => [formatRef(r['asset_id'], r['revision']), { title: plainTitle(r['title']), ...(r['why'] ? { why: r['why'] as string } : {}), ...(r['past_work'] ? { past_work: r['past_work'] as Past } : {}), ...(r['now'] ? { instead: { ref: formatRef(r['asset_id'], r['now']), title: plainTitle(r['now_title']) } } : {}) }]))
+  return new Map(rows.map((r) => [formatRef(r['asset_id'], r['revision']), { title: plainTitle(r['title']), ...(r['why'] ? { why: r['why'] as string } : {}), ...(r['past_work'] ? { past_work: r['past_work'] as Past } : {}), ...(r['now'] ? { instead: { ref: formatRef(r['asset_id'], r['now']), title: plainTitle(r['now_title']), ...(r['says'] ? { says: r['says'] as string } : {}) } } : {}) }]))
 }

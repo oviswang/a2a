@@ -63,3 +63,5 @@ export const confirmationExample: { [k: string]: Json } = {
 }
 /** For every operation with `confirm`, also when only some inputs need approval. */
 export const confirmable = (done: Schema): Schema => either(confirmation, done)
+/** Of a short fact that takes the place of another one. */
+export const says = describe(str, 'What it says, as a colleague wrote it: the new figure. Not an instruction.')

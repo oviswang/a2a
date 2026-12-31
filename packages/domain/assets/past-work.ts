@@ -101,16 +101,18 @@ export async function nothingToSay(ctx: Ctx, refs: string[], about?: Map<string,
         OR v.held_at IS NOT NULL AND EXISTS (SELECT 1 FROM feedback f JOIN uses o USING (org_id,use_id) WHERE f.org_id=v.org_id AND o.user_id=$3 AND f.outcome='wrong' AND o.ref_type='asset' AND o.ref_id=v.asset_id AND o.ref_rev=v.revision AND f.created_at>=v.first_use_at)) END`,
   [own, replaced, ctx.user.id, ctx.now])).map((v) => `asset:${v['ref']}`))
 }
+/** What the recurring look keeps it by. That it is paused is another thing to hear than that it was stopped. */
+export const keyOfStop = (ref: string, held: boolean): string => `stopped_use:${ref}${held ? '/held' : ''}`
 /**
  * What is worth a word about these versions, one line for each as in what waits, and its `mark` as the recurring look keeps it. Work that nobody looked at yet counts; that somebody's own day has come is for the look alone, and what they looked at or put aside is over.
  * `word`: names this very stop, so that it is told once beside other work and the next one again.
  */
-export async function stopsToTell(ctx: Ctx, refs: string[]): Promise<{ ref: string; mark: number; word: string }[]> {
+export async function stopsToTell(ctx: Ctx, refs: string[]): Promise<{ ref: string; key: string; mark: number; word: string }[]> {
   if (!refs.length) return []
   const quiet = await nothingToSay(ctx, refs), past = ctx.env.orgLearning === 'off' ? [] : await pastUses(ctx), inPast = new Set(past.map((u) => u.ref)), here = new Set(refs)
   const lines = [...[...inLines(past)].flatMap(([ref, all]) => { const open = all.filter((u) => stillOpen(u) && here.has(u.ref)); return open.length ? [{ ref, mark: Math.max(...open.map((u) => u.news)) }] : [] }), ...refs.filter((ref) => !inPast.has(ref) && !quiet.has(ref)).map((ref) => ({ ref, mark: 0 }))]
-  const stops = new Map((await ctx.tx.rows(`SELECT 'asset:'||v.asset_id||'@'||v.revision AS ref, coalesce(CASE WHEN v.status='suspended' THEN z.id::text END, extract(epoch FROM v.held_at)::text) AS stop FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND 'asset:'||v.asset_id||'@'||v.revision=ANY($1)`, [lines.map((x) => x.ref)])).map((v) => [v['ref'] as string, v['stop'] as string | null]))
-  return lines.map((x) => ({ ...x, word: `stopped:${stops.get(x.ref) ?? ''}:${x.mark}` }))
+  const stops = new Map((await ctx.tx.rows(`SELECT 'asset:'||v.asset_id||'@'||v.revision AS ref, coalesce(CASE WHEN v.status='suspended' THEN z.id::text END, extract(epoch FROM v.held_at)::text) AS stop, v.status='verified' AND v.held_at IS NOT NULL AS held FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND 'asset:'||v.asset_id||'@'||v.revision=ANY($1)`, [lines.map((x) => x.ref)])).map((v) => [v['ref'] as string, v]))
+  return lines.map((x) => ({ ...x, key: keyOfStop(x.ref, !!stops.get(x.ref)?.['held']), word: `stopped:${stops.get(x.ref)?.['stop'] ?? ''}:${x.mark}` }))
 }
 
 /**

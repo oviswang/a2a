@@ -28,8 +28,8 @@ await submit(amy, price('studio_day', '场地费每天 80 元'))
 
 test('an answer to a question: the look tells it, and the work an hour later does not', async () => {
   const lin = await someone(), k = kind(); await look(lin); const id = await leaves(lin, k, '急单另收多少？'), told = await days(lin, 4, { each: async (d) => { if (d === 1) await answer(amy, id, 1, { outcome: 'no_conclusion', text: '还没有定' }) } })
-  assert.deepEqual(told, ['1 look own_answer'])
-  const [x] = await heard(lin); assert.deepEqual([x!['answer'], x!['answer_text']], ['目前还没有现成的方法。', '还没有定'], 'with what was answered, so that nobody has to ask for it')
+  assert.deepEqual(told, ['1 look own_answer']); assert.deepEqual(await heard(lin), [], 'nor does it wait for them any more')
+  await answer(amy, id, (await row(id))['version'], { outcome: 'no_conclusion', text: '下周定' }); w.advance(1); const [x] = await heard(lin); assert.deepEqual([x!['answer'], x!['answer_text']], ['目前还没有现成的方法。', '下周定'], 'with what was answered, so that nobody has to ask for it')
 })
 test('an answer that was read already is not told beside the next lookup', async () => {
   const lin = await someone(), id = await leaves(lin, kind(), '急单另收多少？'); await answer(amy, id, 1, { outcome: 'decided', text: '这次免收' }); w.advance(1); await receipt(lin, id); w.advance(1)
@@ -58,7 +58,7 @@ test('once the date has passed it is said, and whoever was asked is not reminded
 test('an unread answer is told although its version ended and they had used that one', async () => {
   const lin = await someone(), k = kind(), p = price(k, '80 元'), { ref } = await submit(amy, p); await look(lin); await lin.call('report_use', { ref, purpose: 'internal_production', task_alias: 'demo-price', explicit: true })
   const id = await leaves(lin, k, '周末也一样吗？'); await answer(amy, id, 1, { outcome: 'already_answered', ref, text: '周末也一样，按这个收。' }); w.advance(1); const two = await submit(amy, next(p, ref, '95 元')); w.advance(1)
-  const items = await look(lin); assert.deepEqual(items.map((x) => x['kind']).sort(), ['own_answer', 'stopped_use']); const x = items.find((i) => i['kind'] === 'own_answer')!; assert.match(x['why'], /有答复了/); assert.match(x['answer'], /不再有效。现在请用/); assert.equal(x['answer_text'], undefined, 'an old figure never stands without what holds now'); assert.equal(x['instead'].ref, two.ref)
+  const [x, ...more] = await look(lin); assert.ok(x); assert.deepEqual([x['kind'], more], ['stopped_use', []], 'one matter, one item'); assert.match(x['why'], /已经停用.*有答复了/); assert.match(x['url'], new RegExp(`question/${id}`)); assert.match(x['answer'], /不再有效。现在请用/); assert.equal(x['answer_text'], undefined, 'an old figure never stands without what holds now'); assert.equal(x['instead'].ref, two.ref)
   w.advance(1); await receipt(lin, id); assert.deepEqual(await heard(lin), [], 'read once, the end of the version is told only as that of what they used')
 })
 test('a better way is told to nobody who did not ask, a changed fact is, and nothing for ever', async () => {

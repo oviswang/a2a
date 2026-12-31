@@ -53,7 +53,7 @@ test('the recurring look tells an answer once, and again when it changed', async
 test('80 becomes 95: what was decided then stays, and what holds now stands beside it', async () => {
   const lin = await someone()
   const { k, id, p, ref } = await asked(lin); w.advance(1); await receipt(lin, id); w.advance(1); const two = await submit(amy, next(p, ref, '95 元')); assert.deepEqual((await heard(lin)).map((x) => x['ref']), [id])
-  const mine = await receipt(lin, id); assert.equal(mine['status'], 'answered'); assert.equal(mine['ref'], null); assert.deepEqual(mine['instead'], { ref: two.ref, title: `${k} 的费用` }); assert.match(mine['message'], /当时的答复.*不再有效.*现在请用/); assert.equal(mine['entries'].at(-1).outcome, 'already_answered'); assert.deepEqual(await heard(lin), [])
+  const mine = await receipt(lin, id); assert.equal(mine['status'], 'answered'); assert.equal(mine['ref'], null); assert.deepEqual(mine['instead'], { ref: two.ref, title: `${k} 的费用`, says: '95 元' }); assert.match(mine['message'], /当时的答复.*不再有效.*现在请用/); assert.equal(mine['entries'].at(-1).outcome, 'already_answered'); assert.deepEqual(await heard(lin), [])
   w.advance(1); const three = await submit(amy, next(p, two.ref, '99 元')); assert.deepEqual((await heard(lin)).map((x) => x['ref']), [id], 'a second correction is told as well'); w.advance(1); assert.equal((await lin.call('get_version', { ref: three.ref })).usable, true); assert.deepEqual(await heard(lin), [], 'whoever read the new one knows')
   assert.equal((await receipt(lin, id))['instead'].ref, three.ref); assert.equal((await answers(id)).length, 1, 'nothing was written over the old answer'); assert.equal((await answers(id))[0]!['ref'], ref)
 })

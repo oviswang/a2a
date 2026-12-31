@@ -29,11 +29,11 @@ test('kind 1, a wrong method kept in good faith: whoever used it pauses it, its 
   const after = await h.mornings(7); assert.ok(after['zhou'] && after['yang']); assert.equal(after['lin'], undefined); const m = (await xin.works(k, 'x1'))!; assert.deepEqual([m.ref, m.made], [two, HIGH])
   await yang.looksBack(y.use_id, 'corrected'); assert.deepEqual([await finished(yang, one), await finished(zhou, one)], [[['y1', 'corrected']], [['z1', null]]], 'one says it for their own work only'); assert.equal((await zhou.raw('my_affected_uses', { use_id: y.use_id }))['code'], 'NOT_FOUND'); assert.ok(z); await h.staysHere(k); h.told('E09-1')
 })
-test('kind 1: one wrong method is one thing to look at for each piece of work, and one word about it', { todo: 'closing the doubt counts as a correction, so the same work is asked about twice under two checks, and a second line comes' }, async () => {
+test('kind 1: one wrong method is one thing to look at for each piece of work, and one word about it', async () => {
   const { h, p, one, y, says } = await wellMeant(), { lin, yang } = h; await says(); await lin.yes('prepare_share', then(p, one, HIGH, BLUR)); const heard = await hears(h, 7, 'yang'); await yang.looksBack(y.use_id, 'corrected'); const left = await yang.call('my_affected_uses')
   assert.deepEqual([heard.length, left['to_recheck'].flatMap((u: Obj) => u['corrections'].map((c: Obj) => `${c['changed']}, answered: ${c['looked_at']}`)), (await yang.waits()).length], [1, [], 0], JSON.stringify(heard))
 })
-test('kind 1: a doubt that turned out to be none is not told as a correction', { todo: 'whoever used it is told that it was corrected and to look whether work has to be done again, though nothing was changed' }, async () => {
+test('kind 1: a doubt that turned out to be none is not told as a correction', async () => {
   const { h, one, says } = await wellMeant(); await says(); await h.mornings(1); await h.lin.yes('resume_held_version', { ref: one, reason: '又试了两台手机，没有糊' }); assert.doesNotMatch(JSON.stringify(await h.mornings(3)), /corrected/)
 })
 test('kind 1: while it is paused, whoever used it reads which method it is and why, and whoever is new to it is told not to do just that', { todo: 'the title is the bare id without a reason, whoever reported it is told of it as well, and the lookup of somebody new says nothing' }, async () => {

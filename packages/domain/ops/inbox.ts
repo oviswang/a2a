@@ -10,10 +10,10 @@ import { readCursor, writeCursor, input } from '#domain/assets/common.ts'
 import { unattended } from '#domain/assets/proposals.ts'
 import { toHear } from '#domain/answers.ts'
 import { followAmong, stoppedAmong } from '#domain/attention.ts'
-import { inLines, nothingToSay, pastUses, stillOpen, unsure } from '../assets/past-work.ts'
+import { inLines, keyOfStop, nothingToSay, pastUses, stillOpen, unsure } from '../assets/past-work.ts'
 import { aboutStopped } from '../assets/stop.ts'
 import { requestsHere, saysNews } from '#domain/requests.ts'
-import { linesOf, offerOnce, toTell, type Waiting } from '#domain/reminders.ts'
+import { linesOf, offerOnce, toldByLook, toTell, type Waiting } from '#domain/reminders.ts'
 import { becameHere, reportsHere, waitingFor } from '#domain/waiting.ts'
 import { recheckAmong, type Correction, type State } from './learning.ts'
 
@@ -28,6 +28,8 @@ const ORDER: Group[] = ['decide', 'act', 'waiting'], DUTY: Duty[] = ['yours', 'c
 const keys = new WeakMap<Item, string>(), keyOf = (x: Item): string => keys.get(x) ?? `${x.kind}:${x.ref}`
 /** One item can be news for more than one reason, each told once and by itself: work never looked at, the day that they named, a version that can be used since. `say`: the words for those of them that are told now. */
 const several = new WeakMap<Item, { keys: string[]; say: (told: (key: string) => boolean) => string }>(), keysOf = (x: Item): string[] => several.get(x)?.keys ?? [keyOf(x)]
+/** Told by the recurring look, and nothing is left to do about it: only the look needs it still, to know that it was told and to tell it again should that answer have been lost. */
+const over = new WeakSet<Item>(), NO_PAGE = 'none'
 const AGAIN = { day: '你上次说还不能判断，现在到了你定的日子，可以再看一次', fix: '你上次说还不能判断，现在有了可以用的改正版，可以再看一次', both: '你上次说还不能判断，现在到了你定的日子，也有了可以用的改正版，可以再看一次' }
 const OTHERS = { day: (n: number) => `另外有 ${n} 件你上次说还不能判断，现在到了你定的日子，可以再看一次`, fix: (n: number) => `另外有 ${n} 件你上次说还不能判断，现在有了可以用的改正版，可以再看一次`, both: (n: number) => `另外有 ${n} 件你上次说还不能判断，现在到了你定的日子，也有了可以用的改正版，可以再看一次` }
 /** Many more than anybody can have waiting. Beyond it the answer says that it is not complete, instead of leaving something out without a word. */
@@ -36,7 +38,9 @@ const HEARD = { answer: '你留下的问题有答复了', replaced: '你得到�
   paused: '你得到的答复现在暂停，等负责人看过，请先不要使用', elsewhere: '你得到的答复现在暂停，等负责人看过，请先用另一版', resumed: '你得到的答复暂停过，现在又可以使用' }
 
 export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: boolean; marks: Marks }> {
-  const me = ctx.user.id, w = await waitingFor(ctx, MOST), out: Item[] = [], marks: Marks = new Map(), at = (page: string) => doUrl(ctx.env, page)
+  const me = ctx.user.id, w = await waitingFor(ctx, MOST), out: Item[] = [], marks: Marks = new Map(), at = (page: string) => (page === NO_PAGE ? '' : doUrl(ctx.env, page))
+  /** Where somebody reads what to use now. No page lists finished work, so without such a version there is none to open. */
+  const page = (now: { ref: string } | null | undefined): string => (now ? `version/${now.ref.replace(/^asset:/, '')}` : NO_PAGE)
   const kept = new Set((await ctx.tx.rows('SELECT asset_id FROM assets WHERE org_id=app_org() AND maintainer_id=$1', [me])).map((a) => a['asset_id'] as string)), mine = (ref: string): boolean => kept.has(parseRef(ref)!.id)
   const left = new Set((await ctx.tx.rows(`SELECT asset_id FROM assets a WHERE org_id=app_org() AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=a.org_id AND m.user_id=a.maintainer_id AND m.status='active')`)).map((a) => a['asset_id'] as string)), nobodys = (ref: string): boolean => left.has(parseRef(ref)!.id)
   const named = new Map((w.proposals.length ? await ctx.tx.rows('SELECT submission_id, asset_id, reviewer_id FROM submissions WHERE org_id=app_org() AND submission_id=ANY($1)', [w.proposals.map((p) => p.id)]) : []).map((s) => [s['submission_id'] as string, s]))
@@ -76,25 +80,35 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
         const o = open.length && told(key), d = days.length && told(`${key}/day`), f = fixes.length && told(`${key}/fix`), again = d && f ? 'both' : f ? 'fix' : 'day', n = new Set([...(d ? days : []), ...(f ? fixes : [])]).size
         return !o ? AGAIN[again] : [instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', `你有 ${open.length} 件做完的工作用过它，可以看看要不要改`, ...(n ? [OTHERS[again](n)] : [])].join('。')
       }
-      act('stopped_use', ref, title, say(() => true), ''); const item = Object.assign(out.at(-1)!, more), keys: string[] = [], told = (k: string, mark: number, news: string) => { keys.push(k); marks.set(k, { mark, news }) }
+      act('stopped_use', ref, title, say(() => true), page(instead)); const item = Object.assign(out.at(-1)!, more), keys: string[] = [], told = (k: string, mark: number, news: string) => { keys.push(k); marks.set(k, { mark, news }) }
       // Each mark only goes up: with a later stop that asks about this work, with a later day, and with a later answer that waits for a version.
       if (open.length) told(key, Math.max(...open.map((u) => u.news)), item.why)
       if (days.length) told(`${key}/day`, Math.max(...days.map((u) => Date.parse(u.looked_at!.look_again!) / 86_400_000)), AGAIN.day)
       if (fixes.length) told(`${key}/fix`, Math.max(...fixes.map((u) => u.answer)), AGAIN.fix)
       several.set(item, { keys, say })
-    } else if (aside.length) { const day = aside.flatMap((u) => u.looked_at!.look_again ?? []).sort()[0]; wait('stopped_use', ref, title, day ? `你说过还不能判断，定在 ${day} 再看` : '你说过还不能判断，先放在这里，不会催你', ''); Object.assign(out.at(-1)!, more) }
+    } else if (aside.length) { const day = aside.flatMap((u) => u.looked_at!.look_again ?? []).sort()[0]; wait('stopped_use', ref, title, day ? `你说过还不能判断，定在 ${day} 再看` : '你说过还不能判断，先放在这里，不会催你', page(instead)); Object.assign(out.at(-1)!, more) }
   }
   const quiet = await nothingToSay(ctx, ended.map((u) => u.ref), about), others = ended.filter((u) => !looked.has(u.ref) && !quiet.has(u.ref)), paused = new Map((others.length ? await ctx.tx.rows(`SELECT 'asset:'||asset_id||'@'||revision AS ref, title FROM asset_versions WHERE org_id=app_org() AND 'asset:'||asset_id||'@'||revision=ANY($1) AND status='verified' AND held_at IS NOT NULL`, [others.map((u) => u.ref)]) : []).map((v) => [v['ref'] as string, plainTitle(v['title'])]))
   for (const u of others) {
     const a = about.get(u.ref.slice(6)), held = paused.get(u.ref)
-    act('stopped_use', u.ref, a?.title ?? held ?? u.ref, held ? '有同事说你用过的这个方法不对，已经暂停，等负责人看过。请先不要继续使用' : !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', '')
-    if (a) Object.assign(out.at(-1)!, { ...(a.why ? { wrong: a.why } : {}), ...(a.instead ? { instead: a.instead } : {}) })
+    act('stopped_use', u.ref, a?.title ?? held ?? u.ref, held ? '有同事说你用过的这个方法不对，已经暂停，等负责人看过。请先不要继续使用' : !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', page(a?.instead))
+    keys.set(out.at(-1)!, keyOfStop(u.ref, !!held)); if (a) Object.assign(out.at(-1)!, { ...(a.why ? { wrong: a.why } : {}), ...(a.instead ? { instead: a.instead } : {}) })
   }
-  // What became of an answer, until they looked. Whoever has read it and used the version whose end it is about has been told of that above.
-  for (const h of await toHear(ctx)) if (h.unread || !h.ended.some((ref) => ended.some((u) => u.ref === `asset:${ref}`))) {
-    act('own_answer', h.id, w.asked.find((q) => q.id === h.id)?.text ?? h.id, HEARD[h.what], `question/${h.id}`)
-    Object.assign(out.at(-1)!, { answer: h.answer, ...(h.words ? { answer_text: h.words } : {}), ...(h.instead ? { instead: h.instead } : {}) })
-    marks.set(`own_answer:${h.id}`, { mark: h.mark, news: HEARD[h.what] })
+  // What became of an answer, until they looked or the recurring look told it. Whoever has read it and used the version whose end it is about has been told of that above.
+  const told = await toldByLook(ctx, true)
+  for (const h of await toHear(ctx, told)) {
+    const key = `own_answer:${h.id}`, before = told.get(key)?.mark, used = h.ended.some((ref) => ended.some((u) => u.ref === `asset:${ref}`)), more = { answer: h.answer, ...(h.words ? { answer_text: h.words } : {}), ...(h.instead ? { instead: h.instead } : {}) }; if (!h.unread && before === undefined && used) continue
+    marks.set(key, { mark: h.mark, news: HEARD[h.what] })
+    // One matter, one item: what they used has ended, and it is what their question was answered with, or the same one takes its place.
+    const item = out.find((x) => x.kind === 'stopped_use' && x.group === 'act' && (h.ended.some((ref) => x.ref === `asset:${ref}`) || !!h.instead && x.instead?.ref === h.instead.ref))
+    if (item) {
+      const { why } = item, was = several.get(item) ?? { keys: [keyOf(item)], say: () => why }
+      const say = (now: (key: string) => boolean): string => { const rest = was.keys.some(now); return [...(rest || !now(key) ? [was.say(rest ? now : () => true)] : []), ...(now(key) && (h.what === 'answer' ? !h.heard : !rest) ? [HEARD[h.what]] : [])].join('。') || was.say(() => true) }
+      several.set(item, { keys: [...was.keys, key], say }); Object.assign(item, more, { url: at(`question/${h.id}`), why: say(() => true) }); continue
+    }
+    act('own_answer', h.id, w.asked.find((q) => q.id === h.id)?.text ?? h.id, HEARD[h.what], `question/${h.id}`); Object.assign(out.at(-1)!, more)
+    // They used it and know of its end, or there was nothing to say of it: then neither is their question a matter again.
+    if (h.heard || used && before !== undefined) { over.add(out.at(-1)!); marks.get(key)!.mark = Math.min(h.mark, before!) }
   }
   const again = ctx.env.orgLearning === 'off' ? { found: [], all: true, state: new Map<string, State>() } : await recheckAmong(ctx, MOST)
   for (const u of again.found) {
@@ -102,13 +116,14 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
     // Also what they said of a closing before this one, as long as they said nothing of this one.
     for (const c of [...open, ...unsure]) if (of(c).day || of(c).fix) due.set(of(c).answer!, [...due.get(of(c).answer!) ?? [], c])
     // Each new correction of the same work is news, as long as it is not answered. The first one has mark 0, as it always had.
-    if (open.length) { act('recheck', u.use_id, u.task_alias, '你用过的方法后来改正了，可以看看以前的工作要不要重做', ''); marks.set(`recheck:${u.use_id}`, { mark: of(open[0]!).place - 1, news: '你用过的方法又有新的改正，可以看看以前的工作要不要重做' }) }
+    const fixed = u.corrections.find((c) => c.fixed?.verified && c.fixed.ref.startsWith('asset:'))?.fixed
+    if (open.length) { act('recheck', u.use_id, u.task_alias, open.some((c) => c.fixed?.verified) ? '你用过的方法后来改正了，可以看看以前的工作要不要重做' : '你用过的方法有过问题，维护人已经处理，可以看看以前的工作要不要重做', page(fixed)); marks.set(`recheck:${u.use_id}`, { mark: of(open[0]!).place - 1, news: '你用过的方法又有新的改正，可以看看以前的工作要不要重做' }) }
     // Told once for the day and once for the version, for each time that they said so: a key of its own, and a mark that goes up with either.
     for (const [answer, cs] of due) {
       const day = cs.some((c) => of(c).day), fix = cs.some((c) => of(c).fix), why = day && fix ? '你上次说还不能判断，现在到了你定的日子，也有了可以用的改正版，可以再看一次' : fix ? '你上次说还不能判断，现在有了可以用的改正版，可以再看一次' : cs.every((c) => c.reopened) ? '你上次说还不能判断，现在到了你定的日子。这个问题后来又重新打开，还没有新的改正' : '你上次说还不能判断，现在到了你定的日子，可以再看一次'
-      act('recheck', u.use_id, u.task_alias, why, ''); keys.set(out.at(-1)!, `recheck:${u.use_id}/${answer}`); marks.set(`recheck:${u.use_id}/${answer}`, { mark: (fix ? 1 : 0) + (day ? 2 : 0), news: why })
+      act('recheck', u.use_id, u.task_alias, why, page(fixed)); keys.set(out.at(-1)!, `recheck:${u.use_id}/${answer}`); marks.set(`recheck:${u.use_id}/${answer}`, { mark: (fix ? 1 : 0) + (day ? 2 : 0), news: why })
     }
-    if (unsure.length && !due.size && !open.length) { const day = unsure.flatMap((c) => c.looked_at!.look_again ?? []).sort()[0]; wait('recheck', u.use_id, u.task_alias, day ? `你说过还不能判断，定在 ${day} 再看` : '你说过还不能判断，先放在这里，不会催你', '') }
+    if (unsure.length && !due.size && !open.length) { const day = unsure.flatMap((c) => c.looked_at!.look_again ?? []).sort()[0]; wait('recheck', u.use_id, u.task_alias, day ? `你说过还不能判断，定在 ${day} 再看` : '你说过还不能判断，先放在这里，不会催你', page(fixed)) }
   }
   const stuck = await unattended(ctx, w.own.flatMap((x) => (x.id ? [x.id] : [])))
   for (const x of w.own) wait(x.id ? 'own_proposal' : 'own_version', x.id ?? x.ref!, x.title, x.id ? stuck.has(x.id) ? '你提交的，但现在没有人能处理它。请告诉所有者' : '你提交的，等一位维护人处理' : '你的内容，等别人检查和批准', x.id ? `proposal/${x.id}` : `version/${x.ref}`)
@@ -119,12 +134,12 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
 /** Nothing to decide is not the same as nothing to do. */
 const ONLY = '这里只有要由本人决定的事，不代表没有别的事。', NOTE = '限定内容请在网页查看。', theirs = (all: Item[]): Item[] => all.filter((x) => x.group !== 'waiting')
 const previews = async (ctx: Ctx): Promise<string[]> => (await ctx.tx.rows(`SELECT id FROM confirmations WHERE user_id=$1 AND org_id=app_org() AND status='pending' AND expires_at>$2 AND rights_epoch IS NOT DISTINCT FROM $3`, [ctx.user.id, ctx.now, ctx.org.rightsEpoch])).map((c) => c['id'] as string)
-const waitingOf = (all: Item[], marks: Marks, open: string[]): Waiting[] => [...all.flatMap((x) => keysOf(x).map((key) => ({ key, mark: marks.get(key)?.mark ?? 0, theirs: x.group === 'decide', ...(x.by ? { by: x.by } : {}) }))), ...open.map((id) => ({ key: PREVIEW + id, mark: 0, theirs: false }))]
+const waitingOf = (all: Item[], marks: Marks, open: string[]): Waiting[] => [...all.flatMap((x) => keysOf(x).map((key) => ({ key, item: keyOf(x), mark: marks.get(key)?.mark ?? 0, theirs: x.group === 'decide', ...(x.by ? { by: x.by } : {}) }))), ...open.map((id) => ({ key: PREVIEW + id, item: PREVIEW + id, mark: 0, theirs: false }))]
 const PREVIEW = 'preview:', REST = 'More is new than fits here. Call again now with scheduled:true and without a cursor, and tell the rest as well, until has_more is false.', REST_STOPPED = 'More is new than fits here. Look through all of it with view:"all" and next_cursor.'
 const LOST = 'Already told to you a moment ago. Only if that answer did not arrive, because the call failed or was cut off, call once more with scheduled:true and this cursor before you decide to say nothing. Otherwise say nothing of it.', EARLIER = ' earlier: the ones before it, each with its own cursor. The same goes for them.'
 /** The recurring look: what has come since the last one, or was changed by somebody else. Without anything new there is nothing to say. */
 async function look(ctx: Ctx, limit: number, cursor?: string): Promise<unknown> {
-  const { items, complete, marks } = await everything(ctx), all = theirs(items), t = await toTell(ctx, waitingOf(all, marks, await previews(ctx)), (w) => w.key.startsWith(PREVIEW), limit, complete, cursor)
+  const { items, complete, marks } = await everything(ctx), all = theirs(items), t = await toTell(ctx, waitingOf(all, marks, await previews(ctx)), (key) => key.startsWith(PREVIEW), limit, complete, cursor)
   if (!t) return fail('INVALID', '这一次的内容已经不能再取。如果上一次的回答没有收到，请不带 scheduled 和 cursor 查看一次全部，告诉本人还有什么没处理。')
   const now = all.filter((x) => keysOf(x).some((k) => t.fresh.has(k))), n = [...t.fresh].filter((k) => k.startsWith(PREVIEW)).length
   const said = (x: Item): Item => (several.has(x) ? { ...x, why: several.get(x)!.say((k) => t.tell.has(k)) } : t.changed.has(keyOf(x)) && x.group !== 'decide' && marks.get(keyOf(x))?.mark ? { ...x, why: marks.get(keyOf(x))!.news } : t.open.has(keyOf(x)) ? { ...x, still_open: true } : x)
@@ -139,7 +154,7 @@ const listWaiting = defineOp<{ view?: 'all' | 'decisions'; limit?: number; curso
     scheduled: { const: true, description: 'Only for their recurring task: news. Mind just_told. If quiet, say nothing.' } }),
   handler: async (ctx, { view = 'all', limit = SIZE, cursor, scheduled }) => {
     if (scheduled) return view !== 'all' ? fail('INVALID', '定时查看不能和 view 一起用。') : look(ctx, limit, cursor)
-    const query = ['list_waiting', ctx.user.id, view], at = readCursor(ctx, query, cursor, 2), from = Number(at?.[0] ?? 0), found = await everything(ctx), items = view === 'decisions' ? found.items.filter((x) => x.group === 'decide') : found.items
+    const query = ['list_waiting', ctx.user.id, view], at = readCursor(ctx, query, cursor, 2), from = Number(at?.[0] ?? 0), found = await everything(ctx), items = found.items.filter((x) => (view === 'decisions' ? x.group === 'decide' : !over.has(x)))
     // What was shown before is not as it was: going on from that number would leave something out without a word.
     const before = (n: number) => digestOf(items.slice(0, n).map((x) => [x.kind, x.ref, x.group]))
     if (at && at[1] !== before(from)) fail('INVALID', '翻页位置已失效，请重新查询。')

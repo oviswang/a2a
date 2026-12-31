@@ -122,7 +122,7 @@ async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: 
   let look: Awaited<ReturnType<typeof toldByLook>> | undefined; if (asked.received.length || asked.sent.length || passing && stopped.length) look = await toldByLook(ctx)
   const heardOf = (key: string, mark: number): boolean => (look?.get(key)?.mark ?? -1) >= mark
   // Beside other work a version is named once, whoever stopped it when: they were told, and what is left to do about it stands in what waits.
-  if (passing) stopped = await notSaid(ctx, stopped.filter((x) => !heardOf(`stopped_use:${x.ref}`, x.mark)))
+  if (passing) stopped = await notSaid(ctx, stopped.filter((x) => !heardOf(x.key, x.mark)))
   const uses = stopped.map((x) => x.ref)
   const requests = passing ? asked.received.filter((r) => lastDue(r, ctx.now, look?.get(`request:${r.id}`)) > (told?.getTime() ?? 0)) : asked.received, back = asked.sent.filter((r) => r.news && r.since > since && !heardOf(`own_request:${r.id}`, r.mark))
   if (urgent && !uses.length && !requests.length && !back.length) return undefined
