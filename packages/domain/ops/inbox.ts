@@ -69,7 +69,7 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
 const ONLY = '这里只有要由本人决定的事，不代表没有别的事。', NOTE = '限定内容请在网页查看。', keyOf = (x: Item): string => `${x.kind}:${x.ref}`, theirs = (all: Item[]): Item[] => all.filter((x) => x.group !== 'waiting')
 const previews = async (ctx: Ctx): Promise<string[]> => (await ctx.tx.rows(`SELECT id FROM confirmations WHERE user_id=$1 AND org_id=app_org() AND status='pending' AND expires_at>$2 AND rights_epoch IS NOT DISTINCT FROM $3`, [ctx.user.id, ctx.now, ctx.org.rightsEpoch])).map((c) => c['id'] as string)
 const waitingOf = (all: Item[], marks: Marks, open: string[]): Waiting[] => [...all.map((x) => ({ key: keyOf(x), mark: marks.get(keyOf(x))?.mark ?? 0, theirs: x.group === 'decide' })), ...open.map((id) => ({ key: PREVIEW + id, mark: 0, theirs: false }))]
-const PREVIEW = 'preview:', REST = 'More is new than fits here. Call again now with scheduled:true and tell the rest as well, until has_more is false.', REST_STOPPED = 'More is new than fits here. Look through all of it with view:"all" and next_cursor.'
+const PREVIEW = 'preview:', REST = 'More is new than fits here. Call again now with scheduled:true and without a cursor, and tell the rest as well, until has_more is false.', REST_STOPPED = 'More is new than fits here. Look through all of it with view:"all" and next_cursor.'
 const LOST = 'Already told to you a moment ago. Only if that answer did not arrive, because the call failed or was cut off, call once more with scheduled:true and this cursor before you decide to say nothing. Otherwise say nothing of it.', EARLIER = ' earlier: the ones before it, each with its own cursor. The same goes for them.'
 /** The recurring look: what has come since the last one, or was changed by somebody else. Without anything new there is nothing to say. */
 async function look(ctx: Ctx, limit: number, cursor?: string): Promise<unknown> {
@@ -77,7 +77,7 @@ async function look(ctx: Ctx, limit: number, cursor?: string): Promise<unknown> 
   if (!t) return fail('INVALID', '这一次的内容已经不能再取。如果上一次的回答没有收到，请不带 scheduled 和 cursor 查看一次全部，告诉本人还有什么没处理。')
   const now = all.filter((x) => t.fresh.has(keyOf(x))), n = [...t.fresh].filter((k) => k.startsWith(PREVIEW)).length
   const said = (x: Item): Item => (t.changed.has(keyOf(x)) && x.group !== 'decide' && marks.get(keyOf(x))?.mark ? { ...x, why: marks.get(keyOf(x))!.news } : t.open.has(keyOf(x)) ? { ...x, still_open: true } : x)
-  return { org: ctx.org.name, view: 'all', quiet: !now.length && !n, complete, total: complete ? now.length : null, counts: complete ? Object.fromEntries(ORDER.map((g) => [g, now.filter((x) => x.group === g).length])) : null,
+  return { org: ctx.org.name, view: 'all', quiet: !now.length && !n && !t.left, complete, total: complete ? now.length : null, counts: complete ? Object.fromEntries(ORDER.map((g) => [g, now.filter((x) => x.group === g).length])) : null,
     items: [false, true].flatMap((open) => now.filter((x) => t.tell.has(keyOf(x)) && t.open.has(keyOf(x)) === open)).map(said), has_more: t.left > 0, ...(t.left ? { rest: t.kept ? REST : REST_STOPPED } : {}), ...(t.before ? { just_told: { ...t.before, how: LOST + (t.before.earlier ? EARLIER : '') } } : {}), ...(n ? { confirmations: { count: n, url: `${ctx.env.appOrigin}/confirm` } } : {}), note: NOTE }
 }
 

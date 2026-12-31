@@ -109,3 +109,15 @@ test('an answer fetched again is the answer that was lost: all of it, whatever t
   const what = (r: Obj) => r['items'].map((x: Obj) => [x['ref'], x['still_open'] ?? null]), first = await look(b); assert.deepEqual(what(first).sort(), ids.map((id) => [id, true]).sort()); await propose(lin, '丁', 'mei'); await look(b)
   const again = await look(b, { cursor: (await look(b))['just_told'].earlier[0].cursor, limit: 1 }); assert.deepEqual([what(again), again['has_more'], again['rest']], [what(first), false, undefined])
 })
+test('three new decisions, room for one, the first answer lost: fetching it does not end the round, and the next look without the cursor brings the last one', async () => {
+  const w = await world(), lin = await on(w, 'lin'), mei = await on(w, 'mei'); await look(mei, { limit: 50 }); const ids: string[] = []; for (const t of ['甲', '乙', '丙']) ids.push(await propose(lin, t, 'mei'))
+  const lost = refs(await look(mei, { limit: 1 })), next = await look(mei, { limit: 1 }), cursor = next['just_told'].cursor, again = await look(mei, { cursor, limit: 1 }); assert.deepEqual([refs(again), again['has_more']], [lost, true]); assert.match(again['rest'], /scheduled:true and without a cursor/)
+  // Done meanwhile, so nothing of that answer is left: still no reason to be silent.
+  await w.sql(`UPDATE submissions SET status='withdrawn', content=NULL WHERE submission_id=$1`, lost); const gone = await look(mei, { cursor }); assert.deepEqual([gone['items'], gone['quiet'], gone['has_more']], [[], false, true])
+  const last = await look(mei, { limit: 1 }); assert.deepEqual([[...lost, ...refs(next), ...refs(last)].sort(), last['has_more']], [ids.sort(), false]); const done = await look(mei, { cursor }); assert.deepEqual([done['quiet'], done['has_more'], done['rest']], [true, false, undefined])
+})
+test('a report turned critical after an answer that was lost: fetched again it is not said to be just still open, also when the other agent has told it', async () => {
+  const w = await world(); await put(w, 'cut@1', { keeper: 'mei' }); const a = await on(w, 'mei'), b = await on(w, 'mei'); await look(a, { limit: 50 }); await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,trait,severity) VALUES ('studio','clash','asset','cut',1,'conflict','pair','normal')`)
+  const open = (r: Obj) => r['items'].filter((x: Obj) => x['ref'] === 'clash').map((x: Obj) => x['still_open'] ?? null); assert.deepEqual(open(await look(a)), [null]); w.advance(24 * 60); assert.deepEqual(open(await look(b)), [true]); const { cursor } = (await look(b))['just_told']; assert.deepEqual(open(await look(b, { cursor })), [true])
+  await w.sql(`UPDATE issues SET severity='critical' WHERE issue_id='clash'`); assert.deepEqual(open(await look(b, { cursor })), [null]); assert.deepEqual(open(await look(a)), [null]); assert.deepEqual(open(await look(b, { cursor })), [null]); assert.equal((await look(b))['quiet'], true)
+})
