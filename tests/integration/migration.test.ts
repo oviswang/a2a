@@ -227,6 +227,23 @@ test('the handbook\'s command before going back to code that ignores the agreeme
   assert.deepEqual([done.find((r) => r.command === 'UPDATE')!.rowCount, (await on()).n], [orgs, 0]); assert.equal((await query(all, `SELECT relforcerowsecurity AS f FROM pg_class WHERE relname='orgs'`))[0].f, true)
 })
 
+test('going back from 056: the handbook\'s two commands work for that owner, and the schema stays while a decision for one matter is kept', async () => {
+  const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app, a2a_desk TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
+  u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
+  await query(all, `INSERT INTO connections(id,user_id,client_id,client_kind,mode) VALUES ('c','user_mei','x','other','session')`)
+  await query(all, `INSERT INTO confirmations(id,org_id,user_id,connection_id,connection_epoch,action,payload,preview,digest,status,expires_at) SELECT id,'studio','user_mei','c',1,action,payload::jsonb,'{}','d',status,now()+interval '1 day' FROM (VALUES ('a','commit_share','{"answers":{}}','pending'),('b','commit_share','{"answers":{}}','confirmed'),('c','commit_share','{}','pending'),('d','leave_question','{}','pending')) x(id,action,payload,status)`)
+  await query(all, `INSERT INTO questions(org_id,question_id,asker_id,task_kind,audience,case_id,status,created_at,updated_at,language,market) VALUES ('studio','q1','user_lin','','maintainers','q1','withdrawn',now(),now(),'fr','FR'),('studio','q2','user_lin','x','maintainers','q2','answered',now(),now(),'fr',NULL)`)
+  const run = async (what: string): Promise<number | null> => { const sql = new RegExp(`\`\`\`sql\\n-- ${what}\\n([^\`]+)\`\`\``).exec(readFileSync(at('docs/deploy.md'), 'utf8'))![1]!, c = new pg.Client({ connectionString: u.toString() }); await c.connect(); try { return (await c.query(sql) as unknown as pg.QueryResult[]).find((r) => r.command === 'UPDATE')!.rowCount } finally { await c.end() } }
+  assert.equal(await run('end previews that answer a question'), 2); assert.deepEqual(await query(all, 'SELECT id, status, payload IS NULL AS gone FROM confirmations ORDER BY id'), [{ id: 'a', status: 'cancelled', gone: true }, { id: 'b', status: 'cancelled', gone: true }, { id: 'c', status: 'pending', gone: false }, { id: 'd', status: 'pending', gone: false }])
+  assert.equal(await run('clear what a withdrawn question was about'), 1); assert.deepEqual(await query(all, 'SELECT language, market FROM questions ORDER BY question_id'), [{ language: null, market: null }, { language: 'fr', market: null }])
+  assert.deepEqual(await query(all, `SELECT DISTINCT relforcerowsecurity AS f FROM pg_class WHERE relname IN ('confirmations','questions')`), [{ f: true }])
+  const later = (await query(all, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '056').length, says = (only: boolean, outcome: string) => query(all, `INSERT INTO question_events(org_id,question_id,actor_id,action,outcome,text,at,this_matter_only) VALUES ('studio','q2','user_mei','answered','${outcome}','x',now(),${only})`)
+  await assert.rejects(says(true, 'conflict'), /this_matter_only/); await says(false, 'no_conclusion'); await migrate(u.toString(), 'down', later); await migrate(u.toString(), 'up'); await says(true, 'no_conclusion')
+  await assert.rejects(migrate(u.toString(), 'down', later), /that one matter/); assert.equal((await query(all, `SELECT count(*)::int AS n FROM question_events WHERE this_matter_only`))[0].n, 1)
+})
+
 test('before an upgrade from 022 the operator can list what will be stopped by the rules on purposes and start dates, and exactly that is', async () => {
   const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '023').length
   await migrate(url, 'down', later)
