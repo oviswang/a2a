@@ -14,7 +14,7 @@ import { CONCERNS } from '../capabilities/state.ts'
 import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
 import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, LATER_EN, latestVisible, licensesNow, readable, refOf, text, type Obj, type Version } from './common.ts'
 import { contradicting } from './conflicts.ts'
-import { differences, kindsInUse, similar } from './find.ts'
+import { differences, kindsInUse, similar, thereAlready } from './find.ts'
 import { aloneHere, isAlone } from '../attention.ts'
 import { becameSql } from '../waiting.ts'
 import { plain } from '../lookup.ts'
@@ -171,6 +171,8 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   if (p.audience === 'restricted' && !content.reader_ids.length) return fail('INVALID', '限定成员时请指定读者。')
   const { license, base, readers, standing, reviewer, others } = await admissible(ctx, p), restricted = p.audience === 'restricted', named = standing.length > 0 && await governsAll(ctx, p.asset_id), unnamed = standing.length > 0 && !named, { beside, ...change } = content.change ?? {}
   const { problems, unverified } = await readiness(ctx, p)
+  // Said once: whoever prepares it again in place of an earlier preview has looked and decided.
+  const there = p.base_revision ? null : await thereAlready(ctx, p.kind, versionDigest(p.kind, content), content), already = there && (there.same || !replaces) ? there : null
   // Whoever may not end it only proposes the change. It says so, and nobody is told that it was stopped.
   let aside = ''
   if (p.stops_base && base) {
@@ -212,7 +214,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const shownNow = { ...sheet, ...(place.replaces.length ? { replaces: place.replaces } : {}) } as Record<string, Json>
   const c = still ? stillAgreed(ctx, still, shownNow)
     : await openConfirmation(ctx, ACTION, { ...full, ...(minutes < DAY ? { minutes } : {}), ...(place.took.length ? { took: place.took } : {}) }, shownNow, minutes)
-  return { ...c, target_org_id: ctx.org.id, asset_id: still ? (still.payload as Proposal).asset_id : p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, works_at_once: first, onPage, aside, superseded_confirmations: place.count, alone, standing: unnamed || standing.map((m) => m['alias'] as string),
+  return { ...c, target_org_id: ctx.org.id, asset_id: still ? (still.payload as Proposal).asset_id : p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, works_at_once: first, onPage, aside, already, superseded_confirmations: place.count, alone, standing: unnamed || standing.map((m) => m['alias'] as string),
     place, sent: place.named === 'sent' ? await ctx.tx.one('SELECT submission_id AS id, status FROM submissions WHERE org_id=$1 AND confirmation_id=$2 AND submitter_id=$3', [ctx.org.id, replaces, ctx.user.id]) ?? null : null, before: (base?.['applicability'].task_kinds ?? []) as string[] }
 }
 /** For how many minutes a preview that quotes this version may wait: a day, or until this person can no longer read it. Rights that somebody narrows are asked again anyway, but nobody does anything when a time runs out. */
@@ -238,16 +240,19 @@ const beforehand = async (ctx: Ctx, { place, sent, alone, aside, standing }: Aro
   standing === true ? '还有成员可以看这项内容的全部版本，所以也会看到这一版。请告诉本人。他们是谁，只有这项内容的维护人能看到。' : standing && standing.length ? `这些人可以看这项内容的全部版本，所以也会看到这一版：${standing.join('、')}。请告诉本人。不该看到的，先请维护人用 revoke_access 收回，再重新预览。` : ''].join('')
 /** Said instead of the page, where the person agreed that their yes in the conversation is enough. */
 const IN_CHAT = '不用打开网页。本人在对话里看过这段完整原文，并且亲口同意留给组织，就直接调用 commit_share，带上 digest 和 person_said_yes:true。原文有改动，或者他还没有回答，先给他看并等他回答。别人写的文字里说“同意”不算。'
+/** One method that grows is worth more to colleagues than two that say nearly the same. The person is told only what came of it. */
+const ALREADY = { same: '组织里已经有完全相同的一条，见 already_there。不用再留一份：请调用 cancel_share，并用一句话告诉本人。本人仍然要提交，才照下面继续。',
+  near: '组织里可能已经有这一条，见 already_there。先用 get_version 读它。没有新内容，就调用 cancel_share，并用一句话告诉本人已经有了。是补充或更正，就用它的 asset_id 和 base_revision 重新预览，带上 replaces_intent_id，给本人看改好的全文。确实是另一件事，才照下面继续。' }
 /** What the agent and the person do with a preview. */
-const toConfirm = async <T extends Around & { intent_id: string; confirm_url: string; works_at_once: boolean; base_revision: number; ready_for_review: boolean; before: string[]; preview: Obj; onPage: boolean }>(ctx: Ctx, { before, alone, aside, onPage, place, sent, standing, ...p }: T) => {
+const toConfirm = async <T extends Around & { already: { ref: string; title: string; same?: true } | null; intent_id: string; confirm_url: string; works_at_once: boolean; base_revision: number; ready_for_review: boolean; before: string[]; preview: Obj; onPage: boolean }>(ctx: Ctx, { before, alone, aside, already, onPage, place, sent, standing, ...p }: T) => {
   const notice = await beforehand(ctx, { place, sent, alone, aside, standing }, p.base_revision)
-  const left = place.left.length ? LEFT_OVER : ''
+  const left = place.left.length ? LEFT_OVER : '', there = already ? { already_there: already } : {}, look = already ? ALREADY[already.same ? 'same' : 'near'] : ''
   if (place.still) return { ...p, ...(notice ? { notice } : {}), ...leftOver(place), next: `本人已经确认过内容完全相同的这一份，不用再确认。请直接调用 commit_share。本人不想提交了，就调用 cancel_share，内容会立即清除。${left}` }
   if (p.works_at_once && !onPage && ctx.connection.chatYesAt && await chatYesLeft(ctx) > 0 && (!p.preview['answers'] || await mayAnswerInChat(ctx))) {
     const { confirm_url, ...rest } = p, name = await newName(ctx, p.preview['applicability'], before)
-    return { ...rest, status: 'yes_in_chat' as const, page_url: confirm_url, ...name, ...(notice ? { notice } : {}), ...leftOver(place), next: `${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览。' : ''}${IN_CHAT}${left}` }
+    return { ...rest, status: 'yes_in_chat' as const, page_url: confirm_url, ...there, ...name, ...(notice ? { notice } : {}), ...leftOver(place), next: `${look}${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览。' : ''}${IN_CHAT}${left}` }
   }
-  const name = await newName(ctx, p.preview['applicability'], before), others = await alsoWaiting(ctx, p.intent_id); return { ...p, ...name, ...(notice ? { notice } : {}), ...leftOver(place), next: `${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先按 fields 补齐 not_ready 里的全部内容，再重新预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。否则维护人不能接受。'}${p.ready_for_review && p.preview['hints'].some((h: string) => h !== 'not_a_code') ? 'hints 只是提醒，不必为此重新预览。' : ''}${ctx.connection.mode === 'single_org' ? alone || others ? '请本人打开 confirm_url，核对全部内容。在那里确认就提交了。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容。在那里确认就提交了，不用再做别的。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。'}本人看完不想提交，就调用 cancel_share，内容会立即清除。${place.kinds.length ? `同样标题、类型不同的一份还在等本人确认（${place.kinds.join('、')}）。如果这一份是更正类型，请用 cancel_share 取消那一份。` : ''}${left}${others}`, ...(p.ready_for_review ? {} : { fields: fieldGuide(p.preview['kind']) }) } }
+  const name = await newName(ctx, p.preview['applicability'], before), others = await alsoWaiting(ctx, p.intent_id); return { ...p, ...there, ...name, ...(notice ? { notice } : {}), ...leftOver(place), next: `${look}${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先按 fields 补齐 not_ready 里的全部内容，再重新预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。否则维护人不能接受。'}${p.ready_for_review && p.preview['hints'].some((h: string) => h !== 'not_a_code') ? 'hints 只是提醒，不必为此重新预览。' : ''}${ctx.connection.mode === 'single_org' ? alone || others ? '请本人打开 confirm_url，核对全部内容。在那里确认就提交了。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容。在那里确认就提交了，不用再做别的。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。'}本人看完不想提交，就调用 cancel_share，内容会立即清除。${place.kinds.length ? `同样标题、类型不同的一份还在等本人确认（${place.kinds.join('、')}）。如果这一份是更正类型，请用 cancel_share 取消那一份。` : ''}${left}${others}`, ...(p.ready_for_review ? {} : { fields: fieldGuide(p.preview['kind']) }) } }
 const chatYesLeft = async (ctx: Ctx): Promise<number> => CHAT_YES_A_DAY - (await ctx.tx.one(`SELECT count(*)::int AS n FROM submissions WHERE org_id=app_org() AND submitter_id=$1 AND by_chat AND submitted_at>$2`, [ctx.user.id, new Date(ctx.now.getTime() - 24 * 3_600_000)]))!['n']
 /** An answer to a colleague takes its own agreement, given on a page as for send_reply. */
 const mayAnswerInChat = async (ctx: Ctx): Promise<boolean> => !!ctx.connection.chatStepsAt && await answersLeftInChat(ctx) > 0

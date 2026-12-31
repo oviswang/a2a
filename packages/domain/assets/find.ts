@@ -20,7 +20,7 @@ import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standar
 import { LIMITS } from '../business/batches.ts'
 import { confirmedIn, gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
-import { FOLD, FOUND, PIECES, asked, closeness, nearest, scores, spellings, type Hit } from './rank.ts'
+import { FOLD, FOUND, PIECES, asked, closeness, nearest, scores, shared, spellings, type Hit } from './rank.ts'
 import { LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateHigh, estimateTokens, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, shortened, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
 import { EXAMPLE } from './example.ts'
 import { against, type Against, languageCovers, languageNames, languageTag, languagesFor, sameLanguage, sameLanguages } from './language-tags.ts'
@@ -136,6 +136,24 @@ export async function similar(ctx: Ctx, query: string, limit = 5): Promise<{ ref
        FROM ${READABLE} ${WORDED} WHERE a.can_read AND v.status='verified' ORDER BY v.asset_id, v.revision DESC) x
      WHERE share>=0.25 ORDER BY share DESC, asset_id LIMIT $5`, [...accessParams(ctx), terms, limit])
   return rows.map((r) => ({ ref: refOf(r), kind: r['kind'], title: r['title'], overlap: r['share'] >= 0.6 ? 'high' : 'some' }))
+}
+/** Of these kinds a second one beside the first is a second answer to the same question. The others record one occasion each. */
+const ONE_OF_A_KIND: ReadonlySet<string> = new Set(['knowledge', 'skill', 'workflow', 'judgment', 'decision', 'failure', 'resource'])
+/** Conditions under which both could hold for the same work. */
+const meet = (a: string[] | undefined, b: string[] | undefined, same: (x: string, y: string) => boolean): boolean => !a?.length || !b?.length || a.some((x) => b.some((y) => x === '*' || y === '*' || same(x, y)))
+/**
+ * What this person may read and that is in force already, where they are about to keep something new: the very same thing, or the nearest one of the same kind for the same work.
+ * By words only, and rather nothing than a guess: another wording of the same thing stays unseen here, and whoever is told of one still has to read it.
+ */
+export async function thereAlready(ctx: Ctx, kind: string, digest: string, { title, payload, applicability: about }: { title: string; payload: Obj; applicability: { task_kinds?: string[]; languages?: string[]; markets?: string[] } }): Promise<{ ref: string; title: string; same?: true } | null> {
+  const says = (t: string, body: Obj) => `${t} ${Object.values(body).join(' ')}`, own = says(title, payload), rows = await ctx.tx.rows(
+    `SELECT * FROM (SELECT DISTINCT ON (v.asset_id) v.asset_id, v.revision, v.title, v.payload, v.applicability, v.digest, v.digest=$4 AS same, (SELECT count(*) FROM unnest($6::text[]) t WHERE position(t IN w.body)>0) AS words
+       FROM ${READABLE} ${WORDED} WHERE a.can_read AND v.status='verified' AND (v.digest=$4 OR v.kind=$5) ORDER BY v.asset_id, v.revision DESC) x ORDER BY same DESC, words DESC, asset_id LIMIT 20`, [...accessParams(ctx), digest, kind, termsOf(own)])
+  const same = rows.find((r) => r['same']); if (same) return { ref: refOf(same), title: same['title'], same: true }
+  if (!ONE_OF_A_KIND.has(kind)) return null
+  const near = rows.filter((r) => meet(about.task_kinds, r['applicability'].task_kinds, (x, y) => plain(x) === plain(y)) && meet(about.languages, r['applicability'].languages, sameLanguage) && meet(about.markets, r['applicability'].markets, (x, y) => lower(x) === lower(y)))
+    .map((r) => { const named = shared(title, r['title']), all = shared(own, says(r['title'], r['payload'])); return { r, named, all } }).filter(({ named, all }) => all >= 0.6 || named >= 0.6 && named + all >= 1).sort((a, b) => b.named + b.all - a.named - a.all)[0]
+  return near ? { ref: refOf(near.r), title: near.r['title'] } : null
 }
 
 /** Said of a version that is in force and that somebody answers for: a rule that is asked about again every time is none. Never of what is new or only tried, nor of what only informs, and not where a newer version, or what replaced it, should be looked at first. It opens nothing. */

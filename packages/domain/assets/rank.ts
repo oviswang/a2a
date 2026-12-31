@@ -103,6 +103,11 @@ export function closeness(said: string[], of: { name: string; called: string }[]
   for (const words of met) for (const [x] of words) seen.set(x, (seen.get(x) ?? 0) + 1)
   return met.map((words) => words.reduce((sum, [x, part]) => sum + part / seen.get(x)!, 0))
 }
+/** What part of the words of the longer of two texts both have. Strict on purpose: whoever is told that two are alike has to go and look. */
+export function shared(a: string, b: string): number {
+  const wordsOf = (s: string) => new Set(asked([s]).terms.filter((t) => t.weight === 1).map((t) => t.text)), [x, y] = [wordsOf(a), wordsOf(b)]
+  return x.size && y.size ? [...x].filter((t) => y.has(t)).length / Math.max(x.size, y.size) : 0
+}
 
 /** SQL: the numbers, from 0, of the terms that stand in `body`. Letters only count where a word begins; elsewhere nobody writes where that is. */
 export const FOUND = (body: string, texts: string, words: string): string => `ARRAY(SELECT (n-1)::int FROM unnest(${texts}::text[],${words}::bool[]) WITH ORDINALITY AS q(t,word,n)
