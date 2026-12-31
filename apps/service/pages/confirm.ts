@@ -210,7 +210,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   /** One that works at once, to be read at a glance: what colleagues get to read stands open, and what holds for every such method is folded. */
   const method = (res: Response, c: Confirmation): Html => {
     const lang = tagOf(res), t = inLang(res), { main, technical } = inParts(c.action, forPage(c.action, c.preview, lang)), org = strong(c.org ?? '', lang)
-    const swaps = !!c.preview?.['stops_now'], full = ['payload', 'details'], open = ['title', 'why_stopped', 'change', ...(swaps ? [] : full)]
+    const swaps = !!c.preview?.['stops_now'], full = ['payload', 'details'], open = ['title', 'why_stopped', 'past_work', 'change', ...(swaps ? [] : full)]
     const [text, about] = [true, false].map((want) => Object.fromEntries(Object.entries(main as Row).filter(([k, v]) => k !== 'answers' && !(swaps && full.includes(k)) && want === (open.includes(k) || k === 'diff' && typeof v !== 'string'))))
     const all = swaps && Object.fromEntries(Object.entries(main as Row).filter(([k]) => full.includes(k)))
     const told = confirms(c) ? swaps ? t(z`确认后，旧的马上停用，${org}的同事马上改用新的。他们会看到：由负责人本人确认，没有第二个人检查过。`, e`After your yes the old one stops at once, and colleagues in ${org} use the new one. They see that whoever looks after it confirmed it and that no second person checked it.`) : t(z`确认后马上生效。${org}的同事会看到：由负责人本人确认，没有第二个人检查过。`, e`After your yes it is in force at once. Colleagues in ${org} see that whoever looks after it confirmed it and that no second person checked it.`) : null
@@ -222,9 +222,9 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   }
   /** A stop, with what colleagues are told and what they can use then. */
   const stop = (res: Response, c: Confirmation): Html => {
-    const lang = tagOf(res), t = inLang(res), p = c.preview ?? {}, why = p['告诉同事'], back = p['恢复标题']
+    const lang = tagOf(res), t = inLang(res), p = c.preview ?? {}, why = p['告诉同事'], back = p['恢复标题'], past = p['以前的工作']
     return html`<p>${t('确认后，同事马上不能再用它。已经看过的收不回来。', 'After your yes colleagues can no longer use it. What they already read cannot be called back.')}</p><div class="preview"><dl><dt>${t('停用', 'Stopped')}</dt><dd>${strong(String(p['标题'] ?? ''), lang)}</dd>
-      <dt>${t('原因', 'Reason')}</dt><dd>${why ? html`<span class="said">${theirs(String(why), lang)}</span>` : describe(p['停用原因'], '停用原因', lang)}</dd>${!!back && html`<dt>${t('大家用回', 'Everybody uses again')}</dt><dd>${strong(String(back), lang)}</dd>`}</dl></div>
+      <dt>${t('原因', 'Reason')}</dt><dd>${why ? html`<span class="said">${theirs(String(why), lang)}</span>` : describe(p['停用原因'], '停用原因', lang)}</dd>${!!back && html`<dt>${t('大家用回', 'Everybody uses again')}</dt><dd>${strong(String(back), lang)}</dd>`}${!!past && html`<dt>${t('以前的工作', 'Earlier work')}</dt><dd>${describe(past, '以前的工作', lang)}</dd>`}</dl></div>
       ${!!why && html`<p class="muted">${t('用过它的同事会看到这个原因。', 'Colleagues who used it will see this reason.')}</p>`}
       <details><summary>${t('技术信息', 'Technical details')}</summary><div class="preview"><dl><dt>${t('版本', 'Version')}</dt><dd><code>${[p['版本'], p['恢复版本']].filter(Boolean).join(' → ')}</code></dd><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${client(res, { kind: c.client, called: c.called, agent: c.agent }, true)}</dd><dt>${t('核对码', 'Check code')}</dt><dd><code>${c.digest}</code></dd></dl></div></details>`
   }

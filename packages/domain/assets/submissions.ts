@@ -12,7 +12,8 @@ import { activeLicense, bodyFor, holdMembers, input, latestVisible, readCursor, 
 import { contradicting, openConflictIssues } from './conflicts.ts'
 import { differences } from './find.ts'
 import { accept } from './accept.ts'
-import { oneLine, stopVersion, WHY } from './stop.ts'
+import { oneLine, stopVersion } from './stop.ts'
+import { WHY } from './stop-words.ts'
 import { awaited, REVIEWER, VISIBLE, WAITING, who } from './proposals.ts'
 export { WAITING, who }
 import { KIND, affectedFailures, passOn, readiness, versionDigest, type Content, type Held } from './share.ts'

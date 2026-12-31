@@ -27,7 +27,7 @@ export const NEW_METHOD = '新方法，还没有经过验证，只作参考。�
 export const PROVEN = '已验证：至少两位同事用过，都说有效。没有经过逐项检查。'
 export const HELD = '有同事说这个方法不对，现在先不要使用。等作者或维护人看过再说。'
 
-interface Asked { kind: Kind; audience: string; asset_id: string; base_revision: number; reviewer_id: string | null; review_first?: true | 'rule'; stops_base?: { why: string }; regression_refs?: string[]; content: { applicability?: Row; payload: Record<string, any>; details: Record<string, any> } }
+interface Asked { kind: Kind; audience: string; asset_id: string; base_revision: number; reviewer_id: string | null; review_first?: true | 'rule'; stops_base?: { why: string; past_work?: string }; regression_refs?: string[]; content: { applicability?: Row; payload: Record<string, any>; details: Record<string, any> } }
 /** Whether this one may work before anybody approved it. `copy`, `runs`: found by the preview, which stops the same text twice and commands that run a program unasked. */
 export async function usedFirst(ctx: Ctx, p: Asked, { ready, copy, runs }: { ready: boolean; copy: boolean; runs: boolean }): Promise<boolean> {
   if (!ready || copy || runs || p.review_first || p.reviewer_id || p.audience !== 'org' || !KINDS_USED_FIRST.has(p.kind) || speaksAgainst(p)) return false

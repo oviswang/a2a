@@ -11,24 +11,23 @@ import { refuseUnsafe } from './checks.ts'
 import { fixedRef, READABLE } from './common.ts'
 import { settleDoubt } from './first-use.ts'
 import { closeness } from './rank.ts'
+import { PAST_WORK, UNTOLD, type Past } from './stop-words.ts'
 
-/** Of these nobody but a maintainer learns more than that it was stopped, and no correction takes their place at once. */
-export const UNTOLD = ['leaked_content', 'rights_problem']
-export const WHY = { type: 'string', minLength: 2, maxLength: 200, description: 'What is wrong or has changed, in one sentence for colleagues that the person saw first. No names.' }
 /** One line, as it is shown. */
 export const oneLine = (ctx: Ctx, why: string): string => { const line = why.replace(/\s+/g, ' ').trim(); refuseUnsafe(ctx, { why: line }); return line.length < 2 ? fail('INVALID', '请用一句话写明哪里不对。', { field: 'why' }) : line }
 
 export interface Stopped { actor: string; reason: string; why: string | null; swapped: boolean }
 /** SQL: the last stop of the version `v`, as `z`. */
-const LAST = `LATERAL (SELECT z.actor, z.reason, z.why, z.swapped, z.at FROM version_stops z WHERE z.org_id=v.org_id AND z.asset_id=v.asset_id AND z.revision=v.revision ORDER BY z.id DESC LIMIT 1) z`
-export const lastStop = async (ctx: Ctx, id: string, revision: number): Promise<Stopped | undefined> => (await ctx.tx.one(`SELECT z.* FROM asset_versions v CROSS JOIN ${LAST} WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.status='suspended'`, [id, revision])) as Stopped | undefined
+export const LAST_STOP = `LATERAL (SELECT z.id, z.actor, z.reason, z.why, z.swapped, z.past_work, z.at FROM version_stops z WHERE z.org_id=v.org_id AND z.asset_id=v.asset_id AND z.revision=v.revision ORDER BY z.id DESC LIMIT 1) z`
+export const lastStop = async (ctx: Ctx, id: string, revision: number): Promise<Stopped | undefined> => (await ctx.tx.one(`SELECT z.* FROM asset_versions v CROSS JOIN ${LAST_STOP} WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.status='suspended'`, [id, revision])) as Stopped | undefined
 /** SQL: `v` is stopped, and the person in `me` did that themselves for a reason that a correction can answer. */
-export const STOPPED_BY = (me: string): string => `(v.status='suspended' AND EXISTS (SELECT 1 FROM ${LAST} WHERE z.actor=${me} AND z.reason NOT IN ('${UNTOLD.join("','")}')))`
+export const STOPPED_BY = (me: string): string => `(v.status='suspended' AND EXISTS (SELECT 1 FROM ${LAST_STOP} WHERE z.actor=${me} AND z.reason NOT IN ('${UNTOLD.join("','")}')))`
 
-export async function noteStop(ctx: Ctx, id: string, revision: number, reason: string, { why = null, swapped = false }: { why?: string | null; swapped?: boolean } = {}): Promise<void> {
-  await ctx.tx.run('INSERT INTO version_stops(org_id,asset_id,revision,actor,reason,why,swapped,at) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7)', [id, revision, ctx.user.id, reason, why, swapped, ctx.now])
+interface Told { why?: string | null; swapped?: boolean; past_work?: Past | undefined }
+export async function noteStop(ctx: Ctx, id: string, revision: number, reason: string, { why = null, swapped = false, past_work }: Told = {}): Promise<void> {
+  await ctx.tx.run('INSERT INTO version_stops(org_id,asset_id,revision,actor,reason,why,swapped,past_work,at) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,$8)', [id, revision, ctx.user.id, reason, why, swapped, UNTOLD.includes(reason) ? null : past_work ?? null, ctx.now])
 }
-export async function stopVersion(ctx: Ctx, id: string, revision: number, reason: string, more: { why?: string | null; swapped?: boolean } = {}): Promise<void> {
+export async function stopVersion(ctx: Ctx, id: string, revision: number, reason: string, more: Told = {}): Promise<void> {
   const ref = formatRef(id, revision)
   await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [id, revision])
   await noteStop(ctx, id, revision, reason, more)
@@ -63,7 +62,7 @@ export async function goBack(ctx: Ctx, id: string, from: number, target: string,
   // Stopping goes on during a pause; putting something in use does not.
   await refuseWhenPaused(ctx.tx, ctx.org.id, '组织已暂停写入，目前只能停用，不能恢复旧版本。')
   const { to, v, swapped } = await returnable(ctx, id, from, target)
-  const newer = await ctx.tx.rows(`SELECT v.revision, v.first_use_at, v.confirmed_by, v.author_id, z.actor FROM asset_versions v LEFT JOIN ${LAST} ON true WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision>$2 AND v.status='suspended' AND v.verified_at IS NOT NULL`, [id, to.revision])
+  const newer = await ctx.tx.rows(`SELECT v.revision, v.first_use_at, v.confirmed_by, v.author_id, z.actor FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision>$2 AND v.status='suspended' AND v.verified_at IS NOT NULL`, [id, to.revision])
   if (!newer.length) return fail('PRECONDITION', NO_WAY_BACK)
   if (!await mayReturn(ctx, v, newer)) return fail('FORBIDDEN', '恢复这个旧版本，要由没有参与制作的维护人决定。')
   // Counted anew: what was said before it was replaced does not prove it now.
@@ -88,7 +87,7 @@ export interface Ended { revision: number; at: Date | null; /** Not for a leak n
 /** The versions of these assets that were in force once and are stopped now, and since when. None that was for a few only. */
 export async function endsOf(ctx: Ctx, assets: string[]): Promise<Map<string, Ended[]>> {
   const out = new Map<string, Ended[]>()
-  for (const r of assets.length ? await ctx.tx.rows(`SELECT v.asset_id, v.revision, coalesce(z.at,g.at) AS at, coalesce(z.reason,g.reason,'leaked_content')<>ALL($2) AS told FROM asset_versions v LEFT JOIN ${LAST} ON true LEFT JOIN ${NOTED} ON true
+  for (const r of assets.length ? await ctx.tx.rows(`SELECT v.asset_id, v.revision, coalesce(z.at,g.at) AS at, coalesce(z.reason,g.reason,'leaked_content')<>ALL($2) AS told FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true LEFT JOIN ${NOTED} ON true
     WHERE v.org_id=app_org() AND v.asset_id=ANY($1) AND v.status='suspended' AND v.verified_at IS NOT NULL AND v.scope<>'restricted' ORDER BY v.revision`, [assets, UNTOLD]) : []) out.set(r['asset_id'], [...out.get(r['asset_id']) ?? [], { revision: r['revision'], at: r['at'], told: r['told'] }])
   return out
 }
@@ -104,7 +103,7 @@ const HOW = 'Methods of the organization that were stopped because something in 
  */
 export async function stoppedHere(ctx: Ctx, { names, said, any }: { names: string[]; said: string[]; any: boolean }): Promise<{ stopped?: { items: Note[]; how: string } }> {
   const rows = await ctx.tx.rows(`SELECT * FROM (SELECT DISTINCT ON (v.asset_id) v.org_id, v.asset_id, v.revision, v.title, v.status, v.scope, v.license_id, v.applicability FROM asset_versions v WHERE v.org_id=app_org() AND v.verified_at IS NOT NULL ORDER BY v.asset_id, v.revision DESC) v
-      CROSS JOIN ${LAST} JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id AND l.status='active' AND l.can_read AND (l.valid_until IS NULL OR l.valid_until>$3)
+      CROSS JOIN ${LAST_STOP} JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id AND l.status='active' AND l.can_read AND (l.valid_until IS NULL OR l.valid_until>$3)
       CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM submissions s WHERE s.org_id=v.org_id AND s.asset_id=v.asset_id AND s.status='submitted' AND s.audience='org' AND s.base_revision>=v.revision)
         OR EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='candidate' AND n.scope='org') AS waits) w
     WHERE v.status='suspended' AND v.scope='org' AND z.reason<>ALL($4) AND z.reason<>'conflict' AND z.at>$3::timestamptz-interval '${TOLD_DAYS} days' AND v.asset_id NOT IN (SELECT v.asset_id FROM ${READABLE} WHERE a.usable AND NOT ${NEWER_STOPPED}) ORDER BY z.at DESC, v.asset_id LIMIT 200`, [...accessParams(ctx), UNTOLD])
@@ -114,13 +113,13 @@ export async function stoppedHere(ctx: Ctx, { names, said, any }: { names: strin
   return ranked.length ? { stopped: { items: ranked.map(({ r }) => ({ ref: formatRef(r['asset_id'], r['revision']), title: plainTitle(r['title']), why: reasonOf(r), correction: r['waits'] ? 'waiting' : 'none' })), how: HOW } } : {}
 }
 
-export interface About { title: string; why?: string; instead?: { ref: string; title: string } }
+export interface About { title: string; why?: string; past_work?: Past; instead?: { ref: string; title: string } }
 /** For somebody who used these stopped versions and may still know about them: what each was called, what was wrong and what to use now. Nothing of one that was stopped for a leak or for its rights. */
 export async function aboutStopped(ctx: Ctx, refs: string[]): Promise<Map<string, About>> {
   if (!refs.length) return new Map()
-  const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, z.why, n.revision AS now, n.title AS now_title FROM asset_versions v LEFT JOIN ${LAST} ON true
+  const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, z.why, ${PAST_WORK} AS past_work, n.revision AS now, n.title AS now_title FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true
       LEFT JOIN ${NOTED} ON true
       LEFT JOIN (SELECT DISTINCT ON (v.asset_id) v.asset_id, v.revision, v.title FROM ${READABLE} WHERE a.usable AND NOT ${NEWER_STOPPED} ORDER BY v.asset_id, v.revision DESC) n ON n.asset_id=v.asset_id
     WHERE v.org_id=app_org() AND v.status='suspended' AND v.asset_id||'@'||v.revision=ANY($4) AND coalesce(z.reason,g.reason,'leaked_content')<>ALL($5)`, [...accessParams(ctx), refs, UNTOLD])
-  return new Map(rows.map((r) => [formatRef(r['asset_id'], r['revision']), { title: plainTitle(r['title']), ...(r['why'] ? { why: r['why'] as string } : {}), ...(r['now'] ? { instead: { ref: formatRef(r['asset_id'], r['now']), title: plainTitle(r['now_title']) } } : {}) }]))
+  return new Map(rows.map((r) => [formatRef(r['asset_id'], r['revision']), { title: plainTitle(r['title']), ...(r['why'] ? { why: r['why'] as string } : {}), ...(r['past_work'] ? { past_work: r['past_work'] as Past } : {}), ...(r['now'] ? { instead: { ref: formatRef(r['asset_id'], r['now']), title: plainTitle(r['now_title']) } } : {}) }]))
 }

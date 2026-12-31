@@ -24,7 +24,8 @@ import { answerBeside, answerWith, questionsAbout, stillAnswers, type Answers, t
 import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
 import { CONFIRMED, TAKEN_OVER } from './confirmed.ts'
 import { CHAT_YES_A_DAY, startUse, keeperConfirms, usedFirst } from './first-use.ts'
-import { lastStop, mayStop, oneLine, stopVersion, WHY } from './stop.ts'
+import { lastStop, mayStop, oneLine, stopVersion } from './stop.ts'
+import { PAST, PAST_WORDS, pastOf, WHY, type Past } from './stop-words.ts'
 
 const ACTION = 'commit_share'
 export const KIND = { enum: [...KINDS] }
@@ -72,7 +73,7 @@ export interface Proposal {
   /** The person wants somebody else to approve it before anybody uses it, or it is a contract or a promise. 'rule': a price or a rule, which whoever looks after it confirms. */
   review_first?: true | 'rule'
   /** The version it corrects is wrong and ends in the same step. `why`: what colleagues who used it are told. */
-  stops_base?: { why: string }
+  stops_base?: StopsBase
   /** Added by the preview: their yes in the conversation is not enough, because colleagues found that the version it replaces works. */
   on_page?: true
   /** Added by the preview: the person was told that colleagues can use it at once, see first-use.ts. */
@@ -191,7 +192,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const answered = p.answers && await answerBeside(ctx, p.answers, coming(p), first); if (answered) p = { ...p, answers: answered.answers }
   const alone = !first && await isAlone(ctx), onPage = confirmed || first && !!base?.['proven_at']
   const sheet: Obj = {
-    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(base!), why_stopped: p.stops_base.why } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
+    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(base!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : [...readers, ...(named ? standing : [])].map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     ...(confirmed ? { works_at_once: CONFIRMS } : first ? { works_at_once: '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。' } : {}),
@@ -285,7 +286,10 @@ const SHARED = {
   origin: { ...input({ org_id: text(100) }), description: 'Set by the local companion: the organization this text was written in. Leave out when unknown; a person will then check it.' },
   replaces_intent_id: text(100, { description: 'The earlier preview that this one changes. It ends, even after a yes.' }),
 }
-interface Prepare { skill_md?: string; kind?: Kind; asset_id?: string; title?: string; payload?: Obj; details?: Obj; applicability?: Applicability; audience?: Audience; reader_ids?: string[]; license_id?: string; export_allowed?: boolean; base_revision?: number; source_ref?: string; reviewer_id?: string; origin?: Origin; replaces_intent_id?: string; review_first?: true | 'rule'; stops_base?: { why: string }; answers?: Answers }
+/** What the version before it ends with. */
+export interface StopsBase { why: string; past_work?: Past }
+const stopsBase = (ctx: Ctx, s: StopsBase): StopsBase => ({ why: oneLine(ctx, s.why), ...(s.past_work ? { past_work: s.past_work } : {}) })
+interface Prepare { skill_md?: string; kind?: Kind; asset_id?: string; title?: string; payload?: Obj; details?: Obj; applicability?: Applicability; audience?: Audience; reader_ids?: string[]; license_id?: string; export_allowed?: boolean; base_revision?: number; source_ref?: string; reviewer_id?: string; origin?: Origin; replaces_intent_id?: string; review_first?: true | 'rule'; stops_base?: StopsBase; answers?: Answers }
 /** The kind, and nothing that anybody wrote. */
 const onlyAsks = (i: Prepare): boolean => !!i.kind && [i.title, i.payload, i.details, i.skill_md, i.applicability, i.source_ref].every((x) => x === undefined)
 /** Without a license nothing can be shared, and only an owner can make one. */
@@ -301,7 +305,7 @@ const prepare = defineOp<Prepare, unknown>({
   description: 'Use only after the person said yes to sending one piece of experience, which they saw, to the organization. You may offer that once, at the end of work that solved a problem likely to come back. Before you write, call it once with the kind alone, which needs no yes: it names every field, gives an example and stores nothing. Write a short general method without names, paths, secrets or conversation text. Fill in language and market from the work just done and do not ask. Then show the person this exact text in the chat and ask whether to send it to the service for a preview; if they say no, call nothing. Then let the person confirm on confirm_url and call commit_share, or cancel_share if they say no; your word that the person agreed does not count. To revise, give asset_id and the latest base_revision; if that version is wrong, also stops_base, without stopping it first. A change needs a new preview with replaces_intent_id.',
   input: input({ kind: { ...KIND, description: 'skill for any way of doing something, even “always write it so”. knowledge only for a fact, such as a fee.' }, asset_id: text(80), base_revision: { type: 'integer', minimum: 0 }, ...SHARED, license_id: text(100, { description: 'One of list_licenses. The person chooses it. If there is only one, leave it out.' }),
     review_first: { enum: [true, 'rule'], description: '“rule” for prices and rules the company set, not a member’s advice. true only for contracts, promises to customers, or if the person wants another to approve.' },
-    stops_base: { ...input({ why: WHY }, ['why']), description: 'Only if the person says that version is wrong: it stops with the same yes.' },
+    stops_base: { ...input({ why: WHY, past_work: PAST }, ['why']), description: 'Only if the person says that version is wrong: it stops with the same yes.' },
     skill_md: text(65_536, { description: 'Instead of title and payload.steps: one SKILL.md the person chose. dropped lists what is not used. Take what is missing from the file or the work and ask only for the rest.' }) }, []),
   handler: async (ctx, i) => {
     if (onlyAsks(i)) return guide(ctx, i.kind!, i.export_allowed)
@@ -327,7 +331,7 @@ const prepare = defineOp<Prepare, unknown>({
     const shown = await preview(ctx, {
       purpose: 'share', asset_id: i.asset_id ?? newId(kind), kind, base_revision: base, audience, license_id, export_allowed: i.export_allowed ?? false, content,
       source_ref: i.source_ref ?? null, reviewer_id: i.reviewer_id ?? null, regression_refs: base ? await affectedFailures(ctx, formatRef(i.asset_id!, base)) : [], rollback_ref: null, origin_known: i.origin?.org_id === ctx.org.id,
-      ...(i.answers ? { answers: i.answers } : {}), ...(i.review_first ? { review_first: i.review_first } : {}), ...(i.stops_base && base ? { stops_base: { why: oneLine(ctx, i.stops_base.why) } } : {}),
+      ...(i.answers ? { answers: i.answers } : {}), ...(i.review_first ? { review_first: i.review_first } : {}), ...(i.stops_base && base ? { stops_base: stopsBase(ctx, i.stops_base) } : {}),
     }, i.origin, i.replaces_intent_id, filled)
     return { ...await toConfirm(ctx, shown), ...(read ? { dropped: read.dropped } : {}) }
   },
@@ -349,7 +353,7 @@ const propose = defineOp<Change, unknown>({
   name: 'propose_change', title: '用反例提出修改', scope: 'org', write: true,
   description: 'Use to propose a correction when a counterexample shows that an existing version is wrong. Give the baseline version, the full new body, the counterexample, the expected change, a version to roll back to, when to roll back (nothing goes back by itself: if the new version is suspended, the maintainer confirms the earlier approved one with approve_version), and every known failure sample of the baseline and its earlier versions as regression refs. To learn which samples those are, leave regression_refs empty first: the answer then lists the missing ones in missing_regression_refs. Show the new text first and ask once, unless this client does. Returns the preview of prepare_share, with issues of the baseline that are still open and earlier changes of it that were sent back; if one is marked same_content, suggest asking the maintainer before sending it again. The person confirms and you call commit_share. The existing version is never overwritten, and a proposal proves no improvement.',
   input: input({ baseline_ref: REF, ...SHARED, counterexample: { ...input({ input: text(4000), expected: text(4000), observed: text(4000) }, ['input', 'expected', 'observed']) }, expected_change: text(2000), rollback_when: text(1000, { description: 'What would have to be seen, after the change is in use, to go back to rollback_ref.' }), regression_refs: array(REF, 50), rollback_ref: REF,
-    stops_base: { ...input({ why: WHY }, ['why']), description: 'Only when the person says that the version it corrects is wrong: that version stops in the same step, and one yes is enough for both. Leave it out for a mere improvement.' }, },
+    stops_base: { ...input({ why: WHY, past_work: PAST }, ['why']), description: 'Only when the person says that the version it corrects is wrong: that version stops in the same step, and one yes is enough for both. Leave it out for a mere improvement.' }, },
     ['baseline_ref', 'payload', 'details', 'counterexample', 'expected_change', 'rollback_when', 'regression_refs', 'rollback_ref']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when }, i.origin)
@@ -364,7 +368,7 @@ const propose = defineOp<Change, unknown>({
     return toConfirm(ctx, await preview(ctx, {
       purpose: 'change', asset_id: base['asset_id'], kind: base['kind'], base_revision: base['revision'], audience: i.audience ?? base['scope'], license_id: i.license_id ?? base['license_id'], export_allowed: i.export_allowed ?? base['export_allowed'],
       content: { title: tidy(i.title ?? base['title']), ...settle(base['kind'], i.payload, i.details ?? {}), applicability: tidy(i.applicability ?? base['applicability']), reader_ids: i.reader_ids ?? [], change: { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when, ...(ctx.env.orgLearning === 'off' ? {} : { beside: true as const }) } },
-      source_ref: i.source_ref ?? i.baseline_ref, reviewer_id: i.reviewer_id ?? null, regression_refs: i.regression_refs, rollback_ref: i.rollback_ref, origin_known: i.origin?.org_id === ctx.org.id, ...(i.stops_base ? { stops_base: { why: oneLine(ctx, i.stops_base.why) } } : {}), ...(i.answers ? { answers: i.answers } : {}),
+      source_ref: i.source_ref ?? i.baseline_ref, reviewer_id: i.reviewer_id ?? null, regression_refs: i.regression_refs, rollback_ref: i.rollback_ref, origin_known: i.origin?.org_id === ctx.org.id, ...(i.stops_base ? { stops_base: stopsBase(ctx, i.stops_base) } : {}), ...(i.answers ? { answers: i.answers } : {}),
     }, i.origin, i.replaces_intent_id))
   },
 })
@@ -425,7 +429,7 @@ const commit = defineOp<{ intent_id: string; digest?: string; person_said_yes?: 
     // Last, so that there is no moment in which neither of the two can be used.
     if (p.stops_base) {
       const old = await ctx.tx.one('SELECT status, author_id, first_use_at, confirmed_by FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [p.asset_id, p.base_revision])
-      if (old?.['status'] === 'verified') { if (!mayStop(ctx, old)) return fail('CONFIRMATION_REQUIRED', '内容或范围已变化，请重新预览并确认。'); await stopVersion(ctx, p.asset_id, p.base_revision, 'wrong_content', { why: p.stops_base.why, swapped: true }) }
+      if (old?.['status'] === 'verified') { if (!mayStop(ctx, old)) return fail('CONFIRMATION_REQUIRED', '内容或范围已变化，请重新预览并确认。'); await stopVersion(ctx, p.asset_id, p.base_revision, 'wrong_content', { ...p.stops_base, swapped: true }) }
     }
     // Either both happen or neither: whatever is in the way of the answer takes back the rule as well.
     if (p.answers) await answerWith(ctx, p.answers, formatRef(done['asset_id'], done['result_revision']), coming(p).says, byChat)
