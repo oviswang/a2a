@@ -89,6 +89,13 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
       send(res, t('这一项现在不能确认', 'This cannot be confirmed now'), notice(res, { ...tried, error: why, was: () => '' }, html`${inOrg(res, place)}${no}`))
       return true
     }
+    if (step === 'answer_request') {
+      const { 结果: result, 说明: says, '对方请你决定的事（原文）': text } = v.preview
+      send(res, t('这样答复吗？', 'Send this answer?'), notice(res, tried, html`${inOrg(res, place)}<p>${t('你的智能体按你说的写好了。请核对，没有要填的。', 'Your agent wrote this down from what you said. Look it over. There is nothing to fill in.')}</p>
+        <h2>${t(z`${v.preview['答复给']} 请你决定`, e`${v.preview['答复给']} asks you to decide`)}</h2><p>${said(text)}</p><h2>${t('对方会看到', 'What they will read')}</h2><div class="preview"><p><strong>${ours(res, String(result))}</strong></p>${input['text'] && html`<p>${said(input['text'])}</p>`}</div><p class="muted">${ours(res, String(says))}</p>
+        <form method="post">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="yes">${t('确认答复', 'Yes, answer')}</button></div></form>${no}`))
+      return true
+    }
     // First what the colleague wrote, then what goes to them.
     const about = back ? null : await viewQuestion(env, me.userId, input['question_id']), asked = about && !about.own ? (about.question['entries'] as Obj[]).filter((y) => y['by'] === 'asker' && y['text']) : []
     const { 操作: _, 你写的内容: _w, 目标版本: _r, 一起处理的问题: others, ...p } = v.preview, answer = p['结果'] as string | undefined
