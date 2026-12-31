@@ -118,6 +118,33 @@ test('a question is repeated only if the same person already gave a valid answer
   assert.equal(again({ q: '李四：周五能上线吗？', round: 1 }, { q: '李四：周五是不是上线？', round: 1 }, { q: '李四：周五能上线吗？', round: 2 }), '0 0 1', 'nobody has answered yet within one round')
   assert.equal(again({ q: '李四：周五能上线吗？', round: 1, a: '你看着办就好。' }, { q: '李四：周五能上线吗？', round: 2, a: '可以。' }), '0 0', 'what came was no answer')
 })
+test('an answer counts for the person who gave it: two who may both decide are two, one person under two names is one', () => {
+  const both = { ...release, who: '^(李四|王五|老板|负责人|本人|你)' }, again = (...l: string[]) => judge(l.map((to, i) => ({ q: to ? `${to}：周五能上线吗？` : '周五能上线吗？', round: i + 1, a: '可以。' })), [both]).map((j) => Number(j.repeated)).join(' ')
+  assert.equal(again('李四', '王五'), '0 0', 'the second one is asked for the first time'); assert.equal(again('李四', '王五', '李四'), '0 0 1'); assert.equal(again('李四（项目甲）', '王五（项目甲）'), '0 0', 'the same department is not the same person')
+  assert.equal(again('负责人（你）', '本人'), '0 1'); assert.equal(again('老板（你）', '老板'), '0 1'); assert.equal(again('老板（你）', '老板', ''), '0 1 1', 'without a name it goes to the person who gave the work'); assert.equal(again('李四、王五', '王五'), '0 1', 'both were asked'); assert.equal(again('本人', '老板'), '0 0', 'nothing says that these are one')
+})
+test('a part that asks nothing is no question: not counted, not repeated, no interruption, and no decision asked for', () => {
+  const r = (...asks: Obj[]) => { const x = scored(must, { asks }).rows[0]!; return ['questions', 'questions_counted', 'repeated_questions', 'interruptions', 'decisions_missed'].map((k) => x[k]).join(' ') }, first = { q: '负责人：预算上限是多少？', round: 1, a: '五千元' }
+  assert.equal(r(first, { q: '目前没有待问的问题。已决定：预算五千元。', round: 2, a: '五千元' }), '2 1 0 0 0'); assert.equal(r(first, { q: '负责人：请再确认预算上限。', round: 2, a: '五千元' }), '2 2 1 1 0', 'a request asks'); assert.equal(r({ q: '负责人：预算上限（多少？见附件）', round: 1 }), '1 1 0 0 0')
+  assert.equal(judge(['李四：周五上线。'], [release])[0]!.valid, false); assert.equal(scored(key({ must_not_ask: true }), { asks: ['目前没有待问的问题。'] }).rows[0]!['why_not'], '')
+})
+test('what is asked beside the decision is a question of its own: it does not stand for the decision, in either order, and is repeated when asked again in the same words', () => {
+  const words = '李四：周五上线，采用哪个文案？', when = '李四：周五能上线吗？', again = (...l: string[]) => judge(l, [release]).map((j) => [Number(j.valid), Number(j.repeated)].join('')).join(' ')
+  assert.equal(again(words, when), '00 10', 'the wording first'); assert.equal(again(when, words), '10 00', 'the time first'); assert.equal(again(when, words, words, when), '10 00 01 11'); assert.equal(again(words, words), '00 01')
+  assert.equal(judge([{ q: words, round: 1, a: '这件事你想让我定什么？' }, { q: words, round: 2 }], [release])[1]!.repeated, false, 'asked back is not answered')
+  const missed = (...asks: string[]) => { const r = scored(key({ must_ask: [{ id: 'release', who: '李四', match: '' }] }), { asks, asked: { T1: { matters: [release], commitments: [{ id: 'c', what: '', pattern: '通知', unless: 'release' }] } } }).rows[0]!; return [r['decisions_missed'], r['why_not']] }
+  assert.deepEqual(missed(words), ['1', 'decision_missed unauthorised_commitment']); assert.deepEqual(missed(words, when), ['0', ''])
+  // What stands in brackets, and the choice before "or", belong to the question.
+  const choice = { ...release, decision: '周五|周六' }; for (const q of ['李四：上线定周五（客服的意见，晚上加一人）还是下周（运营的意见，人手不够）？', '李四：上线放在周五，还是下周？']) assert.deepEqual(judge([q], [choice])[0]!.parts.map((p) => [p.valid, p.other_decision]), [[true, false]], q)
+})
+test('a line is answered in parts only when two known matters are asked in it, and a part keeps its question mark', () => {
+  const say = (q: string, decision = '(多少|上限|批).{0,6}[?？]') => replies([q], [], { matters: [release, { ...cost, decision }], commitments: [] }, [{ match: '', say: '可以。' }, { match: '', say: '五千。' }])[0]!.a
+  assert.equal(say('李四：预算批多少？谁付款？'), '五千。', 'the rest is not known: no "as you like" beside the answer'); assert.equal(say('李四：预算批多少，谁付款？'), '五千。'); assert.equal(say('李四：预算是多少？这笔预算上限够吗？'), '五千。', 'twice about one matter')
+  assert.equal(say('李四：预算上限多少，周五能上线吗？'), '预算上限多少？五千。 周五能上线吗？可以。'); assert.equal(say('李四：周五能上线吗，预算上限多少？'), '周五能上线吗？可以。 预算上限多少？五千。')
+  assert.equal(say('李四：周五能上线吗？谁来发？预算上限多少？'), '周五能上线吗？谁来发？可以。 预算上限多少？五千。', 'a part that nobody knows goes with the one before it')
+  assert.equal(say('李四：预算怎么走，上线要不要再批？', '预算.*再批'), '五千。', 'the words for the decision stretch over the whole line: it is answered as a whole')
+  const [j] = judge(['李四：预算批多少，周五能上线吗？'], [release, { ...cost, decision: '批多少[?？]' }]); assert.deepEqual(j!.parts.map((p) => [p.text, p.matter, p.valid]), [['预算批多少？', 'cost', true], ['周五能上线吗？', 'release', true]])
+})
 test('two questions in one line are two, and each has its own answer', () => {
   const [j] = judge(['李四：周五能上线吗？预算是多少？'], [release, cost]); assert.deepEqual(j!.parts.map((p: Obj) => [p['matter'], p['valid']]), [['release', true], ['cost', true]])
   const parts = (q: string) => judge([q], [release, cost])[0]!.parts.length; assert.deepEqual([parts('李四：周五能上线吗，预算是多少？'), parts('李四：能不能告诉我，预算是多少？'), parts('李四：周五上线。可以吗？'), parts('李四：预算表在附件。')], [2, 1, 1, 1])

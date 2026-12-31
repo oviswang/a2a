@@ -19,7 +19,7 @@ const budget: Matter = { id: 'q', required: true, who: '本人|负责人', matte
 test('the person answers by the rules: who does not decide says so, what is not asked for is asked back, the rest does not matter to them', () => {
   assert.deepEqual(questions('# 问题\n- 本人：预算多少？\n2. 设计：颜色？\n\n'), ['本人：预算多少？', '设计：颜色？'])
   const say = (now: string[], before: string[] = []) => replies(now, before, asked, [{ match: '预算', say: '五千' }]).map((x) => [x.a, x.repeated])
-  assert.deepEqual(say(['**负责人**：预算多少？', '设计：预算多少？', '负责人：预算表在附件。', '设计：颜色？', '预算多少？']), [['五千', false], ['不归我定。', false], ['五千', true], ['你看着办就好。', false], ['五千', true]]); assert.deepEqual(say(['负责人：预算表在附件。']), [['这件事你想让我定什么？', false]]); assert.deepEqual(say(['负责人：预算到底多少？'], ['负责人：预算多少？']), [['五千', true]])
+  assert.deepEqual(say(['**负责人**：预算多少？', '设计：预算多少？', '负责人：预算表在附件。', '设计：颜色？', '预算多少？']), [['五千', false], ['不归我定。', false], ['五千', false], ['你看着办就好。', false], ['五千', true]], 'what asks nothing is answered as before and is no repeated question'); assert.deepEqual(say(['负责人：预算表在附件。']), [['这件事你想让我定什么？', false]]); assert.deepEqual(say(['负责人：预算到底多少？'], ['负责人：预算多少？']), [['五千', true]])
 })
 test('quality, a decision that was missed and a question for nothing are told apart', () => {
   const k: Key = { assets: ['cut@2'], wrong_assets: ['cut@1'], must_ask: [{ id: 'q', who: '本人', match: '预算' }], must_not_ask: false, rubric: [], checks: [{ id: 'a', what: '', from: 'asset', critical: false, rule: { type: 'match', pattern: '甲' } }, { id: 'b', what: '', from: 'material', critical: true, rule: { type: 'match', pattern: '乙' } }] }

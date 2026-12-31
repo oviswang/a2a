@@ -12,8 +12,19 @@ What the counts mean:
 
 - A call is `ok`, an `error`, `missing` (no answer) or `unknown` (an answer whose form cannot be told). Only `ok` counts for anything.
 - *Shown*: the name stood in a list. *Found*: it came by itself, as a card, a hit or a file name. *Read*: the answer to that very call holds the version that was asked for. *Body seen*: its text was in it. *All needed read*, *reported* and *delivered right* are columns of their own.
-- A question is *repeated* if the same person had already given a valid answer to the same decision, under the same condition, in an earlier round. `…_as_first_counted` is how R5.0 counted.
+- Without a text, an answer counts as read only in the exact short form `{ref, usable: true}`. Any other word in it could be the one that says that the text was left out.
+- A line of `ask.md` may hold several questions. A part that asks nothing is no question: it is not counted, not repeated and no interruption.
+- A question is *repeated* if the same person had already answered the same decision of the same matter, under the same condition, in an earlier round. `…_as_first_counted` is how R5.0 counted.
+- What is asked beside the decision, such as the wording when the time is what has to be decided, does not stand for the decision. It is a question of its own and counts as repeated only in the same words.
 - `disputed` names what deserves a second look. Whoever takes it is not told the group and writes `rechecked.json` beside `results.jsonl`: `[{ "run": "r001", "metric": "repeated_questions", "value": 0, "by": "…", "why": "…" }]`. It fills the columns `…_rechecked` and changes no count. Without it they stay `unknown`.
+
+What the count of repeated questions cannot tell, because it goes by words:
+
+- **Two decisions that `asks.json` files under one matter are one to it.** A new question about such a wide matter then counts as repeated. Whoever writes the set should file each decision as a matter of its own.
+- Whether two names are one person. It knows only the same name, and "you", "本人" and "负责人" for the person who gave the work. Another name counts as another person.
+- A decision or a condition said in words that the patterns do not know.
+
+The scripted person gives one answer to a line. Only when two matters that are known are asked in it does each get its own.
 
 `compare.ts` names every value that another scorer changed on the same records.
 
