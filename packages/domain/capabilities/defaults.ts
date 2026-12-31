@@ -5,10 +5,11 @@ import { fail } from '#core/errors.ts'
 import { formatRef, parseRef, type Json } from '#core/util.ts'
 import { assetVersion, mayDecide, type Node } from '#domain/access.ts'
 import { authorsBy, capabilityVersion, deliveryVersion, lockDefault, lockGraph, named, nodeRef, requireMaintainer, unjudged } from './graph.ts'
-import { opening, reviewDate } from './approve.ts'
+import { ends, opening, reviewDate } from './approve.ts'
 import { deliveryContent, environmentName, FORM, requireEnv } from './reviews.ts'
 import { evaluate, type Evaluation } from './state.ts'
 import { checkText } from './text.ts'
+import { endWrongBefore } from '../assets/stop.ts'
 
 export interface DefaultInput {
   capability_id: string; task_scope: string; env_id?: string; action: 'promote' | 'suspend' | 'rollback' | 'retire'
@@ -30,7 +31,7 @@ async function approvedWith(ctx: Ctx, { candidates, blockers, notices }: Evaluat
     else if (!await mayDecide(ctx, n.id, v['author_id'], v['scope'])) blockers.push({ status: 'unverified', code: 'part_not_yours', text: `必要资料 ${ref} 不由你维护，不能在这里一起批准。请先由它的维护人或组织所有者单独批准它。` })
     for (const text of await opening(ctx, v)) if (!notices.includes(text)) notices.unshift(text)
     const keeper = (await ctx.tx.one(`SELECT m.alias FROM assets s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.maintainer_id AND m.status='active' WHERE s.org_id=app_org() AND s.asset_id=$1`, [n.id]))?.['alias'] as string | undefined
-    out.push({ title: v['title'], ref, 作者: v['author_alias'], ...(keeper ? { 维护人: keeper } : {}) })
+    out.push({ title: v['title'], ref, 作者: v['author_alias'], ...(keeper ? { 维护人: keeper } : {}), ...await ends(ctx, n) })
   }
   return out.sort((a, b) => (a.ref < b.ref ? -1 : 1))
 }
@@ -143,6 +144,7 @@ export async function applyDefault(ctx: Ctx, i: DefaultInput) {
   // An independent pass of the capability covers its unapproved required parts: the reviewer had to be
   // able to read every one of them, wrote none of them, and any objection to a single part blocks above.
   for (const n of evaluation.candidates) await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=now() WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='candidate'`, [n.id, n.revision])
+  for (const n of evaluation.candidates) await endWrongBefore(ctx, n.id, n.revision)
   await setAdaptation(ctx, at, to, 'verified')
   await ctx.tx.run(`UPDATE capabilities c SET maintainer_id=$2 WHERE org_id=app_org() AND capability_id=$1 AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=c.org_id AND m.user_id=c.maintainer_id AND m.status='active')`, [at.capability_id, ctx.user.id])
   await record(ctx, at, i.action as 'promote' | 'rollback', current?.['capability_revision'] ?? null, to, generation, i.reason, { reviews: evaluation.passes.map((p) => p.review_id), approved, ...(until ? { revalidate_at: until.toISOString() } : {}) })

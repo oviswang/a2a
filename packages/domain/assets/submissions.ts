@@ -134,8 +134,8 @@ const resolve = defineOp<Resolve, unknown>({
     if (decision === 'accept' && i.reason_code) return fail('INVALID', '接受时不需要退回原因。')
     if (decision !== 'accept' && s['purpose'] === 'change' && !i.reason_code) return fail('INVALID', '退回或拒绝修改建议时，请用 reason_code 选明原因。')
     const accepted = decision === 'accept' ? await accept(ctx, s) : null
-    // After acceptance the version holds the body; only the counterexample behind a change is kept here.
-    const kept = decision === 'return' ? s['content'] : accepted && s['content'].change ? { title: s['content'].title, change: s['content'].change } : null
+    // After acceptance the version holds the body; only the counterexample behind a change is kept here, and why the one before is wrong until this one takes its place.
+    const { title, change, stops_base } = s['content'] ?? {}, kept = decision === 'return' ? s['content'] : accepted && (change || stops_base) ? { title, ...(change ? { change } : {}), ...(stops_base ? { stops_base } : {}) } : null
     const done = await ctx.tx.one(`UPDATE submissions SET status=$3, reason=$4, corrected_kind=$5, content=$6, result_revision=$7, version=version+1, resolved_at=$8, resolved_by=$9, reason_code=$10, resolved_by_chat=$11 WHERE org_id=$1 AND submission_id=$2 RETURNING *`,
       [ctx.org.id, i.submission_id, status, i.reason, i.corrected_kind ?? null, kept && JSON.stringify(kept), accepted?.revision ?? null, ctx.now, ctx.user.id, i.reason_code ?? null, !!ctx.inChat])
     await ctx.audit(`submission.${status}`, accepted ? formatRef(s['asset_id'], accepted.revision) : `submission:${i.submission_id}`, { submission: i.submission_id })

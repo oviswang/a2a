@@ -60,6 +60,12 @@ test('kind 2, out of date: a colleague finds it, whoever answers for it decides 
 test('kind 2: whoever delivered work with the outdated value hears of it, as when its keeper corrects it alone', async () => {
   const { h, one, sub } = await outdated(); assert.ok((await h.amy.page(`/do/proposal/${sub['submission_id']}`)).includes(SINCE), 'Amy reads why before she decides'); await h.amy.decides(`/do/proposal/${sub['submission_id']}`, 'start'); assert.deepEqual([(await hears(h, 7, 'zhou')).length, await finished(h.zhou, one)], [1, [['z1', null]]])
 })
+test('kind 2: the same where the correction is accepted, checked by somebody else and then approved. Until then the old one holds, and whoever approves reads why it ends', async () => {
+  const { h, one, sub } = await outdated(), { amy, zhou } = h
+  await amy.decides(`/do/proposal/${sub['submission_id']}`, 'accept', { reason: '来源属实' }); const two = one.replace('@1', '@2')
+  assert.deepEqual([await h.stoppedBy(one), await finished(zhou, one), await hears(h, 2, 'zhou')], [[], [], []], 'nothing ends before it is approved'); assert.ok((await amy.page(`/do/version/${two}`)).includes(SINCE), 'Amy reads why before she approves')
+  await h.checked(two, 'amy', 'mei'); assert.deepEqual([await h.stoppedBy(one), (await hears(h, 7, 'zhou')).length, await finished(zhou, one)], [['amy wrong_content'], 1, [['z1', null]]])
+})
 test('kind 2, variant: it ends on a day that was known from the start. Nobody gets it afterwards, and work from before is not questioned', async () => {
   const h = await house(), { amy, zhou, yang } = h, k = 'spring_fee', now = '春节档加急另收 200 元', p = price(k, now); p['details'].valid_until = new Date(+h.w.clock + 2 * 86_400_000).toISOString(); const { ref: one } = await amy.yes('prepare_share', p); await zhou.works(k, 'z1'); assert.deepEqual(await h.usedForWork(one), ['zhou z1']); await h.mornings(3)
   assert.equal(await yang.works(k, 'y1'), null); assert.ok((await zhou.call('my_affected_uses'))['uses'].every((u: Obj) => u['own_uses'].every((x: Obj) => !x['check'])), 'it was right then')

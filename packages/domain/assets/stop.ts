@@ -43,6 +43,17 @@ export async function stopVersion(ctx: Ctx, id: string, revision: number, reason
   await settleDoubt(ctx, id, revision)
   await ctx.audit('version.suspended', ref, { reason })
 }
+/** What the proposal behind this version said of the one before: that it is wrong, and why. Only while that one is still in force. */
+export async function wrongBefore(ctx: Ctx, id: string, revision: number): Promise<{ base: number; why: string; past_work?: Past } | undefined> {
+  const s = await ctx.tx.one(`SELECT s.base_revision AS base, s.content->'stops_base' AS said FROM submissions s JOIN asset_versions b ON b.org_id=s.org_id AND b.asset_id=s.asset_id AND b.revision=s.base_revision AND b.status='verified'
+    WHERE s.org_id=app_org() AND s.asset_id=$1 AND s.result_revision=$2 AND s.status='accepted' AND s.content->'stops_base' IS NOT NULL`, [id, revision])
+  return s && { base: s['base'], ...s['said'] }
+}
+/** Whoever approves this version read that and takes it on, so the wrong one ends and those who worked with it hear of it, as when its keeper corrects it alone. */
+export async function endWrongBefore(ctx: Ctx, id: string, revision: number): Promise<void> {
+  const b = await wrongBefore(ctx, id, revision)
+  if (b && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [id, b.base])) await stopVersion(ctx, id, b.base, 'wrong_content', { why: b.why, past_work: b.past_work, swapped: true })
+}
 /** Whether the person wrote it and nobody else ever approved or confirmed it: what they put in use they may end. */
 export const ownOrdinary = (ctx: Ctx, v: Row): boolean => v['author_id'] === ctx.user.id && !!v['first_use_at'] && (!v['confirmed_by'] || v['confirmed_by'] === ctx.user.id)
 export const mayStop = (ctx: Ctx, v: Row): boolean => isKeeper(ctx) || ownOrdinary(ctx, v)
