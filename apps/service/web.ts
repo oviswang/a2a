@@ -89,7 +89,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   })]
   const csrf = token, notConnected: PageKit['notConnected'] = async (res, me) => !(await viewConnections(env, me.userId)).connections.some((c) => c['ready']) && howTo(tagOf(res))
   const decision = (req: Request): Decision => { const d = field(req, 'decision'); return d === 'approve' || d === 'deny' ? d : fail('INVALID', '请选择同意或拒绝。') }
-  const decide = (res: Response, yes: string, removes = false) => html`<div class="actions${removes ? ' final' : ''}"><button${removes && html` class="plain"`} name="decision" value="approve">${yes}</button><button class="plain" name="decision" value="deny" formnovalidate>${inLang(res)('拒绝', 'Refuse')}</button></div>`
+  const decide = (res: Response, yes: string, removes = false, no = inLang(res)('拒绝', 'Refuse')) => html`<div class="actions${removes ? ' final' : ''}"><button${removes && html` class="plain"`} name="decision" value="approve">${yes}</button><button class="plain" name="decision" value="deny" formnovalidate>${no}</button></div>`
 
   // The address without a hash is what the pages of earlier versions name. Any other hash is a page from before or after a release: it gets what there is, and nobody keeps that under the wrong name.
   r.get(['/assets/trusted.css', '/assets/trusted.:hash.css'], (req, res) => { res.set('Cache-Control', req.path === STYLE ? 'public, max-age=31536000, immutable' : req.params['hash'] ? 'no-store' : 'public, max-age=3600').type('css').send(CSS) })

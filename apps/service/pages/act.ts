@@ -54,7 +54,7 @@ export interface PageKit {
   /** The answer of a form that `decide` ended: yes or no. */
   decision: (req: Request) => 'approve' | 'deny'
   /** `removes`: something is gone after the yes, so that button is not green either. */
-  decide: (res: Response, yes: string, removes?: boolean) => Html
+  decide: (res: Response, yes: string, removes?: boolean, no?: string) => Html
 }
 /** Four thousand Chinese characters, as a browser sends them, and room for the rest of the form. */
 const LONG_FORM = '64kb'

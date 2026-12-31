@@ -11,7 +11,7 @@ export interface Offer { ask: string; task: string; how: string }
 const OFFERS: Record<Reminder, Omit<Offer, 'how'>> = {
   morning: {
     ask: '要不要每个工作日早上帮你看一次？没事我不出声。',
-    task: 'Call list_waiting of A2A.FUN with scheduled:true. If a call failed or was cut off, call again, and first fetch what just_told names with its cursor. Only then, if for every answer quiet is true, end without any message. Otherwise tell me in a few sentences what is new, with its links. Only look and tell: approve, answer, send and change nothing. If A2A.FUN cannot be reached, say so in one sentence.',
+    task: 'Call list_waiting of A2A.FUN with scheduled:true. If a call fails, call again and do as just_told says. If quiet is true, end without any message. Otherwise tell me in a few sentences what is new, with its links. Only look and tell: approve, answer, send and change nothing. If A2A.FUN cannot be reached, say so in one sentence.',
   },
   weekly: {
     ask: '要不要每周五帮你挑一件值得留给大家的做法？',
