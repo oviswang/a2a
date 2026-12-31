@@ -1,6 +1,7 @@
 /**
- * node scripts/finding-scale.ts [--to <file.csv>] [--only few|far|time]      Is the right method still found when more are filed under one name, and when many stand around it? On invented data, without a model.
- * `--only time`: how long one question takes, and how long the whole process stands still meanwhile, when each of many methods is for many languages.
+ * node scripts/finding-scale.ts [--to <file.csv>] [--only few|far|room|time]      Is the right method still found when more are filed under one name, and when many stand around it? On invented data, without a model.
+ * `--only room`: with titles of ordinary length, how many are listed and whether the condition that tells them apart is named, by the number of methods under the name and of others around them.
+ * `--only time`: how long one question takes, and how long the whole process stands still meanwhile, when each of many methods is for many languages, asked without a language and with one.
  * Needs a local PostgreSQL like the tests (TEST_DATABASE_URL, else scripts/pg-local.sh). Makes databases of its own and removes them. About five minutes in all.
  * The one who asks is a program that knows the work: its kind, market, language and shop. It does what the answer says and picks the right title whenever that is there. So this shows what an agent
  * is given to choose from, never whether a real one chooses well, and says nothing of what is delivered in the end. The first card, titles and what was read whole are counted apart.
@@ -68,9 +69,12 @@ export const spoken = (n: number, each: number, of: number, region = false): Fil
   const letters = 'abcdefghijklmnopqrstuvwxyz', codes = Array.from({ length: of }, (_, k) => (region ? `${['en', 'zh', 'es', 'ar'][k % 4]}-${letters[Math.floor(k / 4) % 26]!.toUpperCase()}${letters[Math.floor(k / 104)]!.toUpperCase()}` : `${letters[k % 26]}${letters[Math.floor(k / 26)]}`))
   return Array.from({ length: n }, (_, k) => ({ id: `spoken-${k}`, title: `${SHOPS[k % 100]} ${k}`, kinds: ['many_languages'], languages: Array.from({ length: each }, (_, j) => codes[(k * 7 + j * 3) % of]!) }))
 }
+/** `n` methods under one name with titles of ordinary length, for twenty markets, and `others` for other work. */
+export const ordinary = (n: number, others: number): Filed[] => [...Array.from({ length: n }, (_, k): Filed => ({ id: `own-${k}`, title: `${SHOPS[k % 100]}玻璃罐标签的写法与核对要点，第 ${k} 号`, kinds: ['jar_label'], markets: [`M${String.fromCharCode(65 + (k % 20))}`] })),
+  ...Array.from({ length: others }, (_, k): Filed => ({ id: `other-${k}`, title: `${THINGS[k % 16]}${CHORES[Math.floor(k / 16) % 16]}的做法，第 ${k} 号`, kinds: [`other_work_${k % 12}`] }))]
 /** One question, and the longest time in which nothing else in this process could run. */
-export async function standstill(w: World): Promise<{ ms: number; stood_still_ms: number }> {
-  const s = await w.session('zhou', 'codex', 'studio'), ask = () => s.call('suggest_assets', { task_kind: 'many_languages', explicit: true }); await ask()
+export async function standstill(w: World, language?: string): Promise<{ ms: number; stood_still_ms: number }> {
+  const s = await w.session('zhou', 'codex', 'studio'), ask = () => s.call('suggest_assets', { task_kind: 'many_languages', explicit: true, ...(language ? { language } : {}) }); await ask()
   let last = performance.now(), longest = 0; const tick = () => { const now = performance.now(); longest = Math.max(longest, now - last); last = now }, timer = setInterval(tick, 2), began = performance.now()
   try { await ask(); tick(); return { ms: Math.round(performance.now() - began), stood_still_ms: Math.round(longest) } } finally { clearInterval(timer) }
 }
@@ -87,12 +91,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { default: test } = await import('node:test'), { world } = await import('../tests/harness.ts'), arg = (name: string) => { const at = process.argv.indexOf(name); return at < 0 ? undefined : process.argv[at + 1] }, only = arg('--only'), rows: Obj[] = []
   const few: [number, number, boolean][] = [1, 3, 6, 7, 40, 95].map((n) => [n, 0, false]), far: [number, number, boolean][] = [1, 7, 40].flatMap((n) => [[n, 1000, false], [n, 10_000, false], [n, 10_000, true]] as [number, number, boolean][])
   test('finding at every size', { timeout: 3_000_000 }, async () => {
-    for (const [n, size, careless] of [...(only === 'far' || only === 'time' ? [] : few), ...(only === 'few' || only === 'time' ? [] : far)]) {
+    for (const [n, size, careless] of [...(!only || only === 'few' ? few : []), ...(!only || only === 'far' ? far : [])]) {
       const w = await world(), { methods, tasks } = library(n); await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio'; END $$`); await file(w, [...methods, ...around(size, careless)])
       const part = table(n, size ? `${size}${careless ? ', 2% under the same names' : ''}` : 'none', await look(w, tasks)); rows.push(...part); console.table(part.map(({ around: near, under_one_name, ...x }) => ({ size: `${under_one_name} / ${near}`, ...x })))
     }
     if (only === 'time') for (const [n, each, of, region] of [[40, 20, 60], [100, 20, 60], [300, 20, 60], [200, 5, 40, true], [300, 20, 100, true], [1000, 20, 200, true]] as [number, number, number, boolean?][]) {
-      const w = await world(); await file(w, spoken(n, each, of, region)); rows.push({ under_one_name: n, languages_each: each, different_languages: of, with_region: region === true, ...await standstill(w) }); console.table(rows.slice(-1))
+      const w = await world(), methods = spoken(n, each, of, region); await file(w, methods)
+      for (const language of [undefined, methods[0]!.languages![0]!]) { rows.push({ under_one_name: n, languages_each: each, different_languages: of, with_region: region === true, language_given: language !== undefined, ...await standstill(w, language) }); console.table(rows.slice(-1)) }
+    }
+    if (only === 'room') for (const [n, size] of [[40, 0], [50, 0], [60, 0], [80, 0], [95, 0], [140, 0], [8, 60], [8, 100], [8, 150], [8, 180], [8, 200], [8, 220], [8, 240], [8, 260], [8, 280], [8, 400]] as [number, number][]) {
+      const w = await world(); await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio'; END $$`); await file(w, ordinary(n, size))
+      const s = await w.session('zhou', 'codex', 'studio'), ask = (more: Obj): Promise<Obj> => s.call('suggest_assets', { task_kind: 'jar_label', explicit: true, ...more }), r = await ask({}), items: string[] = r['titles']?.items ?? [], then = await ask({ market: 'MC' })
+      rows.push({ under_one_name: n, others: size, titles: items.length, of_these_under_the_name: items.filter((x) => x.startsWith('own-')).length, more: r['titles']?.more === true, narrow_by: Object.keys(r['narrow_by'] ?? {}).filter((k) => k !== 'how').join(' ') || 'none', cards_with_the_market: then['cards'].length }); console.table(rows.slice(-1))
     }
     const cell = (x: unknown) => (/[",]/.test(String(x)) ? `"${String(x).replaceAll('"', '""')}"` : String(x)), to = arg('--to'); if (to) writeFileSync(to, `${[Object.keys(rows[0]!), ...rows.map((r) => Object.values(r))].map((r) => r.map(cell).join(',')).join('\n')}\n`)
   })
