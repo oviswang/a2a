@@ -172,6 +172,17 @@ export const TICKED = ['commit_share', 'leave_question']
  * (`changed`), which `lapsed` tells the person. What only ran out has no mark. Goes before WHERE. `now`: the number of that parameter.
  */
 export const ENDED_NOW = (now: number, changed = false): string => `UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL, ${changed ? `consumed_at=CASE WHEN expires_at>$${now} THEN $${now}::timestamptz END, expires_at=least(expires_at,$${now})` : `consumed_at=$${now}`}`
+/**
+ * Erases what these people have open and what names something that is gone: `which`, with those ids as $3. Previews are visible to their own person only. One that is being used right now is passed over, for whoever uses it
+ * waits for us. It is refused then, but would keep every word, so it is erased as soon as it is free. The scope is set anew by whoever calls this.
+ */
+export async function endOpen(ctx: Ctx, people: string[], which: string, ids: string[]): Promise<void> {
+  const org = ctx.org!.id, open = `SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND status IN ('pending','confirmed') AND (${which})`, end = (tx: Tx, user: string, busy = ''): Promise<number> => tx.run(`${ENDED_NOW(4)} WHERE id IN (${open} FOR UPDATE${busy})`, [user, org, ids, ctx.now])
+  for (const user of people) {
+    await ctx.tx.setScope({ user, org }); await end(ctx.tx, user, ' SKIP LOCKED')
+    if (await ctx.tx.one(`${open} LIMIT 1`, [user, org, ids])) ctx.tx.afterwards({ user, org }, async (tx) => { await tx.run(`SET LOCAL lock_timeout='5s'`); await end(tx, user) })
+  }
+}
 /** Why one of status cancelled ended: by a change of rights, because its time ran out although the person had agreed, only because it ran out, or `taken`, on purpose. */
 export const ENDED_BY = `CASE WHEN c.status='cancelled' THEN CASE WHEN c.consumed_at=c.expires_at THEN 'changed' WHEN c.consumed_at IS NOT NULL THEN 'taken' WHEN c.confirmed_at IS NOT NULL THEN 'agreed' ELSE 'late' END END`
 /** For so many days the pages say that a text of the person's own ended without being handed in. */
@@ -273,8 +284,8 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       if (!fresh) {
         const prior = await tx.one('SELECT digest, response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5 FOR UPDATE', scopeKey)
         if (prior?.['digest'] !== digest) return fail('IDEMPOTENCY_CONFLICT', '同一个幂等键对应了不同内容。')
-        // The stored copy of a pending confirmation never holds the preview nor a title, so cancelling erases it everywhere.
-        if (prior['response']?.status === 'confirmation_required') {
+        // The stored copy of a pending confirmation never holds the preview nor a title, so cancelling erases it everywhere. The same where the yes is given in the conversation.
+        if (PENDING.has(prior['response']?.status)) {
           // It also stays hidden once any right in the org has narrowed: it may show what the person can no longer read.
           const c = await tx.one('SELECT status, preview, expires_at<=$3 AS late, rights_epoch IS NOT DISTINCT FROM $2 AS same FROM confirmations WHERE id=$1', [prior['response'].intent_id, ctx.org?.rightsEpoch ?? null, ctx.now])
           if (c?.['status'] === 'denied') return fail('CONFLICT', REFUSED)
@@ -333,13 +344,15 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
   }
 }
 
+/** Answers that show what still waits for a yes. */
+const PENDING: ReadonlySet<unknown> = new Set(['confirmation_required', 'yes_in_chat'])
 /** Kept instead of an answer after which nothing had happened, see `nothingDone`: whoever repeats that call has it done anew. */
 const ANEW = { again: 'nothing_done', nothing_done: true } as const
 function forReplay(out: unknown): unknown {
   const o = out as Record<string, unknown> | null | undefined
-  if (o?.['status'] !== 'confirmation_required') return o ?? null
-  const left = o['agreed_not_submitted'] as Placed['left'] | undefined
-  return { ...o, preview: null, ...(left ? { agreed_not_submitted: left.map((x) => ({ ...x, title: null })) } : {}) }
+  if (!PENDING.has(o?.['status'])) return o ?? null
+  const left = o!['agreed_not_submitted'] as Placed['left'] | undefined
+  return { ...o!, preview: null, ...(left ? { agreed_not_submitted: left.map((x) => ({ ...x, title: null })) } : {}) }
 }
 
 export const REFUSALS: ReadonlySet<string> = new Set(['FORBIDDEN', 'NOT_FOUND', 'UNTRUSTED_SESSION'])

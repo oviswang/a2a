@@ -2,7 +2,7 @@
  * What one member asks of one colleague: a promise that only this person can make, or something that only they have. It is for the two of them and for one matter. Nobody else reads it,
  * owners included, no search finds it, and an answer to it is no rule. Whoever leaves has nothing to do with it any more, also after coming back.
  */
-import { ENDED_NOW } from '#core/execute.ts'
+import { endOpen } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
@@ -105,11 +105,7 @@ export async function takeBackRequests(ctx: Ctx, asker: string, id: string | nul
   await inOrder(ctx)
   const { tx, org, user } = ctx, gone = await tx.rows(`UPDATE requests SET status='withdrawn', text=NULL, answer=NULL, other_id=NULL, task_kind=NULL, version=version+1 WHERE org_id=app_org() AND asker_id=$1 AND status<>'withdrawn' AND ($2::text IS NULL OR request_id=$2) RETURNING request_id, to_id`, [asker, id]), ids = gone.map((r) => r['request_id'] as string)
   for (const one of ids) await note(ctx, one, 'withdrawn')
-  // Previews are visible to their own person only. One that is being used right now is skipped: its request has changed, so it is refused.
-  for (const to of new Set(gone.map((r) => r['to_id'] as string))) {
-    await tx.setScope({ user: to, org: org.id })
-    await tx.run(`${ENDED_NOW(4)} WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND status IN ('pending','confirmed') AND (action='${SEND_REPLY}' AND payload->>'to'='request' AND payload->>'id'=ANY($3) OR action='answer_request' AND payload->>'request_id'=ANY($3)) FOR UPDATE SKIP LOCKED)`, [to, org.id, ids, ctx.now])
-  }
+  await endOpen(ctx, [...new Set(gone.map((r) => r['to_id'] as string))], `action='${SEND_REPLY}' AND payload->>'to'='request' AND payload->>'id'=ANY($3) OR action='answer_request' AND payload->>'request_id'=ANY($3)`, ids)
   if (gone.length) await tx.setScope({ user: user.id, org: org.id, email: user.email })
   return ids
 }

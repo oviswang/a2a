@@ -2,7 +2,7 @@
  * Questions that people leave when there is no method to say something about. Who asked is used for three things only: their own answer, taking it back,
  * and not letting a keeper deal with their own question. No answer to a keeper may hold it, nor let them find it out.
  */
-import { ENDED_NOW } from '#core/execute.ts'
+import { endOpen } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
@@ -73,13 +73,9 @@ export async function forget(ctx: Ctx, ids: string[]): Promise<void> {
   const { tx, org, user } = ctx
   await tx.run('UPDATE question_events SET text=NULL WHERE org_id=app_org() AND question_id=ANY($1) AND text IS NOT NULL', [ids])
   await tx.run('UPDATE questions SET language=NULL, market=NULL WHERE org_id=app_org() AND question_id=ANY($1)', [ids])
-  // Whoever asked may have an addition open and a keeper an answer, or a rule that answers it, and all of them quote it. Previews are visible to their own person only. One that is being used right now is skipped: its question has changed, so it is refused.
+  // Whoever asked may have an addition open and a keeper an answer, or a rule that answers it, and all of them quote it.
   const keepers = await tx.rows(`SELECT m.user_id FROM memberships m WHERE m.org_id=app_org() AND (m.user_id=$1 OR ${KEEPS(`'maintainers'`)} OR m.user_id IN (SELECT asker_id FROM questions WHERE org_id=app_org() AND question_id=ANY($2)))`, [user.id, ids])
-  for (const k of keepers) {
-    await tx.setScope({ user: k['user_id'], org: org.id })
-    await tx.run(`${ENDED_NOW(4)} WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND action IN ('leave_question','handle_question','commit_share') AND status IN ('pending','confirmed')
-      AND (payload->>'question_id'=ANY($3) OR payload->>'with_question_id'=ANY($3) OR jsonb_exists_any(payload->'seen',$3) OR jsonb_exists_any(payload->'answers'->'seen',$3)) FOR UPDATE SKIP LOCKED)`, [k['user_id'], org.id, ids, ctx.now])
-  }
+  await endOpen(ctx, keepers.map((k) => k['user_id']), `action IN ('leave_question','handle_question','commit_share') AND (payload->>'question_id'=ANY($3) OR payload->>'with_question_id'=ANY($3) OR jsonb_exists_any(payload->'seen',$3) OR jsonb_exists_any(payload->'answers'->'seen',$3))`, ids)
   await tx.setScope({ user: user.id, org: org.id, email: user.email })
 }
 /** Takes back questions of one person, all of them or this one, with every word in them. The row stays without any, so that nobody can ask more by taking back. */

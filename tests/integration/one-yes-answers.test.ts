@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { complete, put, share, submit, traces } from './assets-fixtures.ts'
 import { rejects, type Session } from '../harness.ts'
+import { leaveHere, viewLeaving } from '#domain/connect.ts'
 import { stillPossible } from '#domain/act.ts'
 import { startTestService } from '#service/testing.ts'
 import { main, readerOf } from './every-page.kit.ts'
@@ -89,6 +90,30 @@ test('a question that is taken back leaves no word in the preview that quoted it
   const lin = await someone()
   const k = kind(), id = await leaves(lin, k, '这句虚构的话要全部清除'); await amy.call('prepare_share', { ...price(k, '另收 80 元'), ...to(id) }); assert.ok((await traces(w, '这句虚构的话要全部清除')).includes('confirmations'))
   await lin.call('withdraw_question', { question_id: id }); assert.deepEqual(await traces(w, '这句虚构的话要全部清除'), [])
+})
+test('nor in what is kept to answer a repeated call with, where the yes was to be said in the conversation: taken back, erased, or the asker gone', async () => {
+  const only = async (sql: string) => w.sql(`UPDATE connections SET ${sql} WHERE id=$1`, [amy.principal.connectionId]); await only('chat_yes_at=now(), chat_steps_at=now()')
+  const ends: Record<string, (s: Session, id: string) => Promise<unknown>> = {
+    撤回: (s, id) => s.call('withdraw_question', { question_id: id }), 清除: async (_, id) => (await desk(mei)).confirmed('handle_question', { question_id: id, version: 1, action: 'erase' }),
+    离开: async (s) => leaveHere(w.env, s.user, 'studio', (await viewLeaving(w.env, s.user, 'studio'))!.digest),
+  }
+  for (const [how, end] of Object.entries(ends)) {
+    const lin = await someone(), k = kind(), words = `${how}以后不能再出现的虚构的话`, id = await leaves(lin, k, words), key = { idempotencyKey: `again-${how}` }
+    const p = { ...share('skill', { title: `${k} 断行`, export_allowed: false, origin: undefined, applicability: about(k) }), ...to(id) }, x = await amy.call('prepare_share', p, key); assert.equal(x.status, 'yes_in_chat')
+    assert.deepEqual(await traces(w, words), ['confirmations', 'question_events'], 'the preview is kept in one place'); const same = await amy.call('prepare_share', p, key); assert.equal(same.intent_id, x.intent_id); assert.deepEqual(same.preview, x.preview, 'and read from there')
+    await end(lin, id); assert.deepEqual(await traces(w, words), [], how); assert.doesNotMatch(JSON.stringify(await amy.call('prepare_share', p, key).catch((e: Error) => e.message)), new RegExp(words))
+  }
+  // One's own text as well, once they do not want to share it.
+  const own = '自己写的、后来不想留下的话', p = share('skill', { title: own, export_allowed: false, origin: undefined, applicability: about(kind()) }), x = await amy.call('prepare_share', p); assert.equal(x.status, 'yes_in_chat'); await amy.call('cancel_share', { intent_id: x.intent_id }); assert.deepEqual(await traces(w, own), [])
+  await only('chat_yes_at=NULL, chat_steps_at=NULL')
+})
+test('a preview that is being used at the moment when its question is taken back is erased as soon as it is free', async () => {
+  const lin = await someone(), k = kind(), words = '正在确认时撤回的虚构的话', id = await leaves(lin, k, words), p = await amy.call('prepare_share', { ...price(k, '另收 80 元'), ...to(id) }), busy = await w.admin.connect()
+  try {
+    await busy.query('BEGIN'); await busy.query('SELECT 1 FROM confirmations WHERE id=$1 FOR UPDATE', [p.intent_id])
+    const gone = lin.call('withdraw_question', { question_id: id }); while ((await row(id))['status'] !== 'withdrawn') await new Promise((r) => setTimeout(r, 20))
+    await busy.query('ROLLBACK'); await gone; assert.deepEqual(await traces(w, words), [])
+  } finally { busy.release() }
 })
 test('a plain share closes nothing, and only tells whoever keeps the rules that such questions are open', async () => {
   const lin = await someone(), yang = await someone()
