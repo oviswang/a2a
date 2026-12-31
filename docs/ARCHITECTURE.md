@@ -180,6 +180,8 @@ the person's own pages (/do) ───────────── browser ses
     taken for a lost reply only with an earlier choice; with the present one they are a new answer. A client that names none is served only where one correction could ever concern that use.
     The stop of a version is a reason of its own (`packages/domain/assets/past-work.ts`, migration 059): every recorded use of a version that was stopped as wrong has a `check` under `uses`, bound to that very stop, and an answer to it is
     never one to a correction, nor the other way round. Whoever stops says whether past work is concerned (`past_work`); otherwise the kind of reason decides, and after a leak or for its rights there is nothing. No keeper sees who used it or how much.
+    Versions replaced one after another as `not_affected` count as one content (`concerning`): the stop that ends it as wrong asks about the work made with any of them, and about answers that compared with one of them. A correction of `past_work` is
+    a new row of `version_stops` with who, when and why as before; the last row counts.
     "Cannot tell" stays open in a list of its own, however old the use is and also while the issue is open again. It is told once when the day has come that they named and once when a corrected version can be used since, and never otherwise.
     Feedback about one use counts as one time, also when two agents each recorded that use (`repeat_of`).
     Closing without naming the version that mends it tells whoever closes of a newer approved one (`newerApproved`), and the reporter that they should look at the newest version. `verified` of a
