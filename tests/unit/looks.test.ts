@@ -68,3 +68,33 @@ test('a time is no name for a batch any more: what an older service gave is refu
 test('while nothing may be written a batch can still be fetched, and nothing is kept', async () => {
   const o = office(), all = [mine('proposal:a')]; await o.tells('claude', all); o.stopped = true; const was = [...o.seen], cursor = (await o.look('claude', all))!.before!.cursor; assert.deepEqual(await o.tells('claude', all, { again: cursor }), ['proposal:a']); assert.deepEqual(o.seen, was)
 })
+test('Friday and Monday, one agent at eight and one at nine: heard once on Monday, then a week later; no two tellings within twelve hours, whatever the hours they look at', async () => {
+  const run = async (hours: Record<string, number>, days: number, more: Partial<Waiting> = {}, step = 24) => { const o = office(), all = [mine('proposal:a', more)], heard: { who: string; at: number }[] = []; for (let d = 0; d < days; d += step / 24) for (const [who, h] of Object.entries(hours)) { o.hour = d * 24 + h; if (step === 24 && [1, 2].includes(d % 7)) continue; if ((await o.tells(who, all)).length) heard.push({ who, at: o.hour }) } return heard }
+  // Day 0 is a Friday. Early has a first look that finds nothing yet, so the decision is told at nine.
+  const o = office(), all = [mine('proposal:a')], heard: string[] = []; await o.tells('early', []); for (let d = 0; d < 14; d++) if (![1, 2, 8, 9].includes(d)) for (const [who, h] of [['early', 0], ['late', 1]] as const) if (d || who === 'late') { o.hour = d * 24 + h; if ((await o.tells(who, all)).length) heard.push(`${who} ${o.hour}`) }
+  assert.deepEqual(heard, ['late 1', 'early 72', 'early 240'])
+  for (const [a, b] of [[0, 0.5], [0, 11.9], [3, 1], [0.1, 0]] as const) for (const by of [undefined, 30, 48, 60, 71, 95, 200]) for (const step of [6, 13, 24]) {
+    const all = await run({ a, b }, 21, by ? { by: new Date(START + by * HOUR) } : {}, step), times = all.map((x) => x.at); times.slice(1).forEach((x, i) => assert.ok(x - times[i]! >= 12, JSON.stringify({ a, b, by, step, all })))
+  }
+})
+test('the same agent alone does not tell it just before the third day and once more on it', async () => {
+  const o = office(), a = mine('proposal:a'); await o.tells('claude', [a]); o.hour = 71.9; assert.deepEqual(await o.tells('codex', [a]), ['proposal:a']); for (const h of [72.1, 73, 96, 200, 239.8]) for (const who of ['codex', 'claude']) { o.hour = h; assert.deepEqual(await o.tells(who, [a]), [], `${who} ${h}`) }
+  o.hour = 240; assert.deepEqual(await o.tells('codex', [a]), ['proposal:a'], 'that was the repetition of the third day: from there on once a week')
+})
+test('told just before its last day begins: not again minutes later, but still once within that day', async () => {
+  const o = office(), a = mine('request:a', { by: new Date(START + 48 * HOUR) }); await o.tells('claude', [a]); o.hour = 23.9; assert.deepEqual(await o.tells('codex', [a]), ['request:a']); for (const who of ['claude', 'codex']) for (const h of [24.1, 35.8]) { o.hour = h; assert.deepEqual(await o.tells(who, [a]), [], `${who} ${h}`) }
+  o.hour = 36; assert.deepEqual(await o.tells('claude', [a]), ['request:a']); o.hour = 47; for (const who of ['claude', 'codex']) assert.deepEqual(await o.tells(who, [a]), [])
+})
+test('an answer that is fetched again comes whole, whatever the limit, so that nothing of it is forgotten', async () => {
+  const o = office(), all = ['a', 'b', 'c', 'd'].map((k) => mine(`proposal:${k}`)); await o.tells('claude', all.slice(0, 3)); await o.tells('claude', all); const { earlier } = (await o.look('claude', all))!.before!
+  const again = (await o.look('claude', all, { again: earlier![0]!.cursor, limit: 1 }))!; assert.deepEqual([[...again.tell], again.left], [['proposal:a', 'proposal:b', 'proposal:c'], 0])
+})
+test('an answer that is fetched again says what was told before, as it did the first time', async () => {
+  const o = office(), a = mine('proposal:a'), b = mine('proposal:b'); await o.tells('claude', [a]); o.hour = 24; const first = (await o.look('codex', [a, b]))!; assert.deepEqual([[...first.tell], [...first.open]], [['proposal:b', 'proposal:a'], ['proposal:a']])
+  const { cursor, count } = (await o.look('codex', [a, b]))!.before!; assert.equal(count, 2); for (let i = 0; i < 2; i++) { const again = (await o.look('codex', [a, b], { again: cursor }))!; assert.deepEqual([[...again.tell], [...again.open]], [[...first.tell], [...first.open]]) }
+  const later = (await o.look('codex', [{ ...a, mark: 1 }, { ...b, theirs: false }], { again: cursor }))!; assert.deepEqual([...later.open], [], 'changed since then: not just what they know')
+})
+test('an older service told it in between and kept our lines: who told it is not known any more, so nobody says it twice', async () => {
+  const o = office([`proposal:a#d0@${START + 72 * HOUR}r`, `who|proposal:a|claude@${START}`]), a = mine('proposal:a'); for (const h of [85, 100, 200]) for (const who of ['codex', 'claude']) { o.hour = h; assert.deepEqual(await o.tells(who, [a]), [], `${who} ${h}`) }
+  assert.ok(!o.seen.some((x) => x.startsWith('who|'))); o.hour = 240; assert.deepEqual(await o.tells('codex', [a]), ['proposal:a']); o.hour = 252; assert.deepEqual(await o.tells('claude', [a]), ['proposal:a'], 'known again from here on')
+})

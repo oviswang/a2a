@@ -104,3 +104,8 @@ test('told by one agent only: the next morning the other one says it too, once, 
   w.advance(11); assert.equal((await look(claude))['quiet'], true); w.advance(23 * 60); const morning = await look(claude); assert.deepEqual(morning['items'].map((x: Obj) => [x['ref'], x['still_open']]), [[id, true]])
   for (let i = 0; i < 3; i++) { assert.equal((await look(codex))['quiet'], true); assert.equal((await look(claude))['quiet'], true); w.advance(13 * 60) }
 })
+test('an answer fetched again is the answer that was lost: all of it, whatever the limit, and still open where it said so', async () => {
+  const w = await world(), lin = await on(w, 'lin'), a = await on(w, 'mei'), b = await on(w, 'mei'); await look(a, { limit: 50 }); for (const t of ['甲', '乙', '丙']) await propose(lin, t, 'mei'); const ids = refs(await look(a)); assert.equal(ids.length, 3); w.advance(24 * 60)
+  const what = (r: Obj) => r['items'].map((x: Obj) => [x['ref'], x['still_open'] ?? null]), first = await look(b); assert.deepEqual(what(first).sort(), ids.map((id) => [id, true]).sort()); await propose(lin, '丁', 'mei'); await look(b)
+  const again = await look(b, { cursor: (await look(b))['just_told'].earlier[0].cursor, limit: 1 }); assert.deepEqual([what(again), again['has_more'], again['rest']], [what(first), false, undefined])
+})
