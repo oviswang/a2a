@@ -140,6 +140,7 @@ export async function similar(ctx: Ctx, query: string, limit = 5): Promise<{ ref
 
 /** Said of a version that is in force and that somebody answers for: a rule that is asked about again every time is none. Never of what is new or only tried, and it opens nothing. */
 const SETTLED = 'What this version settles is settled: within its limits do it that way without asking again. Ask only about what it leaves open, an exception it names or a confirmation it demands, and then whom it names for that, otherwise its maintainer (see maintainer). It allows nothing new, and what the person says stands above it.'
+const SETTLES: ReadonlySet<string> = new Set(['knowledge', 'skill', 'workflow', 'judgment', 'decision'])
 /** To whoever asked, in the same words whether nothing is there or something they may not see. */
 const NOTHING = '当前没有找到你可以使用的方法。'
 const lower = (s: string): string => s.toLowerCase()
@@ -279,13 +280,13 @@ const getVersion = defineOp<{ ref: string }, unknown>({
         SELECT 'renewed' AS what, reason, actor, at, revalidate_at, id FROM revalidations WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 UNION ALL SELECT 'restored', reason, actor, at, NULL, id FROM restorations WHERE org_id=app_org() AND asset_id=$1 AND revision=$2) x
       LEFT JOIN memberships m ON m.org_id=app_org() AND m.user_id=x.actor ORDER BY x.at DESC, x.id DESC LIMIT 20`, [v['asset_id'], v['revision']]) : []
     await ctx.audit('asset.read', ref)
-    const about = usable && ['skill', 'workflow'].includes(v['kind']) && ctx.env.orgLearning !== 'off' ? await beside(ctx, full) : undefined
+    const about = usable && ['skill', 'workflow'].includes(v['kind']) && ctx.env.orgLearning !== 'off' ? await beside(ctx, full) : undefined, newer = await newerThan(ctx, v, shown)
     return {
       org: ctx.org.name, ref, kind: v['kind'], title: v['title'], author: more['author_hidden'] ? null : v['author_alias'], maintainer: more['author_hidden'] ? null : await maintainerOf(ctx, v['asset_id']), ...(later ? bodyFor(ctx, v) : shown(v)), applicability: v['applicability'], digest: closed || later ? null : v['digest'], status: v['status'], scope: v['scope'],
       evidence_level: evidenceLevel(full), ...(v['status'] === 'verified' && await onlyByStandard(ctx, { type: 'asset', ...idOf(v) }) ? { checked_by: { ref: STANDARD.ref, title: STANDARD_NAME } } : {}), verified_at: v['verified_at'], ...(approval === undefined ? {} : { approval }), revalidate_at: v['revalidate_at'], valid_until: validUntil(full),
       license: { license_id: l['license_id'], label: l['label'], purposes: l['purposes'], can_modify: l['can_modify'], can_download: v.access.can_download, valid_until: l['valid_until'], ...(v['kind'] === 'resource' ? { usable_for: l['purposes'].filter((p: string) => (!Array.isArray(v['details']?.allowed_uses) || v['details'].allowed_uses.includes(p)) && (!more['under'] || more['under'].includes(p))) } : {}) },
-      usable, ...(usable && !closed && v['status'] === 'verified' && (!v['first_use_at'] || v['confirmed_by']) ? { settled: SETTLED } : {}), ...(keeper && !usable ? { reason: v.access.reason ?? (short ? LACKING : aside!.reason) } : {}), ...(notices.length ? { notice: notices.join('') } : {}),
-      newer_version: await newerThan(ctx, v, shown), ...(v['kind'] === 'learning' ? { issue: await issueOf(ctx, v) } : {}), ...(change ? { rollback_ref: change['rollback_ref'] && await refReadable(ctx, change['rollback_ref']) ? change['rollback_ref'] : null, rollback_when: change['rollback_when'] } : {}), ...(conflicts.length ? { conflicts } : {}), ...(v['kind'] === 'decision' ? { later_results: await laterResults(ctx, v) } : {}),
+      usable, ...(usable && !closed && !newer && SETTLES.has(v['kind']) && v['status'] === 'verified' && (!v['first_use_at'] || v['confirmed_by']) ? { settled: SETTLED } : {}), ...(keeper && !usable ? { reason: v.access.reason ?? (short ? LACKING : aside!.reason) } : {}), ...(notices.length ? { notice: notices.join('') } : {}),
+      newer_version: newer, ...(v['kind'] === 'learning' ? { issue: await issueOf(ctx, v) } : {}), ...(change ? { rollback_ref: change['rollback_ref'] && await refReadable(ctx, change['rollback_ref']) ? change['rollback_ref'] : null, rollback_when: change['rollback_when'] } : {}), ...(conflicts.length ? { conflicts } : {}), ...(v['kind'] === 'decision' ? { later_results: await laterResults(ctx, v) } : {}),
       ...(said?.opinions_note || said?.opinions.length ? said : {}), ...(again.length ? { approved_again: again } : {}), ...(about ? { beside: about } : {}), ...await newsInPassing(ctx),
     }
   },

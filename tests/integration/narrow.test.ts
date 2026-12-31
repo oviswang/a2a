@@ -1,6 +1,7 @@
 /** Too much under one name: which condition tells it apart, what is never told by it, and what a list then holds. And what a version that was read says of asking again. Made-up content. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { KINDS } from '#contracts/kinds.ts'
 import { getOp } from '#domain/registry.ts'
 import { estimateTokens } from '#domain/assets/common.ts'
 import { library, look } from '../../scripts/finding-scale.ts'
@@ -95,6 +96,14 @@ test('get_version says once that what a version settles is settled, and never of
   await put(w, 'old@1', { status: 'suspended' }); const mei = await w.session('mei', 'codex', 'studio'); assert.equal('settled' in await read('old@1', mei), false); await put(w, 'wait@1', { status: 'candidate' }); assert.equal('settled' in await read('wait@1', mei), false)
   const lin = await w.connect('lin', 'codex', { singleOrg: 'studio' }), fresh = await submit(lin, share('skill', { export_allowed: false, origin: undefined }))
   const n = await read(fresh.ref); assert.equal(n['evidence_level'], 'new_unproven'); assert.equal('settled' in n, false, 'only a hint')
+})
+
+test('get_version says so only of kinds that settle something, and never of a version that a newer one replaced', async () => {
+  const w = await world(), s = await someone(w), read = (ref: string): Promise<Obj> => s.call('get_version', { ref }), said: string[] = []
+  for (const kind of KINDS) { await put(w, `of-${kind}@1`, { kind }); const r = await read(`of-${kind}@1`); assert.equal(r['usable'], true, kind); if (r['settled']) said.push(kind) }
+  assert.deepEqual(said, ['knowledge', 'skill', 'workflow', 'judgment', 'decision'])
+  await put(w, 'price@1', { kind: 'knowledge' }); assert.ok((await read('price@1'))['settled']); await put(w, 'price@2', { kind: 'knowledge' })
+  const old = await read('price@1'); assert.deepEqual([old['usable'], old['newer_version'].ref, 'settled' in old], [true, 'price@2', false]); assert.ok((await read('price@2'))['settled'])
 })
 
 test('the description points to it, within its limit', () => { const { description } = getOp('suggest_assets')!; assert.match(description, /narrow_by/); assert.ok(description.length <= 1000, String(description.length)) })
