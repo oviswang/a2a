@@ -66,7 +66,7 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, input: unknown,
   const base = {
     env, tx, now, requestId,
     user: { id: user['id'], alias: user['alias'], email: user['verified_email'] },
-    connection: { id: conn['id'], epoch: conn['epoch'], clientKind: conn['client_kind'], mode: conn['mode'], autoLookupAt: conn['auto_lookup_at'], chatYesAt: conn['chat_yes_at'], chatStepsAt: conn['chat_steps_at'] },
+    connection: { id: conn['id'], epoch: conn['epoch'], clientKind: conn['client_kind'], mode: conn['mode'], autoLookupAt: conn['auto_lookup_at'], chatYesAt: conn['chat_yes_at'], chatStepsAt: conn['chat_steps_at'], chatAsksAt: conn['chat_asks_at'] },
   }
   if (op.scope === 'user') {
     await tx.setScope({ user: p.userId, email: user['verified_email'] })
@@ -279,7 +279,8 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
           // Out of time, the old address leads nowhere, so it is prepared anew. One that was used or taken back in time is not: a late retry must not bring back what somebody erased.
           if (!c?.['late'] || c['status'] === 'consumed') return { ...prior['response'], preview: c?.['same'] ? c['preview'] : null, ...(c?.['status'] === 'cancelled' ? { next: '这一份已经取消，或者已由更新的一份代替，不能再确认。不要再把它的 confirm_url 给本人。' } : {}) }
           fresh = 1
-        } else if (op.answersAnew) {
+        } else if (prior['response']?.[ANEW.again]) fresh = 1
+        else if (op.answersAnew) {
           const out = await op.handler(ctx, input)
           await stillAllowed(ctx)
           return JSON.parse(JSON.stringify(out))
@@ -310,7 +311,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
           await ctx.audit(op.name, null)
         }
       }
-      await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(forReplay(out))])
+      await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(op.nothingDone?.includes(String((out as Record<string, unknown> | null)?.['status'])) ? ANEW : forReplay(out))])
       await stillAllowed(ctx)
       if (ctx.org) await countStored(env, tx, ctx.org.id)
       return JSON.parse(JSON.stringify(out ?? null))
@@ -330,6 +331,8 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
   }
 }
 
+/** Kept instead of an answer after which nothing had happened, see `nothingDone`: whoever repeats that call has it done anew. */
+const ANEW = { again: 'nothing_done', nothing_done: true } as const
 function forReplay(out: unknown): unknown {
   const o = out as Record<string, unknown> | null | undefined
   if (o?.['status'] !== 'confirmation_required') return o ?? null

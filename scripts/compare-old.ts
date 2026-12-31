@@ -21,7 +21,7 @@ const next = (old: Row, here: Row): number => Math.max(Number(old['epoch']), Num
 
 /** Memberships, organizations and accounts are dealt with one by one below. */
 export const RULES: Record<string, Rule> = {
-  orgs: { says: '组织设置关闭', key: ['id'], read: ['auto_suggest', 'auto_archive', 'background_notices', 'platform_feedback'], take: (o, h) => some(off(o, h, 'auto_suggest', 'auto_archive', 'background_notices', 'platform_feedback')) },
+  orgs: { says: '组织设置关闭', key: ['id'], read: ['auto_suggest', 'auto_archive', 'background_notices', 'platform_feedback', 'ask_colleagues'], take: (o, h) => some(off(o, h, 'auto_suggest', 'auto_archive', 'background_notices', 'platform_feedback', 'ask_colleagues')) },
   licenses: { says: '许可撤销或收窄', key: ['org_id', 'license_id'], read: ['status', 'purposes', 'can_read', 'can_modify', 'can_download', 'can_export', 'valid_until', 'epoch'], take: (o, h) => {
     const set = off(o, h, 'can_read', 'can_modify', 'can_download', 'can_export'), purposes = less(o['purposes'], h['purposes'])
     if (o['status'] === 'revoked' && h['status'] !== 'revoked') set['status'] = 'revoked'
@@ -38,6 +38,7 @@ export const RULES: Record<string, Rule> = {
   questions: { says: '撤回的提问', key: ['org_id', 'question_id'], read: ['status', 'version'], gone: ['language', 'market'], take: (o, h) => (o['status'] === 'withdrawn' && h['status'] !== 'withdrawn' ? { status: 'withdrawn', settled: false, handler_id: null, task_kind: '', about_id: null, about_rev: null, language: null, market: null, version: Math.max(o['version'], h['version']) + 1 }
     // Erased with the text by whoever dealt with it.
     : some(Object.fromEntries(['language', 'market'].filter((k) => o[`${k}_gone`] && !h[`${k}_gone`]).map((k) => [k, null])))) },
+  requests: { says: '撤回的请求', key: ['org_id', 'request_id'], read: ['status', 'version'], take: (o, h) => (o['status'] === 'withdrawn' && h['status'] !== 'withdrawn' ? { status: 'withdrawn', text: null, answer: null, other_id: null, task_kind: null, version: Math.max(o['version'], h['version']) + 1 } : null) },
   question_events: { says: '清除的提问文字', key: ['org_id', 'id'], read: [], gone: ['text'], take: (o, h) => (o['text_gone'] && !h['text_gone'] ? { text: null } : null) },
   use_rechecks: { says: '清除的复核备注', key: ['org_id', 'id'], read: [], gone: ['note'], take: (o, h) => (o['note_gone'] && !h['note_gone'] ? { note: null } : null) },
   imports: { says: '作废的导入内容', key: ['org_id', 'import_id'], read: ['status'], gone: ['rows'], take: (o, h) => (o['rows_gone'] && !h['rows_gone'] ? { status: o['status'], rows: null } : null) },

@@ -48,7 +48,7 @@ export const canFillIn = (op: string): boolean => (FILLED_IN as readonly string[
 /** Said to an agent instead of what an owner does with one press: how to fill it in. */
 export const fillIn = (op: string, url: string): { zh: string; en: string } => ({ zh: `这一步要所有者本人按一次。请用 prepare_step 填好（step 写 ${op}），再把得到的 confirm_url 给他。也可以请他自己打开：${url}`, en: `The owner presses this themselves. Fill it in with prepare_step (step: ${op}) and give them the confirm_url you get. Or they do it all themselves at ${url}` })
 /** The operations behind SEND_REPLY, and what an agent is told that asks for one of them itself. */
-export const canReply = (op: string): boolean => op === 'handle_question' || op === 'resolve_submission'
+export const canReply = (op: string): boolean => ['handle_question', 'resolve_submission', 'answer_request'].includes(op)
 export const byReply = (url: string): { zh: string; en: string } => ({ zh: `答复、追问、退回或拒绝提案、清除问题的文字，请用 send_reply 填好。别的处理要本人自己完成，请把这个地址给他，然后停下：${url}`, en: `To answer, to ask back, to send back or reject a proposal, or to erase the text of a question, fill it in with send_reply. Anything else they do themselves. Give them this address and stop: ${url}` })
 /** What the agent is told of an operation that a page carries out. */
 export const insteadOf = (op: string, url: string): { zh: string; en: string } => (canFillIn(op) ? fillIn(op, url) : canReply(op) ? byReply(url) : forThePerson(url))

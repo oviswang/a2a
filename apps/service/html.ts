@@ -159,7 +159,7 @@ function writer(whose: Whose, parent: string, row: Record<string, unknown>, k: s
   return whose === 'record' || RECORDS.has(k) ? 'record' : 'ours'
 }
 /** Times that the service itself wrote down. Their thousandths of a second say nothing to anybody. */
-const STAMPS = new Set(['生效时间', '有效期至', '复验日期', '原复验日期', '邀请到期'])
+const STAMPS = new Set(['生效时间', '有效期至', '复验日期', '原复验日期', '邀请到期', '最晚答复'])
 const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', ...STAMPS])
 /** Where the name of a license stands. The one that every organization starts with is ours. */
 const LICENSED = new Set(['label', 'license', 'rights', '名称', '许可名称'])
@@ -362,7 +362,7 @@ details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0}main summary{paddin
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-inline-start:24px}
 /* Of three answers to one question only the form of the chosen one is in sight, see questions.ts and act.ts. An older browser shows all, each under its name. */
-.ways:has(fieldset) h3,.ways:not(:has([name=way][value=yes]:checked)) .way-yes,.ways:not(:has([name=way][value=no]:checked)) .way-no,.ways:not(:has([name=way][value=once]:checked)) .way-once,.ways:not(:has([name=way][value=ask]:checked)) .way-ask,.ways:not(:has([name=way][value=accept]:checked)) .way-accept,.ways:not(:has([name=way][value=return]:checked)) .way-return,.ways:not(:has([name=way][value=reject]:checked)) .way-reject,form:not(:has([value=other_name]:checked)) .renamed,form:has([value=other_name]:checked) .noted{display:none}
+.ways:has(fieldset) h3,.ways:not(:has([name=way][value=yes]:checked)) .way-yes,.ways:not(:has([name=way][value=no]:checked)) .way-no,.ways:not(:has([name=way][value=once]:checked)) .way-once,.ways:not(:has([name=way][value=ask]:checked)) .way-ask,.ways:not(:has([name=way][value=accept]:checked)) .way-accept,.ways:not(:has([name=way][value=return]:checked)) .way-return,.ways:not(:has([name=way][value=reject]:checked)) .way-reject,form:not(:has([value=other_name]:checked)) .renamed,form:not(:has([value=other_person]:checked)) .named,form:has([value=other_name]:checked) .noted{display:none}
 /* Without an organization there is nothing to look up, so one plain way to connect is left, and it is the main one. An older browser shows both names of that button. */
 form:has(label.same input:checked) .moved,form:has([name=choice][value=none]:checked) .lookup,form:not(:has([name=choice][value=none]:checked)) .bare{display:none}
 form:has([name=choice][value=none]:checked) button.only{background:var(--lime);border-color:var(--lime);color:var(--ink)}.actions.ways-in{flex-direction:column;gap:8px;max-width:460px;margin-top:16px}div.lookup>p{margin:10px 0}

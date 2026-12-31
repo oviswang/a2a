@@ -42,6 +42,7 @@ export const HEADINGS: Record<string, string> = {
   由其维护: 'Looks after', 由你维护: 'You look after', 维护的内容: 'What that is', 未列出名称的项数: 'More, not named here', 再次加入: 'Coming back',
   '内容（原文）': 'Feedback (exact text)', 应该怎样: 'What should have happened', 接着: 'Goes with your feedback of', 智能体类别: 'Kind of agent', '问题（原文）': 'Question (exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 转给维护人和所有者的回访数: 'Follow-ups you promised that go to the maintainer and the owners', 一起撤回的提问数: 'Your questions, taken back with you',
   谁能看到反例: 'Who sees the counterexample', 谁能看到你的名字: 'Who sees your name', 批准后和新版本一起显示: 'Shown with the new version once approved',
+  发给: 'Goes to', '请对方决定的事（原文）': 'What is asked (exact text)', '对方请你决定的事（原文）': 'What you are asked (exact text)', 最晚答复: 'Answer wished by', 答复给: 'Answer goes to',
   '维护人': 'Maintainer',
   '一起撤回的提案数': 'Your proposals that nobody has accepted yet, withdrawn with you',
   '一起撤回的提案': 'These proposals',
@@ -54,6 +55,18 @@ export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?
 export const OURS = new Set(['says', 'sent_to', 'becomes', 'limits', '适用限制', '类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 export const SAYS: Record<string, string> = {
+  // a request to one colleague
+  '只有你和这位同事，所有者和维护人也看不到': 'Only you and this colleague, no owner or maintainer',
+  '对方会看到你的名字。对方可以同意、不同意、用自己的话答复或说应该找谁，也可以不答复。答复只对这件事有效。你可以随时撤回，文字会清除。': 'They see your name. They may agree or not, answer in their own words, say who should be asked instead, or not answer at all. The answer is for this matter only. You can take it back at any time, and the text is erased.',
+  '只告诉对方这个名字，不会转给那位同事。只有你们两人能看到。': 'They are only told this name. Nothing is passed on to that colleague. Only the two of you can see it.',
+  '只有你们两人能看到，只对这件事有效，不会变成组织规定。以后可以改，对方会再收到一次。': 'Only the two of you can see it. It is for this matter only and becomes no rule of the organization. You can change it later, and they hear it again.',
+  '你写的内容和对方的答复都会清除，不能恢复。已经看过的内容无法收回。': 'What you wrote and what they answered is erased and cannot be restored. What was read already cannot be called back.',
+  '同意': 'I agree', '不同意': 'I do not agree', '用自己的话答复': 'Answer in my own words', '应该找别人': 'Somebody else should be asked', '应该找别人：{}': 'Somebody else should be asked: {}',
+  '{} 请你决定。只有本人能答复。': '{} asks you to decide. Only you can answer.', '你已经答复 {}。想法变了可以改，对方会再收到一次。': 'You have answered {}. If you change your mind, change the answer, and they hear it again.',
+  '已经发给 {}，还没有答复。': 'It went to {}, who has not answered yet.', '说好的时间到了，{} 还没有答复。可以继续等，也可以撤回。': 'The time is up and {} has not answered yet. You can go on waiting or take it back.',
+  '{} 已经不在组织里，不会再答复。': '{} has left the organization and will not answer any more.', '{} 已经不在组织里，之前的答复请先确认还算不算数。': '{} has left the organization. Check whether the earlier answer still counts.',
+  '{} 同意了。这是本人的答复，只对这件事有效，不是组织规定。': '{} agreed. This is their own answer. It is for this matter only and is no rule of the organization.', '{} 没有同意。这是本人的答复，只对这件事有效，不是组织规定。': '{} did not agree. This is their own answer. It is for this matter only and is no rule of the organization.', '{} 答复了。这是本人的答复，只对这件事有效，不是组织规定。': '{} answered. This is their own answer. It is for this matter only and is no rule of the organization.',
+  '{} 说应该找 {}。没有转给对方，要不要去问由你决定。': '{} says that {} should be asked. Nothing was passed on. Whether to ask them is up to you.',
   '确认后永久撤销，不能恢复。还没有处理的业务记录会被丢弃，已经登记的保留。只想先停一下，请改用暂停。': 'After your yes it is revoked for good and cannot be brought back. Business records not handled yet are dropped; those already recorded stay. To stop it only for a while, pause it instead.',
   '确认后标为受到影响，不能取消。原来的分组和结果都保留。': 'After your yes it is marked as contaminated, which cannot be undone. The original grouping and results stay.',
   '严重问题': 'Critical problem',
@@ -238,6 +251,7 @@ export const sayEnvironment = (s: string): string => plain(sayingEnvironment(s))
 
 /** Operations that change something or are sensitive, by title. `commit_share` has its own on the page. */
 export const TITLES: Record<string, string> = {
+  请一位同事决定一件事: 'Ask one colleague to decide', 答复同事请你决定的事: 'Answer what a colleague asks of you',
   '答复同事，或退回、拒绝提案': 'Answer a colleague, or send back or reject a proposal', 收回一次退回: 'Undo sending a proposal back',
   让暂停的方法继续使用: 'Resume a held version',
   把还在等的用起来: 'Put in use what still waits', 检查和批准: 'Check and approve', 替所有者填好一件事: 'Fill in something for an owner to press',

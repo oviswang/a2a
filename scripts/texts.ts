@@ -21,11 +21,11 @@ export interface Need { zh: string; where: string[]; agree: boolean; counts?: tr
 export function refusals(): Map<string, string> {
   const found = new Map<string, string>()
   const read = (file: string, only?: string[]) => { for (const [name, t] of source(file).defs) if (!only || only.includes(name)) for (let i = 0; i < t.length; i++) if (['fail', 'AppError', 'HttpError', 'refuse', 'closed'].includes(t[i]!.text) && t[i + 1]?.text === '(') for (let j = i; j < end(t, i + 2, false); j++) if (HAN.test(t[j]!.text)) found.set(t[j]!.text, file) }
-  for (const f of ['login', 'web', 'oauth', 'respond', 'app', 'pages/act', 'pages/confirm', 'pages/join', 'pages/people', 'pages/questions', 'pages/keeping', 'pages/platform']) read(`apps/service/${f}.ts`)
+  for (const f of ['login', 'web', 'oauth', 'respond', 'app', 'pages/act', 'pages/confirm', 'pages/join', 'pages/people', 'pages/questions', 'pages/requests', 'pages/keeping', 'pages/platform']) read(`apps/service/${f}.ts`)
   read('packages/domain/connect.ts'); read('packages/domain/joining.ts'); read('packages/domain/platform.ts'); read('packages/domain/ops/platform.ts'); read('packages/domain/ops/identity.ts', ['alreadyCreated', 'mayCreate', 'checkNewOrg', 'makeOrg', 'answerInvite', 'join', 'mayJoin', 'ownConnection', 'endConnection', 'stopLookup', 'switched', 'applySwitches'])
   // The pages under /do run these operations themselves, so every refusal of theirs can be shown.
   for (const f of ['act', 'keeping', 'assets/checks', 'assets/rights', 'assets/start', 'capabilities/approve', 'capabilities/defaults', 'capabilities/standard', 'capabilities/text', 'core/stop']) read(`packages/domain/${f}.ts`)
-  read('packages/domain/ops/exports.ts'); read('packages/domain/ops/questions.ts'); read('packages/domain/ops/learning.ts', ['lockIssue', 'recordFollowUp'])
+  read('packages/domain/ops/exports.ts'); read('packages/domain/ops/questions.ts'); read('packages/domain/ops/requests.ts'); read('packages/domain/requests.ts'); read('packages/domain/ops/learning.ts', ['lockIssue', 'recordFollowUp'])
   read('packages/domain/capabilities/reviews.ts', ['requireEnv', 'checkReasons', 'moved', 'requireRubric', 'assess', 'saveReview']); read('packages/domain/core/execute.ts', ['admit', 'stillMember', 'authorize', 'stillAllowed', 'consumeConfirmation', 'refuseNewLearning', 'execute'])
   read('packages/domain/assets/submissions.ts', ['resolve', 'decides', 'accept', 'audience', 'load']); read('packages/domain/assets/share.ts', ['passOn', 'readiness', 'admissible', 'stands', 'commit']) /* the confirm page runs them */; read('packages/domain/assets/common.ts'); read('packages/domain/capabilities/graph.ts', ['requireMaintainer', 'parseNode', 'addLink'])
   read('packages/domain/ops/identity.ts', ['inviteMember', 'notAlreadyIn', 'revokeInvite', 'setMemberPermissions', 'onlyLess', 'lockMembersAsOwner', 'keepAnOwner', 'removeMember', 'handover'])
@@ -35,7 +35,7 @@ export function refusals(): Map<string, string> {
 }
 
 /** Pages on which somebody decides something: signs in, connects, confirms, joins or leaves, checks, approves, answers, exports, revokes or takes back. */
-const AGREE = /(html|web|oauth|agents|pages\/(?:act|confirm|filled|join|keeping|people|platform|questions)|words)\.ts$/
+const AGREE = /(html|web|oauth|agents|pages\/(?:act|confirm|filled|join|keeping|people|platform|questions|requests)|words)\.ts$/
 /** Fields of an answer that pages take over: what comes next, and what to know about a version. */
 const NOTES = new Set(['next', 'notice', 'notices', 'why'])
 function notes(): string[] {

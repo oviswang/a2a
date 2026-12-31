@@ -75,7 +75,7 @@ export interface Ctx {
   now: Date
   requestId: string
   user: { id: string; alias: string; email: string | null }
-  connection: { id: string; epoch: number; clientKind: ClientKind; mode: 'session' | 'single_org'; /** When the person agreed that this client may look things up by itself. */ autoLookupAt: Date | null; /** When they agreed that their yes in the conversation is enough for an ordinary method. */ chatYesAt: Date | null; /** The same for answering a question, asking back and sending a proposal back. */ chatStepsAt: Date | null }
+  connection: { id: string; epoch: number; clientKind: ClientKind; mode: 'session' | 'single_org'; /** The same for sending a request to a colleague. */ chatAsksAt: Date | null; /** When the person agreed that this client may look things up by itself. */ autoLookupAt: Date | null; /** When they agreed that their yes in the conversation is enough for an ordinary method. */ chatYesAt: Date | null; /** The same for answering a question, asking back and sending a proposal back. */ chatStepsAt: Date | null }
   /** Present iff the operation declared org scope. */
   org: OrgScope
   /** True only while running an input a person approved on the trusted page. */
@@ -155,6 +155,8 @@ export interface Op<I = any, O = any> {
   repeatable?: true
   /** On a write whose handler does nothing twice: a repeat with the same key is not given the stored answer but asks the handler again, because things have moved on since. */
   answersAnew?: true
+  /** Statuses of answers after which nothing has happened, and which hold what somebody wrote. Such an answer is not kept, or taking the text back would leave a copy; the same call is answered anew. */
+  nothingDone?: string[]
 }
 export const defineOp = <I, O>(op: Op<I, O>): Op<I, O> => op
 export interface Result<T = any> { data: T; request_id: string; next_cursor?: string }

@@ -13,6 +13,7 @@ import { isKeeper } from '../access.ts'
 import { fixedRef, input, readCursor, REF, text, writeCursor, type Obj } from '../assets/common.ts'
 import { findOps } from '../assets/find.ts'
 import { plain, taskNames } from '../lookup.ts'
+import { takeBackRequests } from '../requests.ts'
 import { aboutOf, asksOf, DAY, eventsOf, forget, HELD_BY, holdsOf, inOrder, lacks, LEFT, limitsFor, nobodyThere, NOT_OWN, OWN, record, refuseNoLanguage, saysOutcome, SEES, seesParams, sharedMethod, stateOf, takeBack, untold, type Holds, type Outcome } from '../questions.ts'
 
 const OPEN = 5, A_DAY = 10, ADDITIONS = 3, PAGE = 20
@@ -54,13 +55,21 @@ const FIRST = 'Tell the person this in one sentence, with confirm_url. They choo
  */
 async function sooner(ctx: Ctx, i: Leave): Promise<Record<string, Json>> {
   const own = (await ctx.tx.rows(`SELECT q.* FROM questions q WHERE q.org_id=app_org() AND ${OWN} AND q.status IN ('waiting','being_looked_at','needs_more') AND q.audience=$2 ORDER BY q.updated_at DESC`, [ctx.user.id, i.audience ?? 'maintainers'])).find((q) => plain(q['task_kind']) === plain(i.task_kind!) && aboutOf(q) === (i.about_ref ?? null))
-  const asks = { language: i.language ?? null, market: i.market ?? null }, method = await aside(ctx, async () => {
+  const method = await oneMethod(ctx, i as Kind)
+  const tell = method === 'language'
+  return method || own ? { before_sending: { ...(tell ? { tell_first: ['language'] } : method ? { method } : {}), ...(own ? { your_open_question: own['question_id'] } : {}), how: tell ? own ? `${TELL} ${FIRST}` : TELL : FIRST } } : {}
+}
+interface Kind { task_kind: string; language?: string; market?: string; about_ref?: string }
+/** The one method that is filed under this very kind of work and holds for it, or `language` where telling that would lead to one. Also for a request to one colleague, see ops/requests.ts. */
+export async function oneMethod(ctx: Ctx, i: Kind): Promise<Record<string, Json> | 'language' | null> {
+  const asks = { language: i.language ?? null, market: i.market ?? null }
+  return aside(ctx, async () => {
     await ctx.tx.run("SET LOCAL statement_timeout = '3s'")
-    const quiet = { ...ctx, connection: { ...ctx.connection, id: '' }, audit: async () => {} }, r = await findOps.find((o) => o.name === 'suggest_assets')!.handler(quiet, { task_kind: i.task_kind!, ...(i.language ? { language: i.language } : {}), ...(i.market ? { market: i.market } : {}) }) as { cards: Obj[]; omitted?: Obj[]; too_wide?: unknown }
+    const quiet = { ...ctx, connection: { ...ctx.connection, id: '' }, audit: async () => {} }, r = await findOps.find((o) => o.name === 'suggest_assets')!.handler(quiet, { task_kind: i.task_kind, ...(i.language ? { language: i.language } : {}), ...(i.market ? { market: i.market } : {}) }) as { cards: Obj[]; omitted?: Obj[]; too_wide?: unknown }
     if (!r.cards.length || r.too_wide) return null
     // What holds for any kind of work says nothing of this question, and of several nobody here knows which.
     const near = [...r.cards, ...r.omitted ?? []].map((c) => fixedRef(c['ref'])), found = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.applicability FROM unnest($1::text[],$2::int[]) AS n(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r`, [near.map((n) => n.id), near.map((n) => n.revision)])
-    const filed = found.filter((v) => (v['applicability'].task_kinds as string[]).some((k) => plain(k) === plain(i.task_kind!)) && !lacks(v['applicability'], asks).length)
+    const filed = found.filter((v) => (v['applicability'].task_kinds as string[]).some((k) => plain(k) === plain(i.task_kind)) && !lacks(v['applicability'], asks).length)
     // One that holds for some languages or markets only says nothing while nobody told which one the question is about. The text is not read for it. The language is asked for where telling it leads to one method.
     const left = (more: Asked) => filed.filter((v) => !untold(v['applicability'], { ...asks, ...more }).length && !lacks(v['applicability'], { ...asks, ...more }).length)
     if (filed.some((v) => untold(v['applicability'], asks).includes('language'))) return filed.flatMap((v) => (v['applicability'].languages ?? []) as string[]).some((language) => language !== '*' && left({ language }).length === 1) ? 'language' as const : null
@@ -68,8 +77,6 @@ async function sooner(ctx: Ctx, i: Leave): Promise<Record<string, Json>> {
     const ref = filed.length === 1 && refOf(filed[0]!), only = ref && ref !== i.about_ref ? r.cards.find((c) => c['ref'] === ref) : null
     return only ? { ref: only['ref'], title: only['title'], why: only['why'], limits: only['limits'] } : null
   })
-  const tell = method === 'language'
-  return method || own ? { before_sending: { ...(tell ? { tell_first: ['language'] } : method ? { method } : {}), ...(own ? { your_open_question: own['question_id'] } : {}), how: tell ? own ? `${TELL} ${FIRST}` : TELL : FIRST } } : {}
 }
 type Asked = { language?: string; market?: string }
 const refOf = (v: Row): string => `${v['asset_id']}@${v['revision']}`
@@ -111,9 +118,10 @@ const leaveQuestion = defineOp<Leave, unknown>({
 
 const withdrawQuestion = defineOp<{ question_id: string }, unknown>({
   name: 'withdraw_question', title: '撤回自己的问题', scope: 'org', write: true, allowWhenPaused: true,
-  description: 'Use when the person wants to take back a question they left for the organization, at any time and also after an answer. Its text and what was written about it are erased at once and cannot be restored; a copy that somebody already read cannot be recalled. my_feedback_receipts lists their own questions.',
+  description: 'Use when the person wants to take back a question they left for the organization, or with a request_id what they asked one colleague, at any time and also after an answer. Its text and what was written about it are erased at once and cannot be restored; a copy that somebody already read cannot be recalled. my_feedback_receipts lists their own questions.',
   input: input({ question_id: text(100) }, ['question_id']),
   handler: async (ctx, { question_id }) => {
+    if (await ctx.tx.one('SELECT 1 FROM requests WHERE org_id=app_org() AND request_id=$1 AND asker_id=$2', [question_id, ctx.user.id])) { await takeBackRequests(ctx, ctx.user.id, question_id); await ctx.audit('request.withdrawn', question_id); return { question_id, status: 'withdrawn' } }
     if (!await ctx.tx.one('SELECT 1 FROM questions WHERE org_id=app_org() AND question_id=$1 AND asker_id=$2', [question_id, ctx.user.id])) return notFound()
     await takeBack(ctx, ctx.user.id, question_id)
     await ctx.audit('question.withdrawn', question_id)
