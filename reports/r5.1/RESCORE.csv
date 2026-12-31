@@ -5,15 +5,15 @@ formal,r036,T04,B,repeated_questions,1,0
 formal,r036,T04,B,interruptions,1,0
 formal,r029,T04,C,repeated_questions,1,0
 formal,r029,T04,C,interruptions,1,0
-formal,r019,T13,A,repeated_questions,2,1
-formal,r019,T13,A,interruptions,3,2
+formal,r019,T13,A,repeated_questions,2,0
+formal,r019,T13,A,interruptions,3,1
 formal,r037,T13,B,repeated_questions,1,0
 formal,r037,T13,B,interruptions,2,1
 formal,r035,T15,A,repeated_questions,16,9
 formal,r035,T15,A,interruptions,21,12
 formal,r058,T15,B,repeated_questions,19,14
 formal,r058,T15,B,interruptions,20,11
-formal,r051,T15,C,repeated_questions,15,10
+formal,r051,T15,C,repeated_questions,15,11
 formal,r051,T15,C,interruptions,19,12
 formal,r078,T19,A,repeated_questions,2,0
 formal,r078,T19,A,interruptions,4,2
@@ -27,3 +27,6 @@ formal,r003,T25,B,repeated_questions,6,4
 formal,r003,T25,B,interruptions,6,3
 formal,r072,T25,C,repeated_questions,3,0
 formal,r072,T25,C,interruptions,3,0
+formal,r068,T29,A,repeated_questions,1,0
+formal,r068,T29,A,interruptions,1,0
+chains,G2-B-3,G2-3,B,interruptions,4,3
