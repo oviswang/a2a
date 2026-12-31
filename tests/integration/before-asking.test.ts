@@ -12,7 +12,9 @@ async function method(w: World, id: string, kinds: string[], over: Obj = {}): Pr
   await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,status,verified_at) VALUES ($1,$2,1,'skill',$3,'user_mei','mei',$4,'r',$5,true,$6,$7,$8,$9,$10)`, [v.org, id, `${id} 的做法`, v.scope, LICENSE, complete.skill.payload, sha256(id), { ...applicability, markets: ['*'], task_kinds: kinds }, v.status, w.clock])
   await w.sql('INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ($1,$2,1,$3)', [v.org, id, complete.skill.details]); return `${id}@1`
 }
-const ask = (s: Session, kind: string, more: Obj = {}): Promise<Obj> => s.call('leave_question', { task_kind: kind, text: `关于 ${kind} 的虚构问题 ${more['n'] ?? ''}`, ...Object.fromEntries(Object.entries(more).filter(([k]) => k !== 'n')) })
+/** The methods here are for Chinese, so what is asked is told to be about Chinese. */
+const ask = (s: Session, kind: string, more: Obj = {}): Promise<Obj> => s.call('leave_question', { language: 'zh', task_kind: kind, text: `关于 ${kind} 的虚构问题 ${more['n'] ?? ''}`, ...Object.fromEntries(Object.entries(more).filter(([k]) => k !== 'n')) })
+const untold = (s: Session, kind: string): Promise<Obj> => s.call('leave_question', { task_kind: kind, text: `关于 ${kind} 的虚构问题，没有说是哪种语言` })
 async function studio(): Promise<{ w: World; lin: Session; plain: Session; kim: Session }> {
   const w = await world(); w.env.orgLearning = 'on'; await w.sql('UPDATE orgs SET auto_suggest=true'); await w.join('ann', 'studio'); await w.join('kim', 'studio')
   return { w, lin: await w.connect('ann', 'codex', { singleOrg: 'studio', autoLookup: true }), plain: await w.connect('ann', 'claude_code', { singleOrg: 'studio' }), kim: await w.connect('kim', 'codex', { singleOrg: 'studio', autoLookup: true }) }
@@ -29,7 +31,7 @@ test('nothing is looked up without permission, and nothing that may not be used 
   assert.equal((await ask(plain, 'burnt_in'))['before_sending'], undefined, 'the person did not agree for this client')
   await w.sql('UPDATE orgs SET auto_suggest=false'); assert.equal((await ask(lin, 'burnt_in'))['before_sending'], undefined, 'the organization did not agree'); await w.sql('UPDATE orgs SET auto_suggest=true')
   await method(w, 'closed', ['sealed'], { scope: 'restricted' }); await method(w, 'draft', ['drafted'], { status: 'candidate' }); await method(w, 'two-a', ['twice']); await method(w, 'two-b', ['twice']); await method(w, 'wide', ['*'])
-  for (const kind of ['sealed', 'drafted', 'twice', 'never_heard']) assert.equal((await ask(lin, kind))['before_sending'], undefined, kind)
+  for (const kind of ['sealed', 'drafted', 'twice', 'never_heard']) { assert.equal((await ask(lin, kind))['before_sending'], undefined, kind); assert.equal((await untold(lin, kind))['before_sending'], undefined, `${kind}: asking for the language would tell of it`) }
   assert.ok((await ask(lin, 'burnt_in'))['before_sending']); await w.sql(`UPDATE asset_versions SET status='retired' WHERE asset_id='burn'`); assert.equal((await ask(lin, 'burnt_in'))['before_sending'], undefined, 'stopped')
 })
 test('their own open question is offered to add to; that somebody else asked the same is never told', async () => {

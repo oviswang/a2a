@@ -166,6 +166,37 @@ bash scripts/check-limits.sh
 
 ## 五、日常发布
 
+### 9.12 问题的语言，一次确认就生效并答复
+
+比 9.11 多一个迁移 `056_question_answers`：问题表加三列（语言、市场、提问人看到哪里），问题记录加一列（“只决定这一件事”），不改动已有内容。本机试过旧版服务（`ed01bf4`）在它上面运行，新版写下的问题和答复都能打开。
+
+- 已有的问题一律记为“提问人看过”，所以更新当天没有人会收到一批旧答复的提醒。
+- “只决定这一件事”的答复，在旧版里显示为“目前还没有现成的方法”，下面有决定的原文。旧版不会说明它只适用于这件事。
+
+回退到旧版：先选上一次成功的部署，不用退结构。旧版运行以后，**马上**用 `psql "$MIGRATE_DATABASE_URL"` 执行下面整段。它结束还没有提交、又带着“同时答复一个问题”的预览。旧版看不懂这一部分：同事撤回问题以后，原话还会留在维护人的预览里，最多 24 小时；维护人确认这样的预览，规定会生效，问题却没有答复。被结束的预览要重新准备。`UPDATE` 后面的数字是结束了几份，0 表示没有：
+
+```sql
+-- end previews that answer a question
+BEGIN;
+ALTER TABLE confirmations NO FORCE ROW LEVEL SECURITY;
+UPDATE confirmations SET status='cancelled', consumed_at=now(), payload=NULL, preview=NULL WHERE action='commit_share' AND status IN ('pending','confirmed') AND payload->'answers' IS NOT NULL;
+ALTER TABLE confirmations FORCE ROW LEVEL SECURITY;
+COMMIT;
+```
+
+旧版也不认识语言和市场这两列：回退期间撤回的问题，文字照常清除，这两个代码会留下。再升级以后执行一次，方法相同：
+
+```sql
+-- clear what a withdrawn question was about
+BEGIN;
+ALTER TABLE questions NO FORCE ROW LEVEL SECURITY;
+UPDATE questions SET language=NULL, market=NULL WHERE status='withdrawn' AND (language IS NOT NULL OR market IS NOT NULL);
+ALTER TABLE questions FORCE ROW LEVEL SECURITY;
+COMMIT;
+```
+
+要连结构一起退时，先确认没有“只决定这一件事”的答复。有的话迁移会拒绝并说明，因为退掉那一列以后，就再也分不清它和“还没有方法”。
+
 ### 9.11 负责人自己确认就生效
 
 比 9.10 多一个迁移 `055_own_confirmed`：给版本和提案各加一列，不改动已有内容。旧版服务可以在它上面运行。

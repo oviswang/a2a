@@ -35,7 +35,8 @@ import { authorsOf, capabilityOf, nodeRef, requiredNodes, unjudged } from './cap
 import { saidTo, toldAuthor, type Said, type Told } from './capabilities/outcome.ts'
 import { requireRubric, toTest, wasShown } from './capabilities/reviews.ts'
 import { pointId, requireStandard, STANDARD } from './capabilities/standard.ts'
-import { nobodyThere, NOT_OWN, OWN, ownQuestions, SEES, seesParams, sharedMethod } from './questions.ts'
+import { lookAtOwn, ownQuestions } from './answers.ts'
+import { nobodyThere, NOT_OWN, OWN, SEES, seesParams, sharedMethod } from './questions.ts'
 import { becameHere, reportsHere, waitingFor, type Outcome, type Report, type Waits } from './waiting.ts'
 
 type Obj = Record<string, any>
@@ -392,7 +393,7 @@ export const viewQuestion = (env: Env, userId: string, id: string): Promise<Ques
       const named: Record<string, string> = {}, base: Asked = { place, owner, alone: !await otherKeepers(c), off: env.orgLearning === 'off', named }
       const name = async (refs: unknown[]) => { for (const ref of new Set(refs)) { const m = typeof ref === 'string' && await sharedMethod(c, ref); if (m) named[m.ref] = m.title } }
       if (q['mine']) {
-        const own = (await ownQuestions(c, id))[0]!; await name([own.about_ref, own.ref])
+        const own = (await lookAtOwn(c, id))[0]!; await name([own.about_ref, own.ref, own.instead?.ref])
         return { ...base, own, state: digestOf(readSoFar(own)), nobody: await nobodyThere(c, q['audience']) }
       }
       const all: Obj[] = []
