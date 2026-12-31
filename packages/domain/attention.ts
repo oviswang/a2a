@@ -8,9 +8,9 @@ import { LAPSED, lapsedParams } from '#core/execute.ts'
 import { accessParams, isKeeper, maintains, otherKeepers, requiredLinks, type Node } from './access.ts'
 import { TELL_AFTER_DAYS } from './capabilities/author.ts'
 import { NODES, capabilitiesOf, capabilityOf, nodeParams, nodeRef, parseNode } from './capabilities/graph.ts'
-import { noteHeard, unheard, type Heard } from './capabilities/outcome.ts'
+import { noteHeard, notSaid, unheard, type Heard } from './capabilities/outcome.ts'
 import { SAID, stoppedAll } from './capabilities/state.ts'
-import { allLookedAt } from './assets/past-work.ts'
+import { stopsToTell } from './assets/past-work.ts'
 import { orphans } from './keepers.ts'
 import { lastDue, toldByLook } from './reminders.ts'
 import { requestsHere } from './requests.ts'
@@ -116,11 +116,14 @@ const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed
 
 /** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `passing`: said beside other work, so what waits for them alone is not said every day. `urgent`: nothing either unless a version they used was stopped, or a colleague asks something of them alone or answered such a thing. `heard`: what is said once, to be noted when it was. */
 async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false) {
-  const stopped = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))], settled = await allLookedAt(ctx, stopped), uses = stopped.filter((ref) => !settled.has(ref))      // they know, and have dealt with it
+  let stopped = await stopsToTell(ctx, [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))])
   const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), asked = between ? await requestsHere(ctx) : { received: [], sent: [] }
   // What the recurring look told is told. So is what was said here. It is only read where there is something it may have told.
-  let look: Awaited<ReturnType<typeof toldByLook>> | undefined; if (asked.received.length || asked.sent.length) look = await toldByLook(ctx)
+  let look: Awaited<ReturnType<typeof toldByLook>> | undefined; if (asked.received.length || asked.sent.length || passing && stopped.length) look = await toldByLook(ctx)
   const heardOf = (key: string, mark: number): boolean => (look?.get(key)?.mark ?? -1) >= mark
+  // Beside other work a version is named once, whoever stopped it when: they were told, and what is left to do about it stands in what waits.
+  if (passing) stopped = await notSaid(ctx, stopped.filter((x) => !heardOf(x.key, x.mark)))
+  const uses = stopped.map((x) => x.ref)
   const requests = passing ? asked.received.filter((r) => lastDue(r, ctx.now, look?.get(`request:${r.id}`)) > (told?.getTime() ?? 0)) : asked.received, back = asked.sent.filter((r) => r.news && r.since > since && !heardOf(`own_request:${r.id}`, r.mark))
   if (urgent && !uses.length && !requests.length && !back.length) return undefined
   const follow = await followFor(ctx)
@@ -144,7 +147,7 @@ async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: 
   const page = open.length ? `${decide.length ? '可以在这里处理：' : '可以在这里查看：'}${doUrl(ctx.env, open.length === 1 ? open[0] : '')}` : ''
   const said = { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...long.slice(0, FEW).map((x) => x.ref), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...settle.slice(0, FEW), ...waits.held.slice(0, FEW).map((x) => x.ref), ...follow.slice(0, FEW).map((f) => f.issue_id), ...heard.slice(0, FEW).map((h) => h.ref), ...news.slice(0, FEW).map((r) => r.ref), ...questions.slice(0, FEW).map((q) => q.id), ...replies.slice(0, FEW).map((r) => r.id), ...[...requests.slice(0, FEW), ...back.slice(0, FEW)].map((r) => r.id), ...(alone ? stuck.slice(0, FEW) : [])])],
     message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(unsent ? [`有 ${unsent} 份准备好的内容没有提交，已经清除。原因在这里：${ctx.env.appOrigin}/confirm`] : []), ...(ownerless ? [`有 ${ownerless} 项内容没有维护人。可以在这里选择由谁维护：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
-  return { said, heard }
+  return { said, heard: [...heard, ...stopped] }
 }
 export type News = NonNullable<Awaited<ReturnType<typeof attention>>>['said']
 
@@ -192,8 +195,10 @@ const STOPPED_FOR: Record<string, string> = {
 /** Why each of these asset versions was stopped, in words, by nodeRef, where a maintainer gave a reason that says something. For people who may know that it was. */
 export async function stoppedFor(ctx: Ctx, nodes: Node[]): Promise<Map<string, string>> {
   const refs = nodes.filter((n) => n.type === 'asset').map((n) => formatRef(n.id, n.revision))
-  return new Map((refs.length ? await ctx.tx.rows(`SELECT DISTINCT ON (object_ref) object_ref, detail->>'reason' AS reason FROM audit_log WHERE org_id=app_org() AND action='version.suspended' AND object_ref=ANY($1) ORDER BY object_ref, id DESC`, [refs]) : [])
-    .flatMap((r) => (Object.hasOwn(STOPPED_FOR, r['reason']) ? [[`asset:${r['object_ref']}`, STOPPED_FOR[r['reason']]!] as const] : [])))
+  // Replaced for its wording, or because something else holds from now on: what it said was not wrong.
+  return new Map((refs.length ? await ctx.tx.rows(`SELECT DISTINCT ON (l.object_ref) l.object_ref, l.detail->>'reason' AS reason, l.detail->>'reason'='wrong_content' AND (SELECT z.past_work FROM version_stops z WHERE z.org_id=l.org_id AND z.asset_id||'@'||z.revision=l.object_ref AND z.asset_id=split_part(l.object_ref,'@',1) ORDER BY z.id DESC LIMIT 1)='not_affected' AS was_right
+      FROM audit_log l WHERE l.org_id=app_org() AND l.action='version.suspended' AND l.object_ref=ANY($1) ORDER BY l.object_ref, l.id DESC`, [refs]) : [])
+    .flatMap((r) => (!r['was_right'] && Object.hasOwn(STOPPED_FOR, r['reason']) ? [[`asset:${r['object_ref']}`, STOPPED_FOR[r['reason']]!] as const] : [])))
 }
 /** Whether this version was stopped, and this person read or used it before and would still see it otherwise. Anybody else learns no more than that there is nothing to be found. */
 export async function stoppedSince(ctx: Ctx, n: Node): Promise<boolean> {

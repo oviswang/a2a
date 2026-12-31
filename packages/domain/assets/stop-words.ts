@@ -5,7 +5,7 @@ export const WHY = { type: 'string', minLength: 2, maxLength: 200, description: 
 
 /** Whether finished work made with it may need another look. Said by whoever stops it. */
 export type Past = 'look_again' | 'not_affected'
-export const PAST = { enum: ['look_again', 'not_affected'], description: 'For finished work. not_affected if only title or wording changes; propose it then.' }
+export const PAST = { enum: ['look_again', 'not_affected'], description: 'Finished work: not_affected if it was right until now, as an old price. If unclear, ask once.' }
 /** SQL: the same for a stop `z`. Where nothing was said, wrong content or a critical failure does concern it, and so does what its author took back with a word about what was wrong. Null: nobody said so. */
 export const PAST_WORK = `coalesce(z.past_work, CASE WHEN z.reason IN ('wrong_content','critical_failure') OR z.reason='taken_back' AND z.why IS NOT NULL THEN 'look_again' END)`
 /** As the person reads it before their yes. */

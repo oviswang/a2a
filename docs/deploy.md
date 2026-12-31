@@ -170,16 +170,30 @@ bash scripts/check-limits.sh
 
 迁移 `059_past_work`：停用记录（`version_stops`）加一列（停用的人说以前的工作要不要回头看），重看记录（`use_rechecks`）加两列（回答的是哪一次停用、当时能用的是哪一版），问题编号改为可以为空。不改动已有内容。本机试过上一版服务在它上面运行。
 
-- `my_affected_uses` 在每个停用的版本下面列出本人自己登记过的使用：任务名、时间、交付（只有登记时同意写明的才有）、本人看过没有。没有写明交付的只算数量（`not_located`）。每条有自己的 `check`，用 `record_follow_up` 逐条回答。它和“问题已改正”是两件事，回答一件不算回答另一件。没有写明是哪一件的旧客户端会被拒绝并请它重新查看，什么都不记录。
+- `my_affected_uses` 在每个停用的版本下面列出本人自己登记过的使用：任务名、时间、交付（只有登记时同意写明的才有）、本人看过没有。没有写明交付的只算数量（`not_located`）。每条有自己的 `check`，用 `record_follow_up` 逐条回答；同一版本有几条都没有看过、结论又一样时，可以用 `not_looked_at` 里的一个 `check` 一次回答。它和“问题已改正”是两件事，回答一件不算回答另一件。没有写明是哪一件的旧客户端会被拒绝并请它重新查看，什么都不记录。
 - 停用或替换的人可以说明 `past_work`：`look_again` 或 `not_affected`。没有说时，内容有错和严重问题按 `look_again`，作者写了原因的撤回也是；其他原因没有人被请去逐条看。泄露和权利问题始终不多说。确认页会写出来，作者停用自己的方法没有确认页，回答里会写出来。
 - 说错了可以改：对已经停用的版本再调用一次 `suspend_version`，写上正确的 `past_work`，维护人在确认页核对后生效；作者自己写、自己停用的，本人说了就算。停用的人、时间和类别不变，同时写了 `why` 就换成新的说明，原来说过什么留有记录。改成 `look_again` 后，相关的人各听到一次；再改一次，以前的回答不算数，要重新看。
 - 只改了说法（`not_affected`）又换了一版，后来那一版因为有错被停用时，用过改说法以前那一版的人也会被请去看，因为内容是一样的。只在同一步替换时这样连起来，单独停用不算。
 - 更新以前停用的版本，也按原因处理。
-- “有什么等我处理”里，每人每个版本仍然只有一条，写明登记过几次、几次写明了交付、几次没有看过，以及现在该用哪一版。更新后，早上的定时查看不会因此多提。全部看过以后，这一条消失，打开组织时也不再提。还不能判断的放在 `waiting`；本人定的日子到了，或者后来有了能用的版本，每个版本提一次：定的日子和新版本分开算，提过其中一个不会漏掉另一个。
+- “有什么等我处理”里，每人每个版本仍然只有一条，写明有几件做完的工作用过它，以及现在该用哪一版。只改了说法的，什么都不提。更新后，早上的定时查看不会因此多提。全部看过以后，这一条消失，打开组织时也不再提。还不能判断的放在 `waiting`；本人定的日子到了，或者后来有了能用的版本，每个版本提一次：定的日子和新版本分开算，提过其中一个不会漏掉另一个。
 - 除了上面两种，只有一种情况会再提一次：本人是拿新版比过的，而那个新版后来自己也因为有错被停用，而且没有为同一份交付登记过使用它。本人用那个新版做过别的工作时，两种工作合在新版那一条里计数，不另外提。
 - 一次最多给 50 条，用 `next_cursor` 继续，`complete` 为真才算看完。只看最近 180 天（`window_days`）。没有登记过的使用不知道，不说成没有受影响。本人现在不能再看的版本，不列出，也不计数，回答里会说明。
 
-回退到旧版：先选上一次成功的部署，不用退结构。旧版不列出这些使用，也看不到对停用的回答，回答还在。有人回答过，或者有人写过 `past_work` 以后，`059` 不能退回。
+回退到旧版：先选上一次成功的部署，不用退结构。旧版不列出这些使用，也看不到对停用的回答，回答还在。旧版运行以后，**马上**用 `psql "$MIGRATE_DATABASE_URL"` 执行下面整段。它结束旧版看不懂、还没有提交的预览：写明了 `past_work` 的停用和替换（旧版会说已经完成，但说明没有记下，之后会请同事去看本来不用看的工作），以及 9.12 和 9.13 里的那些。整个 R5 一起退回 `8d46f07` 时，只执行这一段就够了，不用再执行那两节的第一段。被结束的预览要重新准备。`UPDATE` 后面的数字是结束了几份，0 表示没有：
+
+```sql
+-- end every preview that 8d46f07 cannot carry out as shown
+BEGIN;
+ALTER TABLE confirmations NO FORCE ROW LEVEL SECURITY;
+UPDATE confirmations SET status='cancelled', consumed_at=now(), payload=NULL, preview=NULL WHERE status IN ('pending','confirmed') AND (
+  action='suspend_version' AND payload->>'past_work' IS NOT NULL
+  OR action='commit_share' AND (payload->'stops_base'->>'past_work' IS NOT NULL OR payload->'answers' IS NOT NULL)
+  OR action IN ('ask_colleague','answer_request') OR action='send_reply' AND payload->>'to'='request' OR action='withdraw_question' AND payload->>'question_id' LIKE 'request\_%');
+ALTER TABLE confirmations FORCE ROW LEVEL SECURITY;
+COMMIT;
+```
+
+回退期间另外两件事照各节做：建议设 `ORG_LEARNING=off`（9.14）；再升级以后，执行 9.12 和 9.13 各自的第二段。旧版接受同事的更正时，不会停用原来那一版，和以前一样。有人回答过，或者有人写过 `past_work` 以后，`059` 不能退回。
 
 ### 9.14 重看旧工作，只算看过的那一项
 

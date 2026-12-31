@@ -101,3 +101,11 @@ test('where a yes in the conversation is enough it is heard as well, and before 
   await changeConnection(w.env, 'user_lin', lin.principal.connectionId, 'chat_on'); const p = await asks(lin, piece('发票核对方法'))
   assert.equal(p.status, 'yes_in_chat'); assert.equal(p.already_there.ref, THERE); assert.match(p.next, /^组织里可能已经有这一条[^]*才照下面继续。不用打开网页。/)
 })
+
+test('where a colleague asked the same and the organization has it already, there is one way to go: the existing one answers it', async () => {
+  const mei = await w.connect('mei', 'other', { singleOrg: 'studio' }), text = { inputs: '每天的场记单', steps: '收工前核对条数，再拍照存档，最后交给剪辑', outputs: '核对过的场记单' }, of = { applicability: { ...about, task_kinds: ['slate_log'] } }, { ref } = await submit(await w.session('lin', 'codex', 'studio'), piece('场记单核对', text, of))
+  const id = (await zhou.confirmed('leave_question', { text: '场记单怎么核对？', task_kind: 'slate_log' })).question_id
+  const near = piece('场记单核对流程', text, of), p = await asks(mei, near); assert.equal(p.already_there.ref, ref); assert.deepEqual(p.open_questions.question_ids, [id]); assert.match(p.open_questions.how, new RegExp(`^[^]*already_there first[^]*${ref} answers one, cancel_share[^]*send_reply[^]*already_answered`))
+  const with_ = await asks(mei, { ...near, answers: { question_id: id, version: 1 }, replaces_intent_id: p.intent_id }); assert.equal(with_.already_there?.ref, ref, 'a second one that others are sent to: said once more')
+  assert.equal((await asks(mei, { ...near, answers: { question_id: id, version: 1 }, replaces_intent_id: with_.intent_id })).already_there, undefined)
+})

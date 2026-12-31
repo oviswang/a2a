@@ -97,7 +97,7 @@ const giveFeedback = defineOp<{ use_id: string; outcome?: 'worked' | 'wrong'; no
     const issue = i.counterexample || type ? await recordLearning(ctx, { source: 'feedback', eventId: id, target: { type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }, envId: u['env_id'] ?? again?.['env_id'], again: again?.['issue_id'],
       issueType: type ?? 'counterexample', severity: 'normal', attemptAlias: `use-${sha256(u['repeat_of'] ?? i.use_id).slice(0, 16)}`, trait: again?.['trait'] ?? (type ? undefined : id), evidence: { reproducer_ref: `feedback:${id}` } }) : null
     const now = i.outcome ? await heard(ctx, u, i.outcome) : null
-    return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null, ...(now ? { method_now: now, notice: now === 'held' ? '已经暂停，同事不会再用到它。作者和维护人会看到。' : '至少两位同事都说有效，它现在标为“已验证”。' } : {}) }
+    return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null, ...(now ? { method_now: now, notice: now === 'held' ? '已经暂停，同事不会再用到它。它的作者、负责维护的人和组织所有者会看到。' : '至少两位同事都说有效，它现在标为“已验证”。' } : {}) }
   },
 })
 
@@ -341,7 +341,7 @@ const getMyContributions = defineOp<{ window?: string }, unknown>({
     const better = await ctx.tx.rows(`WITH t AS MATERIALIZED (SELECT * FROM visible_targets($1,$2,$3)) SELECT x.of, x.kind, x.text, (SELECT x.ref FROM t WHERE t.node_type||':'||t.node_id||'@'||t.revision=x.ref) AS ref FROM (
         SELECT s.asset_id||'@'||s.base_revision AS of, 'change' AS kind, s.content->'change'->>'expected_change' AS text, 'asset:'||s.asset_id||'@'||s.result_revision AS ref, s.resolved_at AS at, s.audience FROM submissions s
           WHERE s.org_id=app_org() AND s.purpose='change' AND s.status='accepted' AND s.submitter_id<>$1
-        UNION ALL SELECT i.target_id||'@'||i.target_rev, 'issue', i.resolution, i.fixed_ref, i.closed_at, 'org' FROM issues i WHERE i.org_id=app_org() AND i.target_type='asset' AND i.status='closed' AND i.issue_type<>'conflict') x
+        UNION ALL SELECT i.target_id||'@'||i.target_rev, 'issue', i.resolution, i.fixed_ref, i.closed_at, 'org' FROM issues i WHERE i.org_id=app_org() AND i.target_type='asset' AND i.status='closed' AND i.issue_type<>'conflict' AND i.resolution<>'looked_at') x
       WHERE x.of=ANY($4) AND x.text IS NOT NULL AND (x.audience='org' OR x.ref IN (SELECT t.node_type||':'||t.node_id||'@'||t.revision FROM t)) ORDER BY x.at, x.kind, x.text`, [...accessParams(ctx), refs])
     // What a trial keeps about this person. Whoever judged it stays out, as with a review.
     const kept = await ctx.tx.rows(`WITH t AS MATERIALIZED (SELECT node_type||':'||node_id||'@'||revision AS ref FROM visible_targets($1,$2,$3)) SELECT o.*, x.synthetic, o.method_ref IN (SELECT ref FROM t) AS known, r.outcome, r.on_time, r.author_help, r.hard_failure, r.minutes, r.rework_minutes, r.completed_at, r.reason, r.recorded_by, (count(*) OVER ())::int AS all FROM opportunities o JOIN experiments x USING (org_id,experiment_id) LEFT JOIN opportunity_results r USING (org_id,experiment_id,opportunity_id)

@@ -57,7 +57,7 @@ const discover = defineOp<{ summary: string; consent: { allow_remote_dedupe: tru
 const EMPTY = new Set(['placeholder', 'minLength', 'minItems', 'minProperties']), isMissing = ({ rule }: Problem): boolean => EMPTY.has(rule) || /(^|_)required$/.test(rule)
 const INCOMPLETE = '内容还不完整，没有保存。请按 fields 一次补齐 missing 里的全部内容，再预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。只有本人才知道的，一次问清，不要编造。'
 
-export interface Content { title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string
+export interface Content { /** Why the version before is wrong, as whoever may not end it wrote. It ends when its keeper puts this one in its place. */ stops_base?: StopsBase; title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string
   /** The person was told that the counterexample will stand beside the version made of this, see beside.ts. Without it, it never does. */ beside?: true } }
 export interface Proposal {
   purpose: 'share' | 'change'; asset_id: string; kind: Kind; base_revision: number; content: Content; audience: Audience; license_id: string; export_allowed: boolean
@@ -127,7 +127,8 @@ async function admissible(ctx: Ctx, p: Proposal, lock = false): Promise<{ licens
     if (!base) return notFound()
     if (base['kind'] !== p.kind) return fail('CONFLICT', '类型与原有内容不同。请作为新内容提交。')
     if (base['revision'] !== p.base_revision) return fail('BASELINE_CONFLICT', '基线已有变化，请基于你能看到的最新版本重新预览。', { current: refOf(base) })
-    if (!base.access.can_read) return fail('PRECONDITION', '原版本目前不能使用，不能在它上面修改。')
+    // A fact that ran out on its known day is continued as its own next version, by whoever looks after it.
+    if (!base.access.can_read && !(base.access.reason === 'expired' && base['kind'] === 'knowledge' && base['scope'] === 'org' && await maintains(ctx, 'asset', p.asset_id))) return fail('PRECONDITION', '原版本目前不能使用，不能在它上面修改。')
     const mine = base['author_id'] === ctx.user.id
     if (!mine && !(await ctx.tx.one('SELECT can_modify FROM licenses WHERE org_id=$1 AND license_id=$2', [ctx.org.id, base['license_id']]))!['can_modify']) return fail('FORBIDDEN', '原版本的许可不允许修改。')
     if (base['scope'] !== 'org' && p.audience !== 'restricted' && p.audience !== base['scope'] && !await maintains(ctx, 'asset', p.asset_id) && !(await ctx.tx.one(`SELECT 1 FROM (SELECT app_org() AS org_id, $1::text AS asset_id, $2::int AS base_revision, $3::text AS submitter_id) s WHERE ${OWN_WORK}`, [p.asset_id, p.base_revision, ctx.user.id]))) return fail('FORBIDDEN', '原版本只限指定成员，不能由你扩大可见范围。')
@@ -178,8 +179,8 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   let aside = ''
   if (p.stops_base && base) {
     if (base['status'] === 'suspended') aside = (await lastStop(ctx, p.asset_id, p.base_revision))?.actor === ctx.user.id ? '' : '旧版本是别人停用的，所以这份更正要等维护人看过才能用。'
-    else if (base['status'] !== 'verified' || !mayStop(ctx, base)) aside = '本人不能停用旧版本，所以它现在还在用，这里只提交更正。可以用 give_feedback 说明它不对，等作者或维护人处理。'
-    if (base['status'] !== 'verified' || !mayStop(ctx, base)) { const { stops_base: _, ...rest } = p; p = rest }
+    else if (base['status'] !== 'verified' || !mayStop(ctx, base)) aside = '本人不能停用旧版本，所以它现在还在用。你写的理由会和更正一起给负责人看，由他决定。'
+    if (base['status'] !== 'verified' || !mayStop(ctx, base)) { const { stops_base: why, ...rest } = p; p = base['status'] === 'verified' ? { ...rest, content: { ...rest.content, stops_base: why } } : rest }
   }
   if (p.source_ref && p.source_ref.includes('@') && !(await refReadable(ctx, p.source_ref))) problems.push({ field: 'source_ref', rule: 'ref_unavailable' })
   // Nobody could accept it like that, so nobody is asked to confirm it. Any other flaw is sent and marked: some of them only a maintainer can clear up.
@@ -194,7 +195,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const answered = p.answers && await answerBeside(ctx, p.answers, coming(p), first); if (answered) p = { ...p, answers: answered.answers }
   const alone = !first && await isAlone(ctx), onPage = confirmed || first && !!base?.['proven_at']
   const sheet: Obj = {
-    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(base!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
+    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(base!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!] } : p.content.stops_base ? { why_stopped: p.content.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.content.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : [...readers, ...(named ? standing : [])].map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     ...(confirmed ? { works_at_once: CONFIRMS } : first ? { works_at_once: '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。' } : {}),
@@ -254,7 +255,7 @@ const toConfirm = async <T extends Around & { there?: There | null; intent_id: s
   const notice = await beforehand(ctx, { place, sent, alone, aside, standing }, p.base_revision)
   const left = place.left.length ? LEFT_OVER : '', there = found ? { already_there: found } : {}, look = found ? already(found) : ''
   if (place.still) return { ...p, ...(notice ? { notice } : {}), ...leftOver(place), next: `本人已经确认过内容完全相同的这一份，不用再确认。请直接调用 commit_share。本人不想提交了，就调用 cancel_share，内容会立即清除。${left}` }
-  const open = p.works_at_once && p.preview['audience'] === 'org' && !p.preview['answers'] ? await questionsBefore(ctx, p.preview['applicability']) : {}
+  const open = p.works_at_once && p.preview['audience'] === 'org' && !p.preview['answers'] ? await questionsBefore(ctx, p.preview['applicability'], found?.ref) : {}
   if (p.works_at_once && !onPage && ctx.connection.chatYesAt && await chatYesLeft(ctx) > 0 && (!p.preview['answers'] || await mayAnswerInChat(ctx))) {
     const { confirm_url, ...rest } = p, name = await newName(ctx, p.preview['applicability'], before)
     return { ...rest, status: 'yes_in_chat' as const, page_url: confirm_url, ...there, ...name, ...open, ...(notice ? { notice } : {}), ...leftOver(place), next: `${look}${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览。' : ''}${IN_CHAT}${left}` }
@@ -314,9 +315,9 @@ async function guide(ctx: Ctx, kind: Kind, exported?: boolean): Promise<Obj> {
 const prepare = defineOp<Prepare, unknown>({
   name: 'prepare_share', title: '预览要共享的内容', scope: 'org', write: true, explains: onlyAsks,
   description: 'Use only after the person said yes to sending one piece of experience, which they saw, to the organization. You may offer that once, at the end, after a correction colleagues need too or proven steps reused on purpose; never a one-time exception, one customer’s wish, somebody’s promise or anything private. Never offer what the method you used says already; what adds to it is a change of it: asset_id, latest base_revision, and stops_base if it was wrong. Before you write, call it once with the kind alone, which needs no yes: it names every field, gives an example and stores nothing. Write it short and general, without names, paths, secrets or conversation. Take language and market from the work just done and do not ask. Then show the person this exact text in the chat and ask whether to send it to the service for a preview; if they say no, call nothing. They confirm on confirm_url, you call commit_share, or cancel_share if they say no; your word that the person agreed does not count.',
-  input: input({ kind: { ...KIND, description: 'skill for any way of working, even “always write it so”. knowledge only for a fact, such as a fee.' }, asset_id: text(80), base_revision: { type: 'integer', minimum: 0 }, ...SHARED, license_id: text(100, { description: 'One of list_licenses, chosen by the person. Leave out if there is only one.' }),
+  input: input({ kind: { ...KIND, description: 'skill for any way of working, even “always write it so”. knowledge only for a fact, such as a fee.' }, asset_id: text(80), base_revision: { type: 'integer', minimum: 0 }, ...SHARED, license_id: text(100, { description: 'From list_licenses, chosen by the person. Leave out if only one.' }),
     review_first: { enum: [true, 'rule'], description: '“rule” for prices and rules the company set, not a member’s advice. true only for contracts, promises to customers, or if the person wants another to approve.' },
-    stops_base: { ...input({ why: WHY, past_work: PAST }, ['why']), description: 'Only if the person says that version is wrong: it stops with the same yes.' },
+    stops_base: { ...input({ why: WHY, past_work: PAST }, ['why']), description: 'Only if it must not be followed any more, not for wording. It stops with the same yes.' },
     skill_md: text(65_536, { description: 'Instead of title and payload.steps: one SKILL.md the person chose. dropped lists what is not used. Take what is missing from the file or work, ask only for the rest.' }) }, []),
   handler: async (ctx, i) => {
     if (onlyAsks(i)) return guide(ctx, i.kind!, i.export_allowed)
@@ -341,7 +342,8 @@ const prepare = defineOp<Prepare, unknown>({
       ...(license_id ? {} : { licenses, ...await noLicense(ctx, licenses, i.export_allowed) }), ...(kind ? { fields: fieldGuide(kind) } : {}), ...(read ? { dropped: read.dropped } : {}) })
     // Said once: whoever was told of this very thing with the preview that this one replaces has looked and decided. If that one could not tell, say because it named the work otherwise, it is said now.
     const there = base ? null : await thereAlready(ctx, kind, versionDigest(kind, content), content, audience), told = there ? [there.ref, there.base_revision, ...(['same', 'not_now', 'for_some'] as const).filter((k) => there[k])].join(' ') : undefined
-    const heard = told && i.replaces_intent_id ? (await ctx.tx.one(`SELECT payload->>'told' AS told FROM confirmations WHERE org_id=app_org() AND user_id=$1 AND action=$2 AND status IN ('pending','confirmed') AND (id=$3 OR payload->'took' ? $3)`, [ctx.user.id, ACTION, i.replaces_intent_id]))?.['told'] : undefined
+    // An answer that is added since makes one of it that others are sent to, so then it is said again.
+    const heard = told && i.replaces_intent_id ? (await ctx.tx.one(`SELECT CASE WHEN NOT $4 OR payload->'answers' IS NOT NULL THEN payload->>'told' END AS told FROM confirmations WHERE org_id=app_org() AND user_id=$1 AND action=$2 AND status IN ('pending','confirmed') AND (id=$3 OR payload->'took' ? $3)`, [ctx.user.id, ACTION, i.replaces_intent_id, !!i.answers]))?.['told'] ?? undefined : undefined
     const shown = await preview(ctx, {
       purpose: 'share', asset_id: i.asset_id ?? newId(kind), kind, base_revision: base, audience, license_id, export_allowed: i.export_allowed ?? false, content,
       source_ref: i.source_ref ?? null, reviewer_id: i.reviewer_id ?? null, regression_refs: base ? await affectedFailures(ctx, formatRef(i.asset_id!, base)) : [], rollback_ref: null, origin_known: i.origin?.org_id === ctx.org.id,

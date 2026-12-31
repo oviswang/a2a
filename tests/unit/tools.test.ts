@@ -38,7 +38,7 @@ test('the everyday list carries no output schemas, and what it leaves out is fou
   assert.deepEqual(box.full.map((t) => t.name).filter((n) => !named.includes(n)), [])
   assert.deepEqual(all.not_on_this_connection.tools.filter((n: string) => !allOps.find((o) => o.name === n)!.sensitive), ['discover_candidates'])
   for (const n of ['set_org_controls', 'select_org', 'context_status', 'close_context']) assert.ok(all.others.some((o: any) => o.name === n), `${n}: the Companion is not what it needs, or not for all of it`)
-  assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'request_org_closure', 'cancel_org_closure', 'resolve_submission', 'manage_license', 'grant_access', 'list_access', 'revoke_access', 'start_use', 'record_review', 'approve_version', 'set_default', 'quarantine_default', 'request_export', 'export_status', 'list_exports', 'handle_question', 'answer_request'] })
+  assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'request_org_closure', 'cancel_org_closure', 'resolve_submission', 'resolve_conflict', 'manage_license', 'grant_access', 'list_access', 'revoke_access', 'start_use', 'record_review', 'approve_version', 'set_default', 'quarantine_default', 'request_export', 'export_status', 'list_exports', 'handle_question', 'answer_request'] })
   assert.ok(all.others.every((o: any) => o.title)); assert.ok(JSON.stringify(all).length < 5400)
 })
 test('the everyday list shows the same inputs, shorter: only what tells a model nothing is left out, and what only a Companion can fill in', () => {
@@ -58,6 +58,8 @@ test('find_tools: plain words in English or Chinese lead to the operation, its i
     const names = find(query).matches.map((m: any) => m.name); assert.ok(names.includes(want), `${query}: ${names}`); assert.equal(names.length, 3)
   }
   assert.equal(find('把还在等的那份用起来').matches[0].name, 'start_use')
+  // In the words of the reminder about finished work.
+  for (const query of ['以前的工作要不要重做', '以前的工作', '还没有回头看过', '回头看以前的工作', '做完的工作用过它，看看要不要改', 'my finished work used the old version']) assert.equal(find(query).matches[0]?.name, 'my_affected_uses', query)
   // A report of theirs is not a question of theirs.
   for (const query of ['我报告的问题还没解决', '我反馈的问题后来怎样了', '看看我的问题的答复', '我的问题有答复了吗']) assert.equal(find(query).matches[0].name, 'my_feedback_receipts', query);
   // To ask and to answer are two things. The page's own step for an answer is never offered: from a conversation send_reply does it.

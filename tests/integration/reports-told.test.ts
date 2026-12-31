@@ -58,9 +58,9 @@ test('a report on a later version opens earlier ones again, and names only those
   assert.deepEqual(r.reopened, [first]); assert.deepEqual((await w.sql(`SELECT DISTINCT status FROM issues WHERE issue_id=ANY($1)`, [[first, second]])).map((x) => x['status']), ['reopened'], 'opened all the same')
 })
 
-test('two pieces of evidence that contradict each other: the page says what settles it for now, and where to get that', async () => {
+test('two pieces of evidence that contradict each other: whoever cannot see both is told who can decide, and is sent to no other program', async () => {
   const { w, page } = await studio(); await put(w, 'fact@1', { kind: 'knowledge', keeper: 'ana' }); await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity) VALUES ('studio','i-c','asset','fact',1,'conflict','normal')`)
-  const text = main(await page('ana', '/do/report/i-c')); assert.match(text, /目前要在 Claude Code 或 Codex 里通过 A2A Companion 决定保留哪一份/); assert.match(text, /href="https:\/\/github\.com\/oviswang\/a2a\/tree\/main\/adapters"/)
+  const text = main(await page('ana', '/do/report/i-c')); assert.match(text, /留哪一份，要由两份都能看到的维护人或组织所有者决定/); assert.doesNotMatch(text, /Companion|name="keep"/)
   assert.match(main(await page('mei', '/do/people')), /以后由……维护……/)
 })
 

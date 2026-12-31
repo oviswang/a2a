@@ -25,12 +25,12 @@ const how = (kind: Reminder): string => `Only if you yourself can set up a recur
 export async function offerOnce(ctx: Ctx, kind: Reminder, seen: string[] | null = null): Promise<{ offer?: Offer }> {
   if (!ctx.connection.id || ctx.env.schedulesOffFor?.has(ctx.connection.clientKind) || await writesStopped(ctx.tx)) return {}
   if (await ctx.tx.one('SELECT 1 FROM reminders WHERE org_id=app_org() AND user_id=$1 AND kind=$2', [ctx.user.id, kind])) return {}
-  const mine = await ctx.tx.run('INSERT INTO reminders(org_id,user_id,kind,offered_at,seen) VALUES (app_org(),$1,$2,$3,$4) ON CONFLICT DO NOTHING', [ctx.user.id, kind, ctx.now, seen && [await termOf(ctx), ...seen]])
+  const mine = await ctx.tx.run('INSERT INTO reminders(org_id,user_id,kind,offered_at,seen) VALUES (app_org(),$1,$2,$3,$4) ON CONFLICT DO NOTHING', [ctx.user.id, kind, ctx.now, seen && [await termOf(ctx), ASKED, ...seen]])
   return mine ? { offer: { ...OFFERS[kind], how: how(kind) } } : {}
 }
 
 /** Something that waits, for the look. `mark` goes up when somebody else adds what the person has to know, `theirs` when it has become theirs to decide. `by`: until when it has to be decided, where that is on record. */
-export interface Waiting { key: string; mark: number; theirs: boolean; by?: Date }
+export interface Waiting { key: string; /** The item it belongs to: one can be news for several reasons, and is told whole. */ item?: string; mark: number; theirs: boolean; by?: Date }
 /** What a look may tell now, the most important first, and how much is left for the next one. */
 export interface Told { fresh: Set<string>; /** Told before, and changed since by somebody else. */ changed: Set<string>; /** Told before, unchanged, and still theirs to decide. */ open: Set<string>; tell: Set<string>; left: number; /** What this same agent was told a moment ago: it may never have arrived. */ before?: { count: number; cursor: string; /** The ones before that, if nobody fetched them again. */ earlier?: { count: number; cursor: string }[] }; kept: boolean }
 /**
@@ -57,14 +57,16 @@ const AGAIN_MS = 10 * 60_000, KEEP = 9, LAST = 'last|', BATCH = 'batch|', isBatc
 interface Batch { id: string; at: number; fetched: boolean; by: string; keys: string[]; open: Map<string, number>; old: boolean; line: string }
 const readBatch = (x: string): Batch => { const old = x.startsWith(LAST), p = x.split('|').slice(1), [id, when, by, ...told] = old ? [p[0]!, ...p] : p, keys = told.map((k) => k.replace(/^\*\d+\*/, '')); return { id: id!, at: parseInt(when!, 10), fetched: when!.endsWith('r'), by: by!, keys, open: new Map(told.flatMap((k, i) => (k === keys[i] ? [] : [[keys[i]!, parseInt(k.slice(1), 10)]]))), old, line: x } }
 const batchLine = (b: Pick<Batch, 'id' | 'at' | 'by' | 'keys' | 'open'>, fetched = false): string => `${BATCH}${b.id}|${b.at}${fetched ? 'r' : ''}|${b.by}|${b.keys.map((k) => (b.open.has(k) ? `*${b.open.get(k)}*${k}` : k)).join('|')}`
+/** What follows was read when they asked themselves, and no look has been made since: it is no news, but nor was it told to them unasked. Gone with the first look. */
+const ASKED = 'asked|'
 /** Since when they are a member this time. What was told before somebody left says nothing to them when they have come back. */
 const TERM = 'term|', termOf = async (ctx: Ctx): Promise<string> => TERM + new Date((await ctx.tx.one('SELECT joined_at FROM memberships WHERE org_id=app_org() AND user_id=$1', [ctx.user.id]))!['joined_at']).getTime()
 
-/** What the look told this person since they joined, by key, for the notice beside a lookup: whoever heard something there does not hear it here as well. */
-export async function toldByLook(ctx: Ctx): Promise<Map<string, { mark: number; at?: number; again: boolean }>> {
+/** What the look told this person since they joined, by key, for the notice beside a lookup: whoever heard something there does not hear it here as well. `looks`: only what a look told, not what they read when they asked themselves. */
+export async function toldByLook(ctx: Ctx, looks = false): Promise<Map<string, { mark: number; at?: number; again: boolean }>> {
   const all: string[] = (await ctx.tx.one(`SELECT seen FROM reminders WHERE org_id=app_org() AND user_id=$1 AND kind='morning'`, [ctx.user.id]))?.['seen'] ?? []
-  if (!all.length || all.some((x) => x.startsWith(TERM)) && !all.includes(await termOf(ctx))) return new Map()
-  return new Map(all.filter((x) => !isBatch(x) && !x.startsWith(WHO) && !x.startsWith(TERM)).map((x) => { const [k, was] = split(x); return [k, readLine(was ?? '')] }))
+  if (!all.length || looks && all.includes(ASKED) || all.some((x) => x.startsWith(TERM)) && !all.includes(await termOf(ctx))) return new Map()
+  return new Map(all.filter((x) => !isBatch(x) && !x.startsWith(WHO) && !x.startsWith(TERM) && x !== ASKED).map((x) => { const [k, was] = split(x); return [k, readLine(was ?? '')] }))
 }
 /**
  * When a decision of one person was last due to be told beside a lookup: at once, after three days, on its last day and from then on once a week, but not past its date. Where a look tells it, that one comes first:
@@ -77,15 +79,15 @@ export function lastDue(w: { asked: Date; by: Date | null }, now: Date, look?: {
 }
 
 /**
- * Which of `now` the recurring look has not told yet, at most `limit` of them (what `goesAlong` always fits). Only what is told now is kept as told, so the rest comes with the next look. What is gone is forgotten, so it counts as new when it
+ * Which of `now` the recurring look has not told yet, at most `limit` items of them (what `goesAlong` always fits). Only what is told now is kept as told, so the rest comes with the next look. What is gone is forgotten, so it counts as new when it
  * comes back; unless not everything could be looked at. `again`: the cursor of an answer that did not arrive; it is told once more, all of it whatever the limit, for it was one answer then. Nobody has to say that they have read it.
  */
-export async function toTell(ctx: Ctx, now: Waiting[], goesAlong: (w: Waiting) => boolean, limit: number, complete: boolean, again?: string): Promise<Told | null> {
+export async function toTell(ctx: Ctx, now: Waiting[], goesAlong: (key: string) => boolean, limit: number, complete: boolean, again?: string): Promise<Told | null> {
   const stopped = await writesStopped(ctx.tx), kind = `org_id=app_org() AND user_id=$1 AND kind='morning'`
   // Two looks at the same moment wait for each other here. Whoever has set one up is not asked whether they want one.
   const r = stopped ? await ctx.tx.one(`SELECT seen FROM reminders WHERE ${kind}`, [ctx.user.id])
     : await ctx.tx.one(`INSERT INTO reminders AS r (org_id,user_id,kind,offered_at) VALUES (app_org(),$1,'morning',$2) ON CONFLICT (org_id,user_id,kind) DO UPDATE SET offered_at=r.offered_at RETURNING seen`, [ctx.user.id, ctx.now])
-  const term = await termOf(ctx), all: string[] = r?.['seen'] ?? [], kept = all.some((x) => x.startsWith(TERM) && x !== term) ? [] : all.filter((x) => !x.startsWith(TERM))
+  const term = await termOf(ctx), all: string[] = r?.['seen'] ?? [], kept = all.some((x) => x.startsWith(TERM) && x !== term) ? [] : all.filter((x) => !x.startsWith(TERM) && x !== ASKED)
   const time = ctx.now.getTime(), me = ctx.connection.id, old = new Map(kept.filter((x) => !isBatch(x) && !x.startsWith(WHO)).map(split))
   const batches = kept.filter(isBatch).map(readBatch).filter((b) => time - b.at < AGAIN_MS), own = batches.filter((b) => b.by === me), recent = again === undefined ? own.at(-1) : own.find((b) => !b.old && b.id === again)
   const was = (w: Waiting): Was | undefined => { const x = old.get(w.key); return typeof x === 'string' ? readLine(x) : undefined }
@@ -100,9 +102,9 @@ export async function toTell(ctx: Ctx, now: Waiting[], goesAlong: (w: Waiting) =
   if (again !== undefined && !recent) return null
   const lost = new Set(again === undefined ? [] : recent!.keys), found = now.filter((w) => (again === undefined ? isNew(w) : lost.has(w.key)))
   // What was told before gives way to what was not.
-  const repeated = (w: Waiting): boolean => (again === undefined ? old.has(w.key) : w.theirs && w.mark <= (recent!.open.get(w.key) ?? -1)) && !changed(w), fresh = [...found.filter((w) => !repeated(w)), ...found.filter(repeated)], listed = fresh.filter((w) => !goesAlong(w)), tell = [...listed.slice(0, again === undefined ? limit : listed.length), ...fresh.filter(goesAlong)], told = new Set(tell.map((w) => w.key))
-  const named = (b: Batch) => ({ count: b.keys.length, cursor: b.id }), earlier = own.slice(0, -1).filter((b) => !b.fetched)
-  const out: Told = { fresh: new Set(fresh.map((w) => w.key)), changed: new Set(fresh.filter((w) => old.has(w.key) && !repeated(w)).map((w) => w.key)), open: new Set(fresh.filter(repeated).map((w) => w.key)), tell: told, left: again === undefined ? fresh.length - tell.length : now.filter(isNew).length, kept: !stopped, ...(recent && again === undefined ? { before: { ...named(recent), ...(earlier.length ? { earlier: earlier.map(named) } : {}) } } : {}) }
+  const repeated = (w: Waiting): boolean => (again === undefined ? old.has(w.key) : w.theirs && w.mark <= (recent!.open.get(w.key) ?? -1)) && !changed(w), fresh = [...found.filter((w) => !repeated(w)), ...found.filter(repeated)], listed = fresh.filter((w) => !goesAlong(w.key)), whole = (w: Waiting): string => w.item ?? w.key, items = [...new Set(listed.map(whole))], chosen = new Set(again === undefined ? items.slice(0, limit) : items), tell = [...listed.filter((w) => chosen.has(whole(w))), ...fresh.filter((w) => goesAlong(w.key))], told = new Set(tell.map((w) => w.key))
+  const itemOf = new Map(now.map((w) => [w.key, whole(w)])), named = (b: Batch) => { const of = new Set(b.keys.filter((k) => !goesAlong(k)).map((k) => itemOf.get(k) ?? k.replace(/^(stopped_use:.*)\/(day|fix|held)$/, '$1'))); return { count: of.size || b.keys.length, cursor: b.id } }, earlier = own.slice(0, -1).filter((b) => !b.fetched)
+  const out: Told = { fresh: new Set(fresh.map((w) => w.key)), changed: new Set(fresh.filter((w) => old.has(w.key) && !repeated(w)).map((w) => w.key)), open: new Set(fresh.filter(repeated).map((w) => w.key)), tell: told, left: again === undefined ? items.length - chosen.size : new Set(now.filter(isNew).map(whole)).size, kept: !stopped, ...(recent && again === undefined ? { before: { ...named(recent), ...(earlier.length ? { earlier: earlier.map(named) } : {}) } } : {}) }
   if (stopped) return out
   const save = (lines: string[]) => ctx.tx.run(`UPDATE reminders SET seen=$2 WHERE ${kind}`, [ctx.user.id, lines])
   // Fetched again: it need not be named any more as one of those before. That answer may get lost as well, so its name stays good.

@@ -55,8 +55,13 @@ export async function saidTo(ctx: Ctx, refs: string[]): Promise<Map<string, Said
 export async function unheard(ctx: Ctx, told: { ref: string; told: Told }[]): Promise<{ ref: string; word: Heard }[]> {
   const news = told.flatMap(({ ref, told: x }) => { const word: Heard | null = x.status === 'replaced' || x.status === 'nobody_can_check' ? null : x.left ? 'early' : x.status === 'failed' ? 'failed' : ['disputed', 'more_needed'].includes(x.status) ? 'again' : null; return word ? [{ ref, word }] : [] })
   if (!news.length) return []
-  const heard = new Set((await ctx.tx.rows(`SELECT object_ref, detail->>'check' AS word FROM audit_log WHERE org_id=app_org() AND actor=$1 AND action='asset.read' AND object_ref=ANY($2) AND detail->>'check' IS NOT NULL`, [ctx.user.id, news.map((x) => x.ref)])).map((r) => `${r['object_ref']} ${r['word']}`))
-  return news.filter((x) => !heard.has(`${x.ref} ${x.word}`))
+  return notSaid(ctx, news)
+}
+/** Of these, what no notice has told this person yet. */
+export async function notSaid<T extends { ref: string; word: string }>(ctx: Ctx, news: T[]): Promise<T[]> {
+  if (!news.length) return []
+  const said = new Set((await ctx.tx.rows(`SELECT object_ref, detail->>'check' AS word FROM audit_log WHERE org_id=app_org() AND actor=$1 AND action='asset.read' AND object_ref=ANY($2) AND detail->>'check' IS NOT NULL`, [ctx.user.id, news.map((x) => x.ref)])).map((r) => `${r['object_ref']} ${r['word']}`))
+  return news.filter((x) => !said.has(`${x.ref} ${x.word}`))
 }
 export type Heard = 'early' | 'failed' | 'again'
-export const noteHeard = async (ctx: Ctx, news: { ref: string; word: Heard }[]): Promise<void> => { for (const { ref, word } of news) await ctx.audit('asset.read', ref, { check: word }) }
+export const noteHeard = async (ctx: Ctx, news: { ref: string; word: string }[]): Promise<void> => { for (const { ref, word } of news) await ctx.audit('asset.read', ref, { check: word }) }

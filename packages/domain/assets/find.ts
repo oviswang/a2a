@@ -170,7 +170,7 @@ export async function thereAlready(ctx: Ctx, kind: string, digest: string, { tit
 }
 
 /** Said of a version that is in force and that somebody answers for: a rule that is asked about again every time is none. Never of what is new or only tried, nor of what only informs, and not where a newer version, or what replaced it, should be looked at first. It opens nothing. */
-const SETTLED = 'Settled: within its limits do it this way without asking again. What it leaves open, an exception it names or a confirmation it demands: ask whom it names for that, otherwise its maintainer.'
+const SETTLED = 'Settled: do it without asking again, within its limits. What it leaves open, an exception or a confirmation it demands: ask whom it names, else its maintainer.'
 const SETTLES: ReadonlySet<string> = new Set(['knowledge', 'skill', 'workflow', 'judgment', 'decision'])
 /** To whoever asked, in the same words whether nothing is there or something they may not see. */
 const NOTHING = '当前没有找到你可以使用的方法。'
@@ -204,8 +204,9 @@ const search = defineOp<Search, unknown>({
     if (wordings.length && !q.terms.length) return found({ items: [] })
     // Per asset the matching revision verified in this environment, else the newest one in force. A reviewer looking for candidates always gets the newest.
     const seen = await ctx.tx.rows(
-      `WITH ${ADAPTED('$12', '$13')}, picked AS (      -- the only revisions that can win below, so that the others are not read word by word
-         SELECT * FROM (SELECT a.*, ad.good, ad.bad, row_number() OVER (PARTITION BY v.asset_id ORDER BY ($5 OR a.reason IS DISTINCT FROM 'not_effective_yet') DESC, v.revision DESC) AS nth FROM ${READABLE}
+      `WITH ${ADAPTED('$12', '$13')}, access AS MATERIALIZED (SELECT * FROM asset_access($1,$2,$3)),      -- once: with two conditions the plan expects a single row, and would look up everybody's rights anew for each version
+       picked AS (      -- the only revisions that can win below, so that the others are not read word by word
+         SELECT * FROM (SELECT a.*, ad.good, ad.bad, row_number() OVER (PARTITION BY v.asset_id ORDER BY ($5 OR a.reason IS DISTINCT FROM 'not_effective_yet') DESC, v.revision DESC) AS nth FROM ${versionsOf('access')}
          LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision
          WHERE (a.can_read OR ${CATALOGUE}) AND (v.status='verified' OR (v.status='retired' AND $8::text IS NOT NULL) OR (v.status='candidate' AND $5 AND a.can_review))
            AND ($6::text[] IS NULL OR v.kind=ANY($6)) AND ${[['task_kinds', 'task_kinds'], ['languages', 'spoken'], ['markets', 'markets']].map(([k, names]) => `($7::jsonb->'${names}' IS NULL OR ${HOLDS}->'${k}' ?| (${wanted(names!)}||'{*}'::text[]))`).join(' AND ')}
