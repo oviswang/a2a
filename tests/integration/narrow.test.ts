@@ -180,6 +180,15 @@ test('get_version says so only of kinds that settle something, and never of a ve
   assert.deepEqual(said, ['knowledge', 'skill', 'workflow', 'judgment', 'decision'])
   await put(w, 'price@1', { kind: 'knowledge' }); assert.ok((await read('price@1'))['settled']); await put(w, 'price@2', { kind: 'knowledge' })
   const old = await read('price@1'); assert.deepEqual([old['usable'], old['newer_version'].ref, 'settled' in old], [true, 'price@2', false]); assert.ok((await read('price@2'))['settled'])
+  // The same where the replacement is another record: by the link that says so, while this person may use it, or a later version of it.
+  const says = async (ref: string): Promise<boolean> => 'settled' in await read(ref), status = (ref: string, to: string) => w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='${to}' WHERE asset_id||'@'||revision='${ref}'; END $$`)
+  for (const id of ['fee-old', 'fee-mid', 'fee-new']) await put(w, `${id}@1`, { kind: 'knowledge' }); assert.equal(await says('fee-old@1'), true)
+  await join(w, 'fee-mid@1', 'fee-old@1', 'supersedes'); assert.deepEqual([await says('fee-old@1'), await says('fee-mid@1')], [false, true])
+  await status('fee-mid@1', 'suspended'); assert.equal(await says('fee-old@1'), true, 'what replaced it was stopped')
+  await join(w, 'fee-new@1', 'fee-mid@1', 'supersedes'); assert.equal(await says('fee-old@1'), false, 'and was replaced itself')
+  await status('fee-new@1', 'suspended'); await put(w, 'fee-new@2', { kind: 'knowledge' }); assert.equal(await says('fee-old@1'), false, 'a later version of the replacement')
+  await put(w, 'rent@1', { kind: 'knowledge' }); await put(w, 'rent-few@1', { kind: 'knowledge', scope: 'restricted' }); await join(w, 'rent-few@1', 'rent@1', 'supersedes'); assert.equal(await says('rent@1'), true, 'nothing is told of what they may not see')
+  await put(w, 'rent-tried@1', { kind: 'knowledge', status: 'candidate' }); await join(w, 'rent-tried@1', 'rent@1', 'supersedes'); assert.equal(await says('rent@1'), true, 'still under review')
 })
 
 test('the description points to it, within its limit', () => { const { description } = getOp('suggest_assets')!; assert.match(description, /narrow_by/); assert.ok(description.length <= 1000, String(description.length)) })

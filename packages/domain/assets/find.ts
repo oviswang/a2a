@@ -138,7 +138,7 @@ export async function similar(ctx: Ctx, query: string, limit = 5): Promise<{ ref
   return rows.map((r) => ({ ref: refOf(r), kind: r['kind'], title: r['title'], overlap: r['share'] >= 0.6 ? 'high' : 'some' }))
 }
 
-/** Said of a version that is in force and that somebody answers for: a rule that is asked about again every time is none. Never of what is new or only tried, nor of what only informs, and not where a newer version should be looked at first. It opens nothing. */
+/** Said of a version that is in force and that somebody answers for: a rule that is asked about again every time is none. Never of what is new or only tried, nor of what only informs, and not where a newer version, or what replaced it, should be looked at first. It opens nothing. */
 const SETTLED = 'What this version settles is settled: within its limits do it that way without asking again. Ask only about what it leaves open, an exception it names or a confirmation it demands, and then whom it names for that, otherwise its maintainer (see maintainer). It allows nothing new, and what the person says stands above it.'
 const SETTLES: ReadonlySet<string> = new Set(['knowledge', 'skill', 'workflow', 'judgment', 'decision'])
 /** To whoever asked, in the same words whether nothing is there or something they may not see. */
@@ -222,6 +222,15 @@ async function newerThan(ctx: Ctx, v: Row, shown?: (v: Row) => Obj): Promise<{ r
   return n ? { ref: refOf(n), changed_fields: differences({ ...body(v), title: v['title'], applicability: v['applicability'] }, { ...body(n), title: n['title'], applicability: n['applicability'] }).map((d) => d.field) } : null
 }
 
+/** Whether another record that may be used now, or an earlier version of it, is on record as having replaced this one, directly or by way of others. Only asked where something would be said of this one. */
+async function replaced(ctx: Ctx, v: Row): Promise<boolean> {
+  const by = await ctx.tx.rows(`WITH RECURSIVE later(id, rev) AS (SELECT $4::text, $5::int UNION SELECT k.src_id, k.src_rev FROM later x JOIN links k ON k.org_id=app_org() AND k.relation='supersedes' AND k.src_type='asset' AND k.dst_type='asset' AND k.dst_id=x.id AND k.dst_rev=x.rev)
+    SELECT DISTINCT a.asset_id, a.revision FROM asset_access($1,$2,$3) a JOIN later x ON a.asset_id=x.id AND a.revision>=x.rev WHERE a.usable AND a.asset_id<>$4`, [...accessParams(ctx), v['asset_id'], v['revision']])
+  if (!by.length) return false
+  const short = await lacking(ctx, by.map(idOf)), doubted = await doubtful(ctx, by.map(idOf))
+  return by.some((x) => !short.has(refOf(x)) && !doubted.has(refOf(x)))
+}
+
 /** How the problem behind a learning record stands now: closed, or seen again since. Null when it names none that this person may see. */
 async function issueOf(ctx: Ctx, v: Row): Promise<Obj | null> {
   return (await ctx.tx.one(`SELECT i.issue_id, i.status, i.occurrences, i.updated_at FROM issues i JOIN visible_targets($1,$2,$3) t ON t.node_type=i.target_type AND t.node_id=i.target_id AND t.revision=i.target_rev
@@ -285,7 +294,7 @@ const getVersion = defineOp<{ ref: string }, unknown>({
       org: ctx.org.name, ref, kind: v['kind'], title: v['title'], author: more['author_hidden'] ? null : v['author_alias'], maintainer: more['author_hidden'] ? null : await maintainerOf(ctx, v['asset_id']), ...(later ? bodyFor(ctx, v) : shown(v)), applicability: v['applicability'], digest: closed || later ? null : v['digest'], status: v['status'], scope: v['scope'],
       evidence_level: evidenceLevel(full), ...(v['status'] === 'verified' && await onlyByStandard(ctx, { type: 'asset', ...idOf(v) }) ? { checked_by: { ref: STANDARD.ref, title: STANDARD_NAME } } : {}), verified_at: v['verified_at'], ...(approval === undefined ? {} : { approval }), revalidate_at: v['revalidate_at'], valid_until: validUntil(full),
       license: { license_id: l['license_id'], label: l['label'], purposes: l['purposes'], can_modify: l['can_modify'], can_download: v.access.can_download, valid_until: l['valid_until'], ...(v['kind'] === 'resource' ? { usable_for: l['purposes'].filter((p: string) => (!Array.isArray(v['details']?.allowed_uses) || v['details'].allowed_uses.includes(p)) && (!more['under'] || more['under'].includes(p))) } : {}) },
-      usable, ...(usable && !closed && !newer && SETTLES.has(v['kind']) && v['status'] === 'verified' && (!v['first_use_at'] || v['confirmed_by']) ? { settled: SETTLED } : {}), ...(keeper && !usable ? { reason: v.access.reason ?? (short ? LACKING : aside!.reason) } : {}), ...(notices.length ? { notice: notices.join('') } : {}),
+      usable, ...(usable && !closed && !newer && SETTLES.has(v['kind']) && v['status'] === 'verified' && (!v['first_use_at'] || v['confirmed_by']) && !await replaced(ctx, v) ? { settled: SETTLED } : {}), ...(keeper && !usable ? { reason: v.access.reason ?? (short ? LACKING : aside!.reason) } : {}), ...(notices.length ? { notice: notices.join('') } : {}),
       newer_version: newer, ...(v['kind'] === 'learning' ? { issue: await issueOf(ctx, v) } : {}), ...(change ? { rollback_ref: change['rollback_ref'] && await refReadable(ctx, change['rollback_ref']) ? change['rollback_ref'] : null, rollback_when: change['rollback_when'] } : {}), ...(conflicts.length ? { conflicts } : {}), ...(v['kind'] === 'decision' ? { later_results: await laterResults(ctx, v) } : {}),
       ...(said?.opinions_note || said?.opinions.length ? said : {}), ...(again.length ? { approved_again: again } : {}), ...(about ? { beside: about } : {}), ...await newsInPassing(ctx),
     }

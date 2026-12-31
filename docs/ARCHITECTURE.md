@@ -342,7 +342,7 @@ the person's own pages (/do) ───────────── browser ses
   next to titles, never next to cards. Nothing at all where the organization's default or the given environment settled it. An environment is only named through a capability this person may see. Nothing is guessed, and cards stay at three.
   It gets its room last: in a budget that was named after news and every title; without one after news and the titles filed under the name, before titles of other work. So with very many methods under one name it is left out.
   The names of languages are each read once per question (`sameLanguages`), and only the commonest are compared: taking a code apart is slow, and nothing else in the process runs meanwhile.
-- `get_version` says with `settled` that what a version settles need not be asked again: knowledge, skill, workflow, judgment and decision only, approved or confirmed by its keeper, and not where a newer version may be used.
+- `get_version` says with `settled` that what a version settles need not be asked again: knowledge, skill, workflow, judgment and decision only, approved or confirmed by its keeper, and not where a newer version may be used, or another record that is linked as superseding it.
 - `search_assets` compares words and nothing else: no model, no outside service, no list of synonyms. Other wordings and languages
   come from two sides: the agent that asks sends up to six in `also`, and a method carries `details.search_words`, up to twelve,
   which the person sees before confirming and the next version corrects. They are part of the digest and of exports.
