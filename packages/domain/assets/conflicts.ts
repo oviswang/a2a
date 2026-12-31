@@ -52,7 +52,7 @@ export async function openConflictIssues(ctx: Ctx, ref: string, others: string[]
 
 const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string }, unknown>({
   name: 'resolve_conflict', title: '处理相互矛盾的依据', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true, page: (i) => { const [id] = (i['issue_ids'] ?? []) as unknown[]; return typeof id === 'string' && /^\w{1,80}$/.test(id) ? `report/${id}` : undefined },
-  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. Whatever requires a suspended one stops, and checks measured by a suspended standard stop counting. Whoever used a suspended one reads the reason. The kept version still needs its normal review before it is recommended.',
+  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. Whatever requires a suspended one stops, and checks measured by a suspended standard stop counting. People who used a suspended one read the reason. The kept version still needs its normal review before it is recommended.',
   input: input({ issue_ids: { ...array(text(80)), minItems: 1 }, keep_ref: REF, reason: text(1000) }, ['issue_ids', 'keep_ref', 'reason']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
