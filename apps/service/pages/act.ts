@@ -468,9 +468,12 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   function firstUsePage(res: Response, me: WebSession, ref: string, v: Extract<Awaited<ReturnType<typeof viewVersion>>, { place: unknown }> & { first: NonNullable<unknown> & { state: string; said: string[]; submission: string | null } }, tried?: Tried): void {
     const t = inLang(res), x = v.version, { state, said: why, submission } = v.first, held = state === 'held', asks = held && (v.own || v.keeper), action = `/do/version/${ref}/${v.place.id}`
     const press = (step: string, text: string, plain = true, more_: Html | false = false): Html => html`<form method="post" action="${action}">${csrf(me)}${once()}${more_}<div class="actions"><button${plain && html` class="plain"`} name="step" value="${step}">${text}</button></div></form>`
-    const forGood = t('停用以后，所有人都不能再用它，也不能恢复。同事已经看过的收不回来。', 'Then nobody can use it any more, and it cannot be brought back. What colleagues already read cannot be called back.')
-    const end = state !== 'ended' && (submission ? more(held ? t('确实不对，停用它…', 'It is wrong: stop it…') : t('撤回这个方法…', 'Take this method back…'), html`<p>${forGood}</p>${press('take_back', t('确定停用', 'Yes, stop it'))}`)
-      : v.stop && more(t('确实不对，停用它…', 'It is wrong: stop it…'), html`<p>${forGood}</p>${press('stop', t('确定停用', 'Yes, stop it'), true, html`<input type="hidden" name="seen" value="${v.stop}">`)}`))
+    const forGood = t('停用以后，所有人都不能再用它。同事已经看过的收不回来。', 'Then nobody can use it any more. What colleagues already read cannot be called back.')
+    const seen = (digest: string): Html => html`<input type="hidden" name="seen" value="${digest}">`
+    // With an earlier version to go back to, that comes first: otherwise colleagues have none at all.
+    const back = (step: string, digest = ''): Html => (v.back ? html`<p>${t(z`停用后，大家可以用回上一个版本：${strong(v.back.title, tagOf(res))}`, e`Colleagues can then use the version before it again: ${strong(v.back.title, tagOf(res))}`)}</p>${press('go_back', t('停用新版，恢复旧版', 'Stop this one and bring the earlier one back'), true, seen(v.back.seen))}${press(step, t('只停用，不恢复', 'Only stop it, bring nothing back'), true, seen(digest))}` : press(step, t('确定停用', 'Yes, stop it'), true, seen(digest)))
+    const end = state !== 'ended' && (submission ? more(held ? t('确实不对，停用它…', 'It is wrong: stop it…') : t('撤回这个方法…', 'Take this method back…'), html`<p>${forGood}</p>${back('take_back')}`)
+      : v.stop && more(t('确实不对，停用它…', 'It is wrong: stop it…'), html`<p>${forGood}</p>${back('stop', v.stop)}`))
     send(res, asks ? t('有同事说这个方法不对', 'A colleague says that this method is wrong') : t('查看一个方法', 'See a method'), notice(res, tried, html`<p>${asks ? t('它已经暂停，同事现在不会用到它。请看看对不对。', 'It is held, and colleagues are not sent to it now. Please see whether it is right.') : held ? t('有同事说它不对，现在先不要使用。等作者或维护人看过再说。', 'A colleague said that it is wrong. Do not use it for now, until its author or a maintainer has looked.') : state === 'ended' ? t('这个方法已经停用，不要再使用。', 'This method has ended. Do not use it any more.') : t('同事现在就能用它。这里没有需要你做的事。', 'Colleagues can use it now. There is nothing for you to do here.')}</p>
       ${asks && html`<h2>${t('同事说', 'What the colleague says')}</h2>${why.length ? why.map((n) => html`<div class="preview"><p>${said(n)}</p></div>`) : html`<p>${t('没有写原因。', 'No reason was given.')}</p>`}`}
       ${facts([[t('组织', 'Organization'), named(res, v.place)], [t('标题', 'Title'), strong(x['title'], tagOf(res))], [t('类型', 'Type'), kindName(res, x['kind'])], [t('作者', 'Author'), x['author']], [t('状态', 'Status'), t(...FIRST_USE[state]!)]])}
@@ -533,6 +536,11 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       if (step === 'go_on') {
         await takeStep(env, me.userId, org, 'resume_held_version', { ref, reason: SEEN_ON_PAGE }, taking(req))
         return send(res, t('它又可以用了', 'It can be used again'), html`<p>${t('同事又能找到它。它仍然标为新方法。', 'Colleagues can find it again. It is still marked as new.')}</p>${await following(res, me, org) || nothingMore(tagOf(res))}`)
+      }
+      if (step === 'go_back') {
+        const v = await viewVersion(env, me.userId, ref, org), to = 'choose' in v ? undefined : v.back?.ref
+        await takeStep(env, me.userId, org, 'suspend_version', { ref, reason: 'wrong_content', go_back_to: to ?? fail('CONFLICT', '内容已变化，请重新打开后再核对。') }, taking(req))
+        return send(res, t('已经用回旧版本', 'The earlier version is back'), html`<p>${t('新版本已经停用，同事现在用的是上一个版本。', 'The newer version is stopped. Colleagues now use the one before it.')}</p>${await following(res, me, org) || nothingMore(tagOf(res))}`)
       }
       if (step === 'take_back' || step === 'stop') {
         const v = await viewVersion(env, me.userId, ref, org), own = 'choose' in v ? null : v.first?.submission

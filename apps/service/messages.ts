@@ -6,6 +6,24 @@ import { LATER, LATER_EN } from '#domain/assets/common.ts'
  * tests/unit/messages.test.ts fails for a text without English, and tests/harness.ts reads every answer of every operation in the tests.
  */
 export const MESSAGES: Record<string, string> = {
+  // what is stopped as wrong, corrected or brought back
+  '请用一句话写明哪里不对。': 'Say in one sentence what is wrong.',
+  '这个旧版本不能恢复：它不在使用中，或者是因为别的原因停用的。': 'This earlier version cannot come back: it was not in use, or it was stopped for a reason of its own.',
+  '要恢复的必须是同一项内容的旧版本。': 'Only an earlier version of the same thing can come back.',
+  '恢复这个旧版本，要由没有参与制作的维护人决定。': 'Whether this earlier version comes back is for a maintainer to decide who did not work on it.',
+  '这个旧版本现在也不能使用，所以什么都没有改。': 'This earlier version cannot be used now either, so nothing was changed.',
+  '只有维护人可以停用它，作者只能停用自己写的、没有经过批准的方法。发现它不对，请用 give_feedback 说明。': 'Only a maintainer can stop this. Authors can stop only what they wrote themselves and nobody approved. If it is wrong, say so with give_feedback.',
+  '确认后立即停用，所有人都不能再使用它。已经拿到的副本收不回来。': 'After the yes it stops at once, and nobody can use it any more. Copies that people already have cannot be called back.',
+  '旧版本是别人停用的，所以这份更正要等维护人看过才能用。': 'Somebody else stopped the earlier version, so this correction can only be used once a maintainer has looked at it.',
+  '本人不能停用旧版本，所以它现在还在用，这里只提交更正。可以用 give_feedback 说明它不对，等作者或维护人处理。': 'The person may not stop the earlier version, so it is still in use and only the correction is handed in. Say with give_feedback that it is wrong, and its author or a maintainer takes it from there.',
+  '这一份设了 review_first，要等维护人批准，同事才能用。只有本人要求先审批，或者它是价格、合同、对客户的承诺、公司规定时才这样。不是的话，去掉 review_first 重新预览。': 'review_first is set, so colleagues can use this only once a maintainer approved it. That is right only if the person asked for it, or for prices, contracts, promises to customers and company rules. If it is neither, preview again without review_first.',
+  '新版本停用，回到这个版本': 'The newer version was stopped, so everybody uses this one again',
+  '组织已暂停写入，目前只能停用，不能恢复旧版本。': 'The organization has paused writing. For now this can only be stopped, and no earlier version can come back.',
+  '出现了严重问题。': 'Something went badly wrong with it.',
+  '内容有错。': 'Something in it is wrong.',
+  '作者或维护人停用了它。': 'Its author or a maintainer stopped it.',
+  '你用过的这个方法已经停用，现在请用新的': 'You used this method, and it is stopped. Use the new one now',
+  '你用过的这个方法已经停用，还没有可以代替它的': 'You used this method, and it is stopped. Nothing takes its place yet',
   // What a person wrote, where it stands among statements of ours. `tell` takes it as one, however long it is.
   '作者说明：{}': 'The author says: {}', '作者说明：先由{}确认：{}': 'The author says: first to be confirmed by {}: {}',
   // any call

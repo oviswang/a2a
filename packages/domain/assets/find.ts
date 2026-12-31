@@ -12,6 +12,7 @@ import { opinionsFor } from '../capabilities/reviews.ts'
 import { NEWER_STOPPED, RULE_DISPUTED, caution, contestedWithin, doubtful, newerStopped, onHold, setAside, type Aside } from './caution.ts'
 import { beside } from './beside.ts'
 import { HELD, NEW_METHOD, PROVEN } from './first-use.ts'
+import { stoppedHere } from './stop.ts'
 import { refReadable } from './checks.ts'
 import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
 import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standard.ts'
@@ -164,7 +165,7 @@ const search = defineOp<Search, unknown>({
     const { cursor, limit = 20, ...query } = i, ref = i.ref === undefined ? null : fixedRef(i.ref), after = readCursor(ctx, query, cursor, 6) as Place | null
     const wordings = [...(i.query === undefined ? [] : [i.query]), ...(i.also ?? [])], q = asked([...wordings, ...spellings(wordings)])
     const tasks = i.task_kind === undefined ? null : sameTask(await taskNames(ctx), i.task_kind), known = states(ctx), env = await inEnvironment(ctx, known, i.env_id, tasks), spoken = i.language === undefined ? null : languagesFor(await languageNames(ctx), i.language)
-    const found = async <T extends { items: unknown[] }>(out: T): Promise<T & { org: string }> => { if (out.items.length) await ctx.audit('asset.searched', null, { count: out.items.length }); return { org: ctx.org.name, ...out, ...(out.items.length || cursor ? {} : !q.terms.length || ref || i.include_candidates ? { ...await taskKinds(ctx, [...(i.task_kind === undefined ? [] : [i.task_kind]), ...wordings]), notice: NOTHING } : await insteadOf(ctx, i, tasks, spoken?.all ?? null, known, env)), ...await newsInPassing(ctx) } }      // how many, never what was asked, and nothing at all when nothing was found
+    const found = async <T extends { items: unknown[] }>(out: T): Promise<T & { org: string }> => { if (out.items.length) await ctx.audit('asset.searched', null, { count: out.items.length }); return { org: ctx.org.name, ...out, ...(out.items.length || cursor ? {} : !q.terms.length || ref || i.include_candidates ? { ...await taskKinds(ctx, [...(i.task_kind === undefined ? [] : [i.task_kind]), ...wordings]), notice: NOTHING } : await insteadOf(ctx, i, tasks, spoken?.all ?? null, known, env)), ...(cursor || ref || i.include_candidates || !wordings.length && !tasks ? {} : await stoppedHere(ctx, { names: tasks ?? [], said: wordings, any: false })), ...await newsInPassing(ctx) } }      // how many, never what was asked, and nothing at all when nothing was found
     if (wordings.length && !q.terms.length) return found({ items: [] })
     // Per asset the matching revision verified in this environment, else the newest one in force. A reviewer looking for candidates always gets the newest.
     const seen = await ctx.tx.rows(
@@ -391,6 +392,10 @@ const suggest = defineOp<Suggest, unknown>({
     const hold = () => ({ on_hold: waits, notice: RULE_DISPUTED.notice }), size = () => estimateHigh(JSON.stringify(hold()))
     while (waits.length && size() > left) waits.pop()
     if (waits.length) left -= size()
+    // What was stopped is told before what is recommended costs its place: silence would let everybody do it the wrong way again.
+    const ended = await stoppedHere(ctx, { names: tasks, said: [i.task_kind], any: !rows.length && !waits.length })
+    if (ended.stopped) while (ended.stopped.items.length && estimateHigh(JSON.stringify(ended)) > left) ended.stopped.items.pop()
+    if (ended.stopped?.items.length) left -= estimateHigh(JSON.stringify(ended)); else delete ended.stopped
     const cardFor = async (v: Row): Promise<Obj> => {
       // A capability that cannot be used now, or failed since, is not named: it would read as advice to use it.
       const reviewedIn = reviewedWith(v)
@@ -455,7 +460,7 @@ const suggest = defineOp<Suggest, unknown>({
     // Whoever asked and has nothing at all to use yet may see what a method is. Never unasked, and not while something else is to be said.
     const example = empty && !waits.length && !none['titles'] && i.explicit && !current && await nothingUsable(ctx) && estimateHigh(JSON.stringify(EXAMPLE)) <= left ? EXAMPLE : undefined
     if (example) left -= estimateHigh(JSON.stringify(example))
-    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : {}), ...others, ...none, ...(waits.length ? hold() : empty && !none['titles'] && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(example ? { example } : {}), ...(current ? { in_progress: current } : {}),
+    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : {}), ...others, ...none, ...ended, ...(waits.length ? hold() : empty && !none['titles'] && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(example ? { example } : {}), ...(current ? { in_progress: current } : {}),
       ...first ?? await tell(left) }
   },
 })

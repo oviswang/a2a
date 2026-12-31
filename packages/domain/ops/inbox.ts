@@ -9,6 +9,7 @@ import { digestOf, doUrl, parseRef } from '#core/util.ts'
 import { readCursor, writeCursor, input } from '#domain/assets/common.ts'
 import { unattended } from '#domain/assets/proposals.ts'
 import { followAmong, stoppedAmong } from '#domain/attention.ts'
+import { aboutStopped } from '../assets/stop.ts'
 import { linesOf, offerOnce, toTell, type Waiting } from '#domain/reminders.ts'
 import { becameHere, reportsHere, waitingFor } from '#domain/waiting.ts'
 import { recheckAmong } from './learning.ts'
@@ -16,7 +17,7 @@ import { recheckAmong } from './learning.ts'
 type Group = 'decide' | 'act' | 'waiting'
 /** `yours`: something on record names this person. `can_help`: several may do it, so it is never said that it has to be them. `unclear`: whoever looked after it is not there any more, so who decides has to be settled first. */
 type Duty = 'yours' | 'can_help' | 'unclear'
-interface Item { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string; /** Only in the recurring look: told before, and still open. */ still_open?: true }
+interface Item { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string; /** Only in the recurring look: told before, and still open. */ still_open?: true; /** Of a stopped method. */ wrong?: string; instead?: { ref: string; title: string } }
 /** For the recurring look only: how far what others added has come, by key, and how it is said when that has gone on since. */
 type Marks = Map<string, { mark: number; news: string }>
 const ORDER: Group[] = ['decide', 'act', 'waiting'], DUTY: Duty[] = ['yours', 'can_help', 'unclear'], SIZE = 20, NOBODY = '维护它的人已经不在组织里，要先确认由谁负责'
@@ -50,7 +51,12 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
   for (const x of w.failed) act('own_version', x.ref, x.title, '你的内容检查有结果了，请看看', `version/${x.ref}`)
   for (const x of await becameHere(ctx)) if (x.became === 'returned') act('returned', x.id, x.title ?? x.kind, '你的提案被退回，改好后可以再提交', `proposal/${x.id}`)
   const stopped = await stoppedAmong(ctx, MOST_USES, true)
-  for (const u of new Map(stopped.found.map((u) => [u.ref, u])).values()) act('stopped_use', u.ref, u.ref, '你用过的这个版本现在不能继续使用', '')
+  const ended = [...new Map(stopped.found.map((u) => [u.ref, u])).values()], about = await aboutStopped(ctx, ended.flatMap((u) => (u.ref.startsWith('asset:') ? [u.ref.slice(6)] : [])))
+  for (const u of ended) {
+    const a = about.get(u.ref.slice(6))
+    act('stopped_use', u.ref, a?.title ?? u.ref, !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', '')
+    if (a) Object.assign(out.at(-1)!, { ...(a.why ? { wrong: a.why } : {}), ...(a.instead ? { instead: a.instead } : {}) })
+  }
   const again = ctx.env.orgLearning === 'off' ? { found: [], all: true } : await recheckAmong(ctx, MOST)
   for (const u of again.found) if (u.corrections.some((c) => !c.looked_at)) act('recheck', u.use_id, u.task_alias, '你用过的方法后来改正了，可以看看以前的工作要不要重做', '')
   const stuck = await unattended(ctx, w.own.flatMap((x) => (x.id ? [x.id] : [])))

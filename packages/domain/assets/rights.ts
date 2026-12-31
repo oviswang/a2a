@@ -1,14 +1,14 @@
 /** Licenses, per-person grants and immediate suspension. Narrowing works from the same transaction on. */
-import { settleDoubt } from './first-use.ts'
 import { defineOp, type Confirm, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused } from '#core/stop.ts'
 import { COPIES_REMAIN, newId, pageOf, type Json } from '#core/util.ts'
 import { ifVisible } from '../capabilities/graph.ts'
-import { accessParams, assetVersion, maintainerOf, maintains, rightsNarrowed } from '../access.ts'
+import { accessParams, assetVersion, isKeeper, maintainerOf, maintains, rightsNarrowed } from '../access.ts'
 import { refuseUnsafe } from './checks.ts'
 import { REF, activeMember, array, fixedRef, holdMembers, input, latestVisible, readCursor, text, writeCursor } from './common.ts'
+import { goBack, lastStop, mayStop, noteStop, oneLine, ownOrdinary, returnable, stopVersion, UNTOLD, WHY, wayBackFrom } from './stop.ts'
 
 const CAN = ['can_read', 'can_modify', 'can_download', 'can_export'] as const
 const WHEN = { type: ['string', 'null'], format: 'date-time', description: 'With a time zone. null means no end.' }
@@ -208,26 +208,36 @@ const revoke = defineOp<{ grant_id?: string; asset_id?: string; user_id?: string
 })
 
 const STOP_REASONS: Record<string, string> = { critical_failure: '严重问题', rights_problem: '权利有问题', wrong_content: '内容有错', leaked_content: '内容泄露', other: '其他' }
-const suspend = defineOp<{ ref: string; reason: string }, unknown>({
-  name: 'suspend_version', title: '立即停用一个版本', scope: 'org', allow: ['maintainer', 'owner'], write: true, allowWhenPaused: true,
-  description: 'Use when a maintainer finds a serious problem and a version must stop being read, suggested or used right now. The person approves it on the trusted page; then it takes effect at once for everyone, including running tasks. Copies that people already have cannot be recalled; say so. It cannot be brought back; corrected content is a new version with a new review. No other version is promoted in its place, and older versions are no longer suggested either, unless a current recommendation names one or the maintainer goes back to an earlier approved version with approve_version. People who used it are told the reason.',
-  input: input({ ref: REF, reason: { enum: Object.keys(STOP_REASONS) } }, ['ref', 'reason']),
+const NOT_YOURS = '只有维护人可以停用它，作者只能停用自己写的、没有经过批准的方法。发现它不对，请用 give_feedback 说明。'
+interface Suspend { ref: string; reason: string; why?: string; go_back_to?: string }
+const suspend = defineOp<Suspend, unknown>({
+  name: 'suspend_version', title: '立即停用一个版本', scope: 'org', write: true, allowWhenPaused: true,
+  description: 'Stop a version for everyone at once: a maintainer any, its author what nobody approved. If the person has the right content already, use prepare_share with stops_base instead: that stops and replaces it in one step. To use an earlier version again, name it in go_back_to: then nobody is without one in between. Without it older versions are not suggested either. Give what is wrong as why, one sentence that colleagues read, which the person saw first. A maintainer approves on the trusted page; for an author\'s own there is no page, but the person has to say yes in the conversation. Copies that people already have cannot be recalled; say so. People who used it are told what was wrong and what to use now, except for leaked_content and rights_problem, where nothing is told.',
+  input: input({ ref: REF, reason: { enum: Object.keys(STOP_REASONS) }, why: WHY, go_back_to: { ...REF, description: 'An earlier version of the same thing that everybody should use again, such as skill@1. Only if the person wants that.' } }, ['ref', 'reason']),
   confirmSometimes: true,
   // It ends a version for everybody and for good, so a person sees that before it happens. One that has ended already needs no yes.
   confirm: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')
-    return !['candidate', 'verified'].includes(v['status']) ? null : { preview: { 版本: i.ref, 标题: v['title'], 停用原因: STOP_REASONS[i.reason]!, 说明: '确认后立即永久停用，所有人都不能再使用它，也不能恢复。已经拿到的副本收不回来。' } }
+    if (!mayStop(ctx, v)) return fail('FORBIDDEN', NOT_YOURS)
+    if (i.why !== undefined) i.why = oneLine(ctx, i.why)
+    if (!['candidate', 'verified'].includes(v['status']) || !isKeeper(ctx) || ownOrdinary(ctx, v)) return null
+    const back = i.go_back_to === undefined ? await wayBackFrom(ctx, v) : { ref: i.go_back_to, title: (await returnable(ctx, id, revision, i.go_back_to)).v['title'] as string }
+    // Not named by the caller, it is only offered: on the page the person decides, see decideConfirmation.
+    return { preview: { 版本: i.ref, 标题: v['title'], 停用原因: STOP_REASONS[i.reason]!, ...(i.why ? { 告诉同事: i.why } : {}), ...(back ? { 恢复版本: back.ref, 恢复标题: back.title } : {}), 说明: '确认后立即停用，所有人都不能再使用它。已经拿到的副本收不回来。' } }
   },
   handler: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')
     const stopped = { ref: i.ref, status: 'suspended', note: COPIES_REMAIN }
-    if (v['status'] === 'suspended') return stopped
+    if (!mayStop(ctx, v)) return fail('FORBIDDEN', NOT_YOURS)
+    const back = async () => (i.go_back_to === undefined ? {} : { restored: await goBack(ctx, id, revision, i.go_back_to, i.why ?? null) })
+    if (v['status'] === 'suspended') {
+      // Found out later that it holds something that should not be there: from then on nothing is told of it any more.
+      if (isKeeper(ctx) && UNTOLD.includes(i.reason) && (await lastStop(ctx, id, revision))?.reason !== i.reason) { await noteStop(ctx, id, revision, i.reason); await ctx.audit('version.suspended', i.ref, { reason: i.reason }) }
+      return { ...stopped, ...await back() }
+    }
     if (!['candidate', 'verified'].includes(v['status'])) return fail('CONFLICT', '这个版本已经不在使用中。')
-    await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id=$2 AND revision=$3`, [ctx.org.id, id, revision])
-    await rightsNarrowed(ctx, 'version_suspended', i.ref)
-    await settleDoubt(ctx, id, revision)
-    await ctx.audit('version.suspended', i.ref, { reason: i.reason })
-    return stopped
+    await stopVersion(ctx, id, revision, i.reason, { why: i.why ? oneLine(ctx, i.why) : null })
+    return { ...stopped, ...await back() }
   },
 })
 export const rightsOps: Op[] = [license, listLicenses, grant, listAccess, revoke, suspend]

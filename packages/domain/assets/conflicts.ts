@@ -6,6 +6,7 @@ import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access
 import { plain } from '../lookup.ts'
 import { refuseUnsafe } from './checks.ts'
 import { REF, array, fixedRef, input, latestVisible, refOf, text, type Obj } from './common.ts'
+import { noteStop } from './stop.ts'
 import { sameLanguage } from './language-tags.ts'
 
 interface Fact { asset_id: string; payload: Obj; details: Obj | null; applicability: Obj }
@@ -71,6 +72,7 @@ const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string
     const suspended = [...new Set(losers.map(refOf))]
     for (const ref of suspended) {
       await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id||'@'||revision=$2`, [ctx.org.id, ref])
+      await noteStop(ctx, fixedRef(ref).id, fixedRef(ref).revision, 'conflict')
       await rightsNarrowed(ctx, 'conflict_resolved', ref)
     }
     // A suspended version no longer contradicts anyone, so its other open conflicts end too.

@@ -7,7 +7,7 @@ import { fail, notFound } from './errors.ts'
 import type { Tx, Row } from './db.ts'
 import { ENDED_BY, ENDED_NOW, lapsed, OWN_TEXTS, OWNERS_ONLY, type Lapsed } from './execute.ts'
 import { NEWER } from './place.ts'
-import { isPrepared, PREPARED_APPROVAL, PREPARED_STEP, SEND_REPLY, sameName, tail } from './util.ts'
+import { digestOf, isPrepared, PREPARED_APPROVAL, PREPARED_STEP, SEND_REPLY, sameName, tail } from './util.ts'
 
 export type Decision = 'approve' | 'deny'
 export const RIGHTS_CHANGED = '组织内的权限已变化，请回到智能体重新预览。'
@@ -62,7 +62,7 @@ export const handedIn = (env: Env, userId: string, c: Confirmation): Promise<str
 /** Whether what came of a share works without an approval, for a page that is opened again. */
 export const worksAlready = (env: Env, userId: string, c: Confirmation): Promise<boolean> => env.db.tx({ user: userId, ...(c.place ? { org: c.place } : {}) }, async (tx) => !!await tx.one(`SELECT 1 FROM submissions s JOIN asset_versions v ON v.org_id=s.org_id AND v.submission_id=s.submission_id WHERE s.org_id=$1 AND s.confirmation_id=$2 AND s.submitter_id=$3 AND v.first_use_at IS NOT NULL`, [c.place, c.id, userId]))
 /** `digest` is what the page displayed; approving anything else is refused. `erase` is no refusal: the agent may prepare it again. */
-export async function decideConfirmation(env: Env, userId: string, id: string, decision: Decision | 'erase', digest: string) {
+export async function decideConfirmation(env: Env, userId: string, id: string, decision: Decision | 'erase', digest: string, /** Pressed on the page of a stop that offered an earlier version: whether everybody goes back to it. Without this it stays as the agent asked. */ back?: boolean) {
   return env.db.tx({ user: userId }, async (tx) => {
     const c = await tx.one('SELECT * FROM confirmations WHERE id=$1 FOR UPDATE', [id])
     if (!c) return notFound()
@@ -80,6 +80,12 @@ export async function decideConfirmation(env: Env, userId: string, id: string, d
     if (await shutOut(tx, userId, c['org_id'])) return fail('UNAVAILABLE', OWNERS_ONLY)
     // Asked again at this moment, under the lock: the page may have been open for hours. It stays as it is, and its page offers to erase it.
     if (await tx.one(`SELECT 1 FROM confirmations c WHERE c.id=$1 AND ${STALE}`, [id])) return fail('CONFLICT', RIGHTS_CHANGED)
+    if (back !== undefined && c['action'] === 'suspend_version') {
+      const { go_back_to: _, ...payload } = c['payload'], to = c['preview']?.['恢复版本']
+      if (back && !to) return fail('CONFLICT', '内容已变化，请重新打开后再核对。')
+      const chosen = back ? { ...payload, go_back_to: to } : payload
+      await tx.run('UPDATE confirmations SET payload=$2, digest=$3 WHERE id=$1', [id, JSON.stringify(chosen), digestOf({ action: c['action'], org: c['org_id'], payload: chosen })])
+    }
     await tx.run(`UPDATE confirmations SET status='confirmed', confirmed_at=$2 WHERE id=$1`, [id, env.now()])
     return { status: 'confirmed' }
   })

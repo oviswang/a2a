@@ -14,7 +14,7 @@ const own = <T,>(o: Record<string, T>, k: string): T | undefined => (Object.hasO
 /** Names of fields: by our code where one Chinese word stands for two English ones, else by the Chinese label. */
 export const HEADINGS: Record<string, string> = {
   业务连接: 'Business connection',
-  停用原因: 'Reason for stopping', 什么时候能用: 'When it can be used', 未处理的记录: 'Records not handled yet', 试点任务: 'Pilot task',
+  停用原因: 'Reason for stopping', 告诉同事: 'What colleagues are told', 恢复版本: 'Version to go back to', 恢复标题: 'Its title', 同时停用: 'Stops at the same time', '旧的错在哪里（同事会看到）': 'What is wrong with the old one (colleagues see this)', 来源依据: 'What it rests on', 什么时候能用: 'When it can be used', 未处理的记录: 'Records not handled yet', 试点任务: 'Pilot task',
   自动补上的: 'Filled in for you', 标题: 'Title', 类型: 'Type', 正文: 'Body', 补充信息: 'More details', 可见范围: 'Who can see it', 范围: 'Scope', 许可编号: 'License ID', 许可: 'License', 允许导出: 'Export allowed', 基线版本: 'Base version', 版本: 'Version', 标识: 'ID', 能力: 'Capability', 差异: 'Differences',
   新增: 'Added', 删除: 'Removed', 修改: 'Changed', 适用范围: 'Applies to', 任务类型: 'Kind of work', 语言: 'Languages', 市场: 'Markets', 搜索词: 'Search words', 用途: 'Purpose', 有效期至: 'Valid until', 生效时间: 'Valid from', 到期时间: 'Expires', 名称: 'Name', 组织名称: 'Organization name', 组织: 'Organization',
   邮箱: 'Email', 收件人邮箱: 'Recipient email', 收件人: 'Recipient', 权限: 'Permissions', 理由: 'Reason', 操作: 'Action', 内容摘要: 'Content digest', 输入: 'Input', 步骤: 'Steps', 输出: 'Output', 原来推荐的版本: 'Version recommended before', 目标: 'Target', 适用环境: 'For environments', 来源: 'Source', 所依据的版本: 'Version it rests on', 已停用的新版本: 'Newer version that was suspended', 项目: 'Project', 字段: 'Fields',
@@ -50,7 +50,7 @@ export const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['类型', '停用原因', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 export const SAYS: Record<string, string> = {
   '确认后永久撤销，不能恢复。还没有处理的业务记录会被丢弃，已经登记的保留。只想先停一下，请改用暂停。': 'After your yes it is revoked for good and cannot be brought back. Business records not handled yet are dropped; those already recorded stay. To stop it only for a while, pause it instead.',
@@ -61,7 +61,8 @@ export const SAYS: Record<string, string> = {
   '内容泄露': 'Content was leaked',
   '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。': 'After your yes, colleagues can use it at once. It is marked as “new, not yet verified”. It becomes “proven” only when two colleagues used it and said that it worked. If somebody says that it is wrong, it is held automatically. Do not keep official things such as prices, contracts and company rules in this way. Have a maintainer approve them first.',
   '组织里的所有成员': 'Everybody in the organization',
-  '确认后立即永久停用，所有人都不能再使用它，也不能恢复。已经拿到的副本收不回来。': 'After your yes it ends at once and for good. Nobody can use it any more, and it cannot be brought back. Copies that people already have cannot be called back.',
+  '确认后立即停用，所有人都不能再使用它。已经拿到的副本收不回来。': 'After your yes it stops at once, and nobody can use it any more. Copies that people already have cannot be called back.',
+  '本人确认，没有核对过外部资料': 'Confirmed by the person who shared it. No outside source was checked',
   // codes, after html.ts has turned them into its Chinese words
   '组织已暂停写入，目前只能收回权限。': 'The organization has paused writing. For now permissions can only be taken away.',
   故障: 'Problem', 想法: 'Idea', 安全问题: 'Security problem', '文字里有你或你组织的名字，或内部编号。': 'The text holds your name, that of your organization, or an internal number.', '你给 A2A.FUN 团队的反馈不受影响，可以另外撤回。以后的答复请到“等你处理的事”看，智能体可能不会再提醒。': 'What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.',

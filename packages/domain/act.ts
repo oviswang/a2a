@@ -21,6 +21,7 @@ import { getOp } from './registry.ts'
 import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
 import { differences, standsNow } from './assets/find.ts'
 import { firstUseOf, type FirstUse } from './assets/first-use.ts'
+import { wayBackFrom } from './assets/stop.ts'
 import { donePrepared, MENTIONED, type PreparedApproval } from './assets/prepared.ts'
 import { stepsOf, type Prepared, type PreparedStep } from '#ops/prepare.ts'
 import { mayStart } from './assets/start.ts'
@@ -471,7 +472,7 @@ async function changeOf(c: Ctx, node: Node, own: boolean): Promise<Change | null
   return { base: b ? refOf(b) : null, diff: b ? differences(of(b), of(v)) : [], why: s?.['why'] ?? null }
 }
 /** `told` and `said`: for whoever wrote it, how its check stands and, once they may read it, what was said. `did`: this person recorded a check of it. `shown`: they read what others said before they gave an opinion of their own, so a check of theirs counts for reference only. */
-export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; told: Told | null; said: Said[]; /** Their press puts it in use without an approval. */ start: boolean; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null; /** One that works without an approval, and what stopping it for good would show. */ first: FirstUse | null; stop: string | null }
+export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; told: Told | null; said: Said[]; /** Their press puts it in use without an approval. */ start: boolean; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null; /** One that works without an approval, and what stopping it for good would show. */ first: FirstUse | null; stop: string | null; /** The version before it, where everybody could go back to that one. `seen`: for a keeper, what doing so would show. */ back: { ref: string; title: string; seen: string } | null }
 /**
  * One fixed version with everything this person may do about it. Numbers are per organization, so where several of theirs have this one, they choose.
  * `asked`: to approve without a check of their own. Until then nothing is worked out that would show what others said, because reading that is kept.
@@ -488,6 +489,8 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
     const did = !!await c.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND reviewer_id=$3 LIMIT 1`, [node.id, node.revision, userId])
     const told = own ? (await toldAuthor(c, [node])).get(nodeRef(node)) ?? null : null, said = own && told?.status !== 'being_checked' ? (await saidTo(c, [ref])).get(ref) ?? [] : []
     const first = await firstUseOf(c, node.id, node.revision), stop = first?.state === 'held' && !own && keeper ? (await shownFor(c, 'suspend_version', { ref, reason: 'wrong_content' }))?.digest ?? null : null
-    return { place, version, first, stop, own, did, shown, keeper, owner, told, said, start: await mayStart(c, node), alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
+    const row = first && first.state !== 'ended' && (own || keeper) ? await assetVersion(c, node.id, node.revision, 'can_see') : null, way = row && await wayBackFrom(c, row)
+    const back = way && { ...way, seen: (await shownFor(c, 'suspend_version', { ref, reason: 'wrong_content', go_back_to: way.ref }))?.digest ?? '' }
+    return { place, version, first, stop, back, own, did, shown, keeper, owner, told, said, start: await mayStart(c, node), alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
 })

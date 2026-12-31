@@ -1,7 +1,7 @@
 import { arr, bool, count, describe, nullable, obj, oneOf, str, type OpDoc } from './types.ts'
 
 const item = obj({ kind: str, ref: describe(str, 'Of a proposal, version, question or report, as other operations take it.'), group: describe(oneOf('decide', 'act', 'waiting'), 'decide: a decision that is on record as theirs. act: something to do or to help with. waiting: theirs, with somebody else now.'),
-  duty: describe(oneOf('yours', 'can_help', 'unclear'), 'can_help: several people may do it. Say that they could help, not that they have to. unclear: it is not settled who decides, say so.'), title: describe(str, 'As its author wrote it.'), why: str, url: describe(str, 'Where the person can do it.') }, { still_open: describe(bool, 'Told before, and still theirs to decide. Say so in a few words.') })
+  duty: describe(oneOf('yours', 'can_help', 'unclear'), 'can_help: several people may do it. Say that they could help, not that they have to. unclear: it is not settled who decides, say so.'), title: describe(str, 'As its author wrote it.'), why: str, url: describe(str, 'Where the person can do it.') }, { wrong: describe(str, 'Of a stopped method: what was wrong, as a colleague wrote it.'), instead: describe(obj({ ref: str, title: str }), 'What to use now.'), still_open: describe(bool, 'Told before, and still theirs to decide. Say so in a few words.') })
 /** Something the person's own agent may do for them again and again. Given once. */
 export const offer = describe(obj({ ask: describe(str, 'What to ask the person.'), task: describe(str, 'What the recurring task is to do.'), how: str }), 'Given once only: do as how says.')
 export const inboxSchemas: Record<string, OpDoc> = {

@@ -4,7 +4,7 @@ import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { brief, COPIES_REMAIN, doUrl, formatRef, FROM_OTHERS, newId, parseRef } from '#core/util.ts'
 import { restsOn, type Kind } from '#contracts/kinds.ts'
-import { authorHidden, isKeeper, maintains, mayDecide, OPENED, OPENS, rightsNarrowed, type Node } from '../access.ts'
+import { authorHidden, isKeeper, maintains, mayDecide, OPENED, OPENS, type Node } from '../access.ts'
 import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
 import { mayName } from '../capabilities/state.ts'
 import { refReadable, refuseUnsafe } from './checks.ts'
@@ -12,7 +12,7 @@ import { activeLicense, bodyFor, holdMembers, input, latestVisible, readCursor, 
 import { contradicting, openConflictIssues } from './conflicts.ts'
 import { differences } from './find.ts'
 import { accept } from './accept.ts'
-import { settleDoubt } from './first-use.ts'
+import { oneLine, stopVersion, WHY } from './stop.ts'
 import { awaited, REVIEWER, VISIBLE, WAITING, who } from './proposals.ts'
 export { WAITING, who }
 import { KIND, affectedFailures, passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
@@ -79,10 +79,10 @@ const get = defineOp<{ submission_id: string }, unknown>({
   },
 })
 
-const withdraw = defineOp<{ submission_id: string; expected_version?: number; reason?: 'shared_by_mistake' }, unknown>({
+const withdraw = defineOp<{ submission_id: string; expected_version?: number; reason?: 'shared_by_mistake'; why?: string }, unknown>({
   name: 'withdraw_submission', title: '撤回提案', scope: 'org', write: true, allowWhenPaused: true,
-  description: 'Use when the submitter no longer wants an unaccepted proposal reviewed. Erases its content. Set reason to shared_by_mistake only when the person says that they never meant to share it: it is counted, without a name, in correction_summary. A method that works without an approval ends for everybody at once and its text stays only in the record; say that what colleagues already read cannot be called back. A version that a maintainer accepted stays with the organization and is not affected.',
-  input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, reason: { enum: ['shared_by_mistake'] } }, ['submission_id']),
+  description: 'Use when the submitter no longer wants an unaccepted proposal reviewed. Erases its content. Set reason to shared_by_mistake only when the person says that they never meant to share it: it is counted, without a name, in correction_summary. A method that works without an approval ends for everybody at once and its text stays only in the record; say that what colleagues already read cannot be called back. If it was wrong, give why. If the person knows the right way, use prepare_share with stops_base instead. A version that a maintainer accepted stays with the organization and is not affected.',
+  input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, reason: { enum: ['shared_by_mistake'] }, why: WHY }, ['submission_id']),
   handler: async (ctx, i) => {
     const s = await load(ctx, i.submission_id, true)
     if (s['submitter_id'] !== ctx.user.id) return fail('FORBIDDEN', '只有提交人可以撤回。')
@@ -92,10 +92,8 @@ const withdraw = defineOp<{ submission_id: string; expected_version?: number; re
       const v = await ctx.tx.one('SELECT status, first_use_at FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [s['asset_id'], s['result_revision']]), ref = formatRef(s['asset_id'], s['result_revision'])
       if (v?.['first_use_at']) {
         if (v['status'] === 'verified') {
-          await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [s['asset_id'], s['result_revision']])
-          await rightsNarrowed(ctx, 'version_suspended', ref)
-          await settleDoubt(ctx, s['asset_id'], s['result_revision'])
-          await ctx.audit('version.suspended', ref, { reason: 'taken_back' })
+          // Shared by mistake, it may hold what nobody should have read: then not even its name is told.
+          await stopVersion(ctx, s['asset_id'], s['result_revision'], i.reason ? 'leaked_content' : 'taken_back', { why: i.why && !i.reason ? oneLine(ctx, i.why) : null })
         }
         return { submission_id: i.submission_id, status: 'withdrawn', notice: COPIES_REMAIN }
       }

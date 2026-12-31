@@ -28,8 +28,11 @@ const says = (schema: object, description: string) => ({ ...schema, description 
 const list = (items: object, minItems = 1) => ({ type: 'array', items, minItems, maxItems: 50, uniqueItems: true })
 const obj = (properties: Obj, required: string[] = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false })
 
+/** A fact that rests on nothing but the word of the person who shared it. Said so wherever it is shown. */
+export const OWN_WORD = 'own_word'
 const DETAILS: Record<Kind, ReturnType<typeof obj>> = {
-  knowledge: obj({ statement: says(text, 'The fact itself.'), source_digest: { type: 'string', pattern: '^[0-9a-f]{64}$', description: 'SHA-256 of the source, 64 small hex digits. Make it from the source itself; nobody checks it, and the page says so.' }, valid_until: instant }, ['statement', 'source_digest']),
+  knowledge: obj({ statement: says(text, 'The fact itself.'), source_digest: { type: 'string', pattern: '^[0-9a-f]{64}$', description: 'SHA-256 of the source, 64 small hex digits. Make it from the source itself; nobody checks it, and the page says so. Only for a document or file that you have: never ask the person for it, and never make one up. Left out, it is written down that the person themselves confirmed the fact.' },
+    source_basis: { const: OWN_WORD, description: 'Filled in here when there is no source_digest: the person said so themselves, and there is no outside evidence.' }, valid_until: instant }, ['statement']),
   skill: obj({ goal: says(text, 'What the person wants to have at the end.'), capability_ref: says(short, 'Only if it belongs to a capability here: one fixed version of that.'), template_rev: says(short, 'Leave it out for something new: it is filled in.'), input_schema: { type: 'object', description: 'JSON Schema of what goes in: {"type":"string"} for plain text or a file.' }, output_schema: { type: 'object', description: 'JSON Schema of what comes out, the same way.' } }, ['template_rev', 'input_schema', 'output_schema']),
   workflow: obj({
     ordered_steps: list(obj({ id: short, action: text, confirm: text, by: short, reveal_after: says(short, 'Id of an earlier required check. Until that check is recorded for a use, members read only that this step comes later; maintainers and reviewers always see it. The other fields, such as the sequence, are shown in full, so do not repeat it there.') }, ['id', 'action'])),   // `confirm`: what a person (`by`) must check before this step
@@ -107,7 +110,10 @@ export function settle(kind: Kind, payload: Obj, details: Obj): { payload: Obj; 
     const at = !Object.hasOwn(known[part], k) && Object.hasOwn(known[other], k) && !Object.hasOwn(given[other], k) ? other : part
     out[at].push([k, form(k, Object.hasOwn(known[at], k) ? known[at][k] : undefined, v)])
   }
-  return { payload: Object.fromEntries(out.payload), details: Object.fromEntries(out.details) }
+  const said = { payload: Object.fromEntries(out.payload), details: Object.fromEntries(out.details) as Obj }
+  // Never both, and never claimed by whoever calls: evidence is there or it is not.
+  if (kind === 'knowledge') { delete said.details['source_basis']; if (said.details['source_digest'] === undefined) said.details['source_basis'] = OWN_WORD }
+  return said
 }
 
 /** Fields that must name one fixed version of an asset or capability in this org. */
@@ -228,6 +234,7 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => ty
 const RULES: Record<Kind, (p: Obj, d: Obj, bad: Bad) => void> = {
   knowledge(p, d, bad) {
     checkInstant(bad, 'payload.valid_from', p['valid_from'])
+    bad('details.source_digest', 'required', d['source_digest'] === undefined && d['source_basis'] === undefined)
     bad('details.valid_until', 'time_order', time(d['valid_until']) <= time(p['valid_from']))
   },
   skill(_p, d, bad) {

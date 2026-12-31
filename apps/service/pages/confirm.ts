@@ -134,7 +134,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   type Result = { how: 'done'; out?: Row } | { how: 'kept' } | { how: 'over'; status: string } | { how: 'blocked' | 'failed' | 'waits'; why: AppError }
   /** Whether the same yes may still work a little later. */
   const passing = (why: AppError): boolean => why.retryable || why.code === 'INTERNAL'
-  async function agree(me: WebSession, c: Confirmation, digest: string): Promise<Result> {
+  async function agree(me: WebSession, c: Confirmation, digest: string, back?: boolean): Promise<Result> {
     const { id, action } = c, live = c.status === 'pending' && c.expiresAt > now()
     if (heldBack(action)) await env.db.tx({}, refuseWhenStopped)
     // Otherwise somebody would read "confirmed" and nothing would come of it. Where the page carries it out itself, that says at once whether it can, but a pause must not cost them the text.
@@ -143,7 +143,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
       if (why && (why.details as Row | undefined)?.['reason'] === 'org_writes_paused') return { how: 'waits', why }
       if (why && !c.atOnce) { if (passing(why)) throw why; return { how: 'blocked', why } }
     }
-    const said = await decideConfirmation(env, me.userId, id, 'approve', digest).catch((e: unknown) => { const why = toAppError(e); if ([RIGHTS_CHANGED, OWNERS_ONLY].includes(why.message)) return why; throw e })
+    const said = await decideConfirmation(env, me.userId, id, 'approve', digest, back).catch((e: unknown) => { const why = toAppError(e); if ([RIGHTS_CHANGED, OWNERS_ONLY].includes(why.message)) return why; throw e })
     if (said instanceof AppError) return { how: 'blocked', why: said }
     const { status } = said
     if (!c.atOnce || !['confirmed', 'consumed'].includes(status)) return status === 'confirmed' ? { how: 'kept' } : { how: 'over', status }
@@ -198,12 +198,22 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   /** One that works at once, to be read at a glance: what colleagues get to read stands open, and what holds for every such method is folded. */
   const method = (res: Response, c: Confirmation): Html => {
     const lang = tagOf(res), t = inLang(res), { main, technical } = inParts(c.action, forPage(c.action, c.preview, lang)), org = strong(c.org ?? '', lang)
-    const [text, about] = [true, false].map((want) => Object.fromEntries(Object.entries(main as Row).filter(([k, v]) => want === (['title', 'change', 'payload', 'details'].includes(k) || k === 'diff' && typeof v !== 'string'))))
-    return html`${instead(res, c)}<p>${t(z`确认后，${org}的同事马上能用，也会看到是你写的。它先标为“新方法”，随时可以撤回。`, e`After your yes, colleagues in ${org} can use it at once and see that you wrote it. It is marked as new, and you can take it back at any time.`)}</p>
-      <div class="preview">${describe(text, '', lang)}</div><p class="note">${t('价格、合同和公司规定不要这样留。请点“拒绝”，再让智能体交给维护人批准。', 'Do not keep prices, contracts or company rules in this way. Refuse, and ask your agent to hand it to a maintainer for approval.')}</p>
+    const swaps = !!c.preview?.['stops_now'], full = ['payload', 'details'], open = ['title', 'why_stopped', 'change', ...(swaps ? [] : full)]
+    const [text, about] = [true, false].map((want) => Object.fromEntries(Object.entries(main as Row).filter(([k, v]) => !(swaps && full.includes(k)) && want === (open.includes(k) || k === 'diff' && typeof v !== 'string'))))
+    const all = swaps && Object.fromEntries(Object.entries(main as Row).filter(([k]) => full.includes(k)))
+    return html`${instead(res, c)}<p>${c.preview?.['stops_now'] ? t(z`确认后，旧的马上停用，${org}的同事马上改用新的，也会看到是你写的。新的先标为“新方法”，随时可以撤回。`, e`After your yes the old one stops at once, and colleagues in ${org} use the new one and see that you wrote it. It is marked as new, and you can take it back at any time.`) : t(z`确认后，${org}的同事马上能用，也会看到是你写的。它先标为“新方法”，随时可以撤回。`, e`After your yes, colleagues in ${org} can use it at once and see that you wrote it. It is marked as new, and you can take it back at any time.`)}</p>
+      <div class="preview">${describe(text, '', lang)}</div>${all && html`<details><summary>${t('看新的完整内容', 'Read all of the new content')}</summary><div class="preview">${describe(all, '', lang)}</div></details>`}<p class="note">${t('价格、合同和公司规定不要这样留。请点“拒绝”，再让智能体交给维护人批准。', 'Do not keep prices, contracts or company rules in this way. Refuse, and ask your agent to hand it to a maintainer for approval.')}</p>
       <details><summary>${t('适用范围、许可和其他信息', 'Scope, license and more')}</summary><div class="preview">${describe(about, '', lang)}<dl><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${client(res, { kind: c.client, called: c.called, agent: c.agent }, true)}</dd><dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd></dl>
       ${technical && describe({ details: technical }, '', lang)}<dl><dt>${t('核对码', 'Check code')}</dt><dd><code>${c.digest}</code></dd></dl></div></details>
       <p class="muted">${t('现在组织里只有你能看到。不确认，过了有效期就清除。', 'Now only you in the organization can see it. If you do not confirm, it is erased when its time runs out.')}</p>`
+  }
+  /** A stop, with what colleagues are told and what they can use then. */
+  const stop = (res: Response, c: Confirmation): Html => {
+    const lang = tagOf(res), t = inLang(res), p = c.preview ?? {}, why = p['告诉同事'], back = p['恢复标题']
+    return html`<p>${t('确认后，同事马上不能再用它。已经看过的收不回来。', 'After your yes colleagues can no longer use it. What they already read cannot be called back.')}</p><div class="preview"><dl><dt>${t('停用', 'Stopped')}</dt><dd>${strong(String(p['标题'] ?? ''), lang)}</dd>
+      <dt>${t('原因', 'Reason')}</dt><dd>${why ? html`<span class="said">${theirs(String(why), lang)}</span>` : describe(p['停用原因'], '停用原因', lang)}</dd>${!!back && html`<dt>${t('大家用回', 'Everybody uses again')}</dt><dd>${strong(String(back), lang)}</dd>`}</dl></div>
+      ${!!why && html`<p class="muted">${t('用过它的同事会看到这个原因。', 'Colleagues who used it will see this reason.')}</p>`}
+      <details><summary>${t('技术信息', 'Technical details')}</summary><div class="preview"><dl><dt>${t('版本', 'Version')}</dt><dd><code>${[p['版本'], p['恢复版本']].filter(Boolean).join(' → ')}</code></dd><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${client(res, { kind: c.client, called: c.called, agent: c.agent }, true)}</dd><dt>${t('核对码', 'Check code')}</dt><dd><code>${c.digest}</code></dd></dl></div></details>`
   }
   /** All of a report: the text, then who gets it and what becomes of it. Said here and not by `whole`, `line` and `reach`, whose words are about the organization. */
   const report = (res: Response, c: Confirmation): Html => {
@@ -352,18 +362,19 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
     if (!waits || c.stale || c.paused) return send(res, waits ? cannot : t('没有执行', 'Not done'), html`${ends}<p>${c.paused && c.leaving ? html`${t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容。你仍然可以退出。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here. You can still leave.')} <a href="/do/leave/${c.leaving}">${t('退出组织…', 'Leave…')}</a>` : c.paused ? t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容，也不能确认。重新开放后，请回到智能体重新发起。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here and cannot be confirmed. Once it is open again, go back to your agent and start again.')
       : c.stale && ends.length ? t('这一项不能再确认，没有执行任何操作。', 'This can no longer be confirmed. Nothing was done.') : c.stale ? t('组织内的权限已变化，请回到智能体重新预览。', 'Permissions in the organization have changed. Go back to your agent and preview again.') : t('确认已过期，请回到智能体重新预览。', 'This confirmation has expired. Go back to your agent and preview again.')}</p>${left.left}${left.on()}${waits && erase(res, me, c)}`)
     if (heldBack(c.action) && await env.db.tx({}, writesStopped)) return send(res, cannot, html`<p class="warn" role="alert">${t(STOPPED, problemOf('UNAVAILABLE', STOPPED))}</p>${left.left}<p class="quiet"><a href="/confirm">${t('所有等你确认的内容都在这里', 'Everything that waits for your yes is here')}</a></p>`, { status: 503 })
-    const atOnce = !!c.preview?.['works_at_once']
-    send(res, atOnce ? t('留给团队吗？', 'Keep this for the team?') : t(z`请你确认：${op}`, e`Please confirm: ${op}`), html`${ends}${!atOnce && html`<p>${t('请看完下面的内容，在最后确认或拒绝。', 'Read what stands below, then confirm or refuse at the end.')}</p>`}
-      ${atOnce ? method(res, c) : isReport(c) ? report(res, c) : html`<div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${operation(res, c)}</strong></dd>${!(c.org === null && c.preview && '组织' in c.preview) && html`<dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd>`}<dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${client(res, { kind: c.client, called: c.called, agent: c.agent }, true)}</dd>
+    const atOnce = !!c.preview?.['works_at_once'], swaps = !!c.preview?.['stops_now'], stops = c.action === 'suspend_version', back = stops && !!c.preview?.['恢复版本']
+    send(res, back ? t('停用新版，恢复旧版吗？', 'Stop this one and bring the earlier one back?') : stops ? t('停用这个版本吗？', 'Stop this version?') : swaps ? t('停用旧的，换成新的吗？', 'Stop the old one and use the new one?') : atOnce ? t('留给团队吗？', 'Keep this for the team?') : t(z`请你确认：${op}`, e`Please confirm: ${op}`), html`${ends}${!atOnce && !stops && html`<p>${t('请看完下面的内容，在最后确认或拒绝。', 'Read what stands below, then confirm or refuse at the end.')}</p>`}
+      ${stops ? stop(res, c) : atOnce ? method(res, c) : isReport(c) ? report(res, c) : html`<div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${operation(res, c)}</strong></dd>${!(c.org === null && c.preview && '组织' in c.preview) && html`<dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd>`}<dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${client(res, { kind: c.client, called: c.called, agent: c.agent }, true)}</dd>
         <dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd></dl></div>
       <h2>${t('将要执行的内容', 'What will be done')}</h2>${whole(res, c)}
       <p>${t('请核对全部内容。确认只对这份内容有效一次。', 'Check all of it. Your confirmation is valid once, and only for this content.')}</p>${isText(c) && line(res, c)}`}${left.left}
-      <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide(res, isReport(c) ? t('确认，发给 A2A.FUN 团队', 'Confirm and send it to the A2A.FUN team') : atOnce ? t('留给团队，马上能用', 'Keep it for the team, to be used at once') : t('确认执行', 'Confirm and run'), (EFFECTS.removes as readonly string[]).includes(c.action))}</form>
+      <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${back && html`<input type="hidden" name="back" value="yes">`}${decide(res, back ? t('停用新版，恢复旧版', 'Stop this one and bring the earlier one back') : stops ? t('停用', 'Stop it') : swaps ? atOnce ? t('停用旧的，换成新的', 'Stop the old one and use the new one') : t('停用旧的，提交新的', 'Stop the old one and hand in the new one') : isReport(c) ? t('确认，发给 A2A.FUN 团队', 'Confirm and send it to the A2A.FUN team') : atOnce ? t('留给团队，马上能用', 'Keep it for the team, to be used at once') : t('确认执行', 'Confirm and run'), !stops && (EFFECTS.removes as readonly string[]).includes(c.action))}</form>
+      ${back && html`<details><summary>${t('只停用，不恢复…', 'Only stop it, bring nothing back…')}</summary><p>${t('那样同事暂时没有可用的版本。', 'Colleagues then have no version to use for now.')}</p><form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}"><input type="hidden" name="back" value="no"><div class="actions"><button class="plain" name="decision" value="approve">${t('只停用，不恢复', 'Only stop it, bring nothing back')}</button></div></form></details>`}
       <p class="quiet">${!!left.n && html`${t(z`另外还有 ${left.n} 项等你确认。`, many(left.n, e`1 more waits for your yes.`, e`${left.n} more wait for your yes.`))} `}<a href="/confirm">${left.n ? t('看全部，可以一起处理', 'See all of them on one page') : t('所有等你确认的内容都在这里', 'Everything that waits for your yes is here')}</a></p>`)
   }))
   r.post('/confirm/:id', ...posted(async (req, res, me) => {
     const wanted = field(req, 'decision') === 'erase' ? 'erase' as const : decision(req), id = String(req.params['id']), c = await viewConfirmation(env, me.userId, id), lang = tagOf(res), t = inLang(res)
-    const x: Result = wanted === 'approve' ? await agree(me, c, field(req, 'digest')) : { how: 'over', ...await decideConfirmation(env, me.userId, id, wanted, field(req, 'digest')) }
+    const x: Result = wanted === 'approve' ? await agree(me, c, field(req, 'digest'), field(req, 'back') ? field(req, 'back') === 'yes' : undefined) : { how: 'over', ...await decideConfirmation(env, me.userId, id, wanted, field(req, 'digest')) }
     if (x.how === 'done' || x.how === 'over' && c.atOnce && x.status === 'consumed') return doneHere(res, me, c, x.how === 'done' ? x.out : undefined)
     const left = await rest(res, me, c)
     if (x.how === 'waits') return send(res, inLang(res)('没有执行', 'Not done'), html`<p class="warn" role="alert">${nothingDone(res, x.why)}</p><p>${stillWaits(res, c)}</p>${left.left}${left.on()}`, { status: x.why.status })

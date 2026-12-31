@@ -175,7 +175,7 @@ test('[K02] a knowledge item written with skill fields is refused and the missin
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio')
   const e = await rejects(lin.call('prepare_share', share('knowledge', { payload: complete.skill.payload, details: {} })), 'INVALID')
   const missing = (e.details!['problems'] as any[]).filter((p) => p.rule === 'required').map((p) => p.field)
-  assert.deepEqual(missing, ['payload.source', 'payload.valid_from', 'payload.scope', 'details.statement', 'details.source_digest'])
+  assert.deepEqual(missing, ['payload.source', 'payload.valid_from', 'payload.scope', 'details.statement'])
   const f = await rejects(lin.call('prepare_share', share('skill', { payload: { ...complete.knowledge.payload } })), 'INVALID')
   assert.deepEqual((f.details!['problems'] as any[]).filter((p) => p.rule === 'required').map((p) => p.field), ['payload.inputs', 'payload.steps', 'payload.outputs'])
   assert.equal(await count(w, `confirmations`), 0)

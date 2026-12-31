@@ -11,6 +11,7 @@ import type { Kind } from '#contracts/kinds.ts'
 import { assetVersion, isKeeper } from '../access.ts'
 import { accept } from './accept.ts'
 import { fixedRef, input, REF } from './common.ts'
+import { STOPPED_BY } from './stop.ts'
 
 /** Ways of working and what happened with them. What an organization holds to, such as facts, standards, decisions, results and rights, is for a person to approve. */
 const KINDS_USED_FIRST: ReadonlySet<Kind> = new Set<Kind>(['skill', 'workflow', 'success', 'failure'])
@@ -24,14 +25,14 @@ export const NEW_METHOD = '新方法，还没有经过验证，只作参考。�
 export const PROVEN = '已验证：至少两位同事用过，都说有效。没有经过逐项检查。'
 export const HELD = '有同事说这个方法不对，现在先不要使用。等作者或维护人看过再说。'
 
-interface Asked { kind: Kind; audience: string; asset_id: string; base_revision: number; reviewer_id: string | null; review_first?: true; content: { payload: Record<string, any>; details: Record<string, any> } }
+interface Asked { kind: Kind; audience: string; asset_id: string; base_revision: number; reviewer_id: string | null; review_first?: true; stops_base?: { why: string }; content: { payload: Record<string, any>; details: Record<string, any> } }
 /** Whether this one may work before anybody approved it. `copy`, `runs`: found by the preview, which stops the same text twice and commands that run a program unasked. */
 export async function usedFirst(ctx: Ctx, p: Asked, { ready, copy, runs }: { ready: boolean; copy: boolean; runs: boolean }): Promise<boolean> {
   if (!ready || copy || runs || p.review_first || p.reviewer_id || p.audience !== 'org' || !KINDS_USED_FIRST.has(p.kind) || speaksAgainst(p)) return false
   if (!(await ctx.tx.one('SELECT use_first FROM orgs WHERE id=$1', [ctx.org.id]))!['use_first']) return false
   if (!p.base_revision) return true
-  // One's own that nobody approved may be bettered in the same way. Whatever a person approved, or a colleague wrote, is not replaced by one person's word.
-  return !!await ctx.tx.one(`SELECT 1 FROM asset_versions v WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.author_id=$3 AND v.first_use_at IS NOT NULL AND v.proven_at IS NULL AND v.status='verified' AND NOT EXISTS (SELECT 1 FROM asset_versions w WHERE w.org_id=v.org_id AND w.asset_id=v.asset_id AND w.verified_at IS NOT NULL AND w.first_use_at IS NULL)`, [p.asset_id, p.base_revision, ctx.user.id])
+  // One's own that nobody approved may be bettered in the same way, also after one stopped it oneself, or while stopping it as wrong. Whatever a person approved, a colleague wrote or a colleague stopped is not replaced by one person's word.
+  return !!await ctx.tx.one(`SELECT 1 FROM asset_versions v WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.author_id=$3 AND v.first_use_at IS NOT NULL AND (v.status='verified' AND (v.proven_at IS NULL OR $4) OR ${STOPPED_BY('$3')}) AND NOT EXISTS (SELECT 1 FROM asset_versions w WHERE w.org_id=v.org_id AND w.asset_id=v.asset_id AND w.verified_at IS NOT NULL AND w.first_use_at IS NULL)`, [p.asset_id, p.base_revision, ctx.user.id, !!p.stops_base])
 }
 /** Puts a submitted proposal in force. Nobody decided on it, so nobody is written down as having done so. */
 export async function startUse(ctx: Ctx, s: Row): Promise<Row> {
