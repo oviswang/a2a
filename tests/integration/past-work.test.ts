@@ -9,6 +9,7 @@ import { migrate } from '../../scripts/migrate.ts'
 import { startTestService } from '#service/testing.ts'
 import { ways } from '../ways.ts'
 import { put, share, submit } from './assets-fixtures.ts'
+import { main, walk } from './walk.kit.ts'
 
 type Obj = Record<string, any>
 const DAY = 24 * 60, NOTE = '竖屏的字幕已经逐条量过', WHY = '旧行宽在竖屏显示不全'
@@ -186,6 +187,15 @@ test('switched off, everything is as it was before', async () => {
 test('once everything was looked at, opening the organization does not mention it any more', async () => {
   const { w, zhou, one, replace } = await studio(), a = await uses(zhou, one, PIECE(1)); w.advance(1); await replace(one, '每行不超过20字'); const news = async () => { w.advance(DAY); return (await zhou.call('suggest_assets', { task_kind: 'nothing_here', explicit: true })).attention?.stopped_uses }
   assert.equal(await news(), 1); await say(zhou, a, 'no_impact', (await own(zhou, a))['check']); assert.equal(await news(), undefined)
+})
+
+test('on the page the person reads whether earlier work is concerned, with a replacement and with a mere stop', async () => {
+  const { w, lin, mei, p, one } = await studio(), s = await startTestService(w)
+  try {
+    const { page } = walk(s, 'studio'), swap = async (stops: Obj) => main(await page('lin', `/confirm/${(await lin.call('prepare_share', next(p, one, '每行不超过20字', stops))).intent_id}`)), open = (html: string) => html.replace(/<details>[\s\S]*?<\/details>/g, '')
+    assert.match(open(await swap({ why: WHY })), /以前的工作[\s\S]*可以回头看看/); assert.match(open(await swap({ why: WHY, past_work: 'not_affected' })), /以前的工作不用回头看/)
+    const stop = async (i: Obj) => open(main(await page('mei', `/confirm/${(await mei.call('suspend_version', { ref: one, ...i })).intent_id}`))); assert.match(await stop({ reason: 'wrong_content' }), /可以回头看看/); assert.match(await stop({ reason: 'critical_failure', past_work: 'not_affected' }), /以前的工作不用回头看/); assert.doesNotMatch(await stop({ reason: 'leaked_content' }), /以前的工作/)
+  } finally { await s.close() }
 })
 
 test('059 can be taken back while nobody answered; the service before writes on this schema; afterwards it is refused', async () => {
