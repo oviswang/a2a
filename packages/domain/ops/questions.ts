@@ -6,6 +6,7 @@ import { DAY as LONG, roomForText } from '#core/execute.ts'
 import { alike, type Relation } from '#core/place.ts'
 import { refuseNewLearning } from '#core/stop.ts'
 import { beijing, canonical, dayAt, newId, type Json } from '#core/util.ts'
+import type { Applicability } from '#contracts/kinds.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { shortFact } from '#contracts/short-fact.mjs'
 import { refuseUnsafe } from '../assets/checks.ts'
@@ -289,10 +290,21 @@ export async function questionsAbout(ctx: Ctx, s: Row, ref: string): Promise<Obj
   const did = await ctx.tx.rows(`SELECT q.question_id, ${SEES} AS seen FROM question_events e JOIN questions q USING (org_id,question_id) WHERE q.org_id=app_org() AND e.actor_id=$1 AND e.action='answered' AND e.outcome='already_answered' AND e.ref=$4 AND e.at=$5 ORDER BY q.question_id`, [...seesParams(ctx), ref, s['resolved_at']]), done = did.filter((q) => q['seen']).map((q) => q['question_id'] as string)
   if (done.length) return { answered: { question_ids: done, message: '提问的人已经得到答复。他下次查看有什么等他处理时，就会看到。' } }
   if (did.length) return {}      // taken back since: that is no reason to go on to the questions of others
-  const v = await ctx.tx.one(`SELECT applicability FROM asset_versions WHERE org_id=app_org() AND asset_id||'@'||revision=$1 AND scope='org' AND status='verified'`, [ref]), kinds = new Set(((v?.['applicability'].task_kinds ?? []) as string[]).map(plain))
-  const open = kinds.size ? (await ctx.tx.rows(`SELECT q.*, ${HELD_BY} AS held_by FROM questions q WHERE ${SEES} AND ${NOT_OWN} AND NOT q.settled ORDER BY ${DAY}, q.question_id`, seesParams(ctx))).filter((q) => kinds.has(plain(q['task_kind'])) && (!q['held_by'] || q['held_by'] === ctx.user.id) && !lacks(v!['applicability'], asksOf(q)).length).map((q) => q['question_id'] as string) : []
-  return open.length ? { open_questions: { question_ids: open.slice(0, PAGE), how: OPEN_HOW } } : {}
+  const v = await ctx.tx.one(`SELECT applicability FROM asset_versions WHERE org_id=app_org() AND asset_id||'@'||revision=$1 AND scope='org' AND status='verified'`, [ref]), open = v ? await openLike(ctx, v['applicability']) : []
+  return open.length ? { open_questions: { question_ids: open, how: OPEN_HOW } } : {}
 }
-const OPEN_HOW = 'Colleagues left questions about the same kind of work that are still open. Nothing was answered: the same kind of work is not the same question. Offer once to look at them. If the person agrees, read them with list_questions, show each one beside this version, and answer only those it really answers, each with send_reply. Leave it at a no.'
+/** Open questions of others about the kinds of work, language and market a version holds for, that this keeper may deal with now. */
+async function openLike(ctx: Ctx, holds: Applicability): Promise<string[]> {
+  const kinds = new Set((holds.task_kinds ?? []).map(plain)); if (!kinds.size) return []
+  const rows = await ctx.tx.rows(`SELECT q.*, ${HELD_BY} AS held_by FROM questions q WHERE ${SEES} AND ${NOT_OWN} AND NOT q.settled ORDER BY ${DAY}, q.question_id`, seesParams(ctx))
+  return rows.filter((q) => kinds.has(plain(q['task_kind'])) && (!q['held_by'] || q['held_by'] === ctx.user.id) && !lacks(holds, asksOf(q)).length).map((q) => q['question_id'] as string).slice(0, PAGE)
+}
+/** The same beside the preview of what would be in force at once for everybody, while one yes can still settle both. */
+export async function questionsBefore(ctx: Ctx, holds: Applicability): Promise<Obj> {
+  const open = isKeeper(ctx) && ctx.env.orgLearning !== 'off' ? await openLike(ctx, holds) : []
+  return open.length ? { open_questions: { question_ids: open, how: BEFORE_HOW } } : {}
+}
+const BEFORE_HOW = 'Colleagues left open questions about the same kind of work. Read them with list_questions. If this really answers one, preview again with answers and replaces_intent_id before you ask for the yes: then one yes settles both. If not, say nothing of them.'
+const OPEN_HOW = 'Colleagues left questions about the same kind of work that are still open. Nothing was answered: the same kind of work is not the same question. If you looked at them before this yes, leave it. Otherwise offer once to look at them. If the person agrees, read them with list_questions, show each one beside this version, and answer only those it really answers, each with send_reply. Leave it at a no.'
 
 export const questionOps: Op[] = [leaveQuestion, withdrawQuestion, listQuestions, handleQuestion]

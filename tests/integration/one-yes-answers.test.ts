@@ -122,6 +122,15 @@ test('a plain share closes nothing, and only tells whoever keeps the rules that 
   for (const x of [id, fr, other]) assert.equal((await row(x))['status'], 'waiting')
   const k2 = kind(); await leaves(lin, k2, '断行怎么做？'); assert.equal((await submit(yang, share('skill', { title: `${k2} 断行`, export_allowed: false, origin: undefined, applicability: about(k2) }))).open_questions, undefined, 'a member is not told that somebody asked')
 })
+test('a keeper learns beside the preview that such a question is open, so that one yes settles both', async () => {
+  const lin = await someone(), yang = await someone(), k = kind(), id = await leaves(lin, k, '普通单怎么收？'); await leaves(lin, k, '法语单怎么收？', { language: 'fr' })
+  const text = price(k, '另收 80 元', { applicability: about(k, { languages: ['zh'] }) }), p = await amy.call('prepare_share', text)
+  assert.deepEqual(p.open_questions.question_ids, [id]); assert.match(p.open_questions.how, /list_questions[^]*preview again with answers[^]*before/); assert.doesNotMatch(JSON.stringify(p), /普通单怎么收/)
+  const both = await amy.call('prepare_share', { ...text, ...to(id), replaces_intent_id: p.intent_id }); assert.equal(both.open_questions, undefined, 'it is answered with this one')
+  // Not to a member, and not where this yes puts nothing in force: then it could not answer anything.
+  assert.equal((await yang.call('prepare_share', share('skill', { title: `${k} 收费`, export_allowed: false, origin: undefined, applicability: about(k) }))).open_questions, undefined)
+  assert.equal((await amy.call('prepare_share', { ...text, title: '要先审批的', review_first: true })).open_questions, undefined)
+})
 test('only the question named is answered; the same words from somebody else stay open', async () => {
   const lin = await someone(), yang = await someone()
   const k = kind(), a = await leaves(lin, k, '同样的话：怎么收？'), b = await leaves(yang, k, '同样的话：怎么收？'), done = await both(amy, price(k, '另收 80 元'), a)
