@@ -1,8 +1,8 @@
 /** Results of ops/requests.ts. */
-import { anyObject, arr, confirmable, confirmation, describe, either, int, is, obj, oneOf, str, versionRef, type OpDoc } from './types.ts'
+import { anyObject, arr, confirmable, confirmation, describe, either, int, is, obj, oneOf, str, time, versionRef, type OpDoc } from './types.ts'
 
 const R = 'request_demo0001', TEXT = '样片的旁白，你周五能录好吗？', answer = oneOf('agreed', 'declined', 'answered', 'other_person')
-const before = describe(obj({ how: str }, { method: describe(obj({ ref: versionRef, title: str, why: arr(str), limits: arr(str) }), 'May settle it already.'), asked_before: describe(arr(obj({ request_id: str, status: oneOf('waiting', 'overdue', 'gone', 'agreed', 'declined', 'answered', 'other_person') })), 'What this person asked the same colleague in the last 30 days.') }), 'Only if there is something. Do as how says.')
+const before = describe(obj({ how: str }, { method: describe(obj({ ref: versionRef, title: str, why: arr(str), limits: arr(str) }), 'May settle it already.'), tell_first: describe(arr(str), 'What to tell before a method can be named: call again with it, as how says.'), asked_before: describe(arr(obj({ request_id: str, status: oneOf('waiting', 'overdue', 'gone', 'agreed', 'declined', 'answered', 'other_person'), asked_at: describe(time, 'An answer was for that time only.') })), 'What this person asked the same colleague in the last 30 days, or in the same words before.') }), 'Only if there is something. Do as how says.')
 
 export const requestSchemas: Record<string, OpDoc> = {
   ask_colleague: {

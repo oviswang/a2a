@@ -31,7 +31,7 @@ export const requestsOf = async (ctx: Ctx, id: string | null = null): Promise<As
 /** For the lists. `received`: theirs to answer. `sent`: their own, as long as they wait or have news. While organization learning is off nobody could answer, so nobody is asked to. */
 export async function requestsHere(ctx: Ctx): Promise<{ received: Asked[]; sent: Asked[] }> {
   const off = ctx.env.orgLearning === 'off', all = await requestsOf(ctx)
-  return { received: off ? [] : all.filter((r) => !r.mine && ['waiting', 'overdue'].includes(r.status)).reverse(), sent: all.filter((r) => r.mine && (r.news && !off || ['waiting', 'overdue'].includes(r.status))) }
+  return { received: off ? [] : all.filter((r) => !r.mine && isOpen(r)).reverse(), sent: all.filter((r) => r.mine && (r.news && !off || isOpen(r))) }
 }
 
 const ANSWERS: Record<Answered, (who: string, name: string) => string> = { agreed: (w) => `${w} 同意了`, declined: (w) => `${w} 没有同意`, answered: (w) => `${w} 答复了`, other_person: (w, n) => `${w} 说应该找 ${n}` }
@@ -44,19 +44,24 @@ export const saysAll = (r: Asked): string => (!r.mine ? (r.status === 'waiting' 
   : r.status === 'waiting' ? `已经发给 ${r.with}，还没有答复。` : r.status === 'overdue' ? `说好的时间到了，${r.with} 还没有答复。可以继续等，也可以撤回。` : r.status === 'gone' ? `${r.with} 已经不在组织里，不会再答复。`
   : r.left ? `${r.with} 已经不在组织里，之前的答复请先确认还算不算数。` : r.status === 'other_person' ? `${ANSWERS.other_person(r.with, r.name ?? '')}。${NOT_PASSED}` : `${ANSWERS[r.status as Answered](r.with, '')}。${THEIR_OWN}`)
 
-const inOrder = (ctx: Ctx): Promise<void> => ctx.tx.lock(`requests:${ctx.org.id}`)
+/** One after the other: taken before anything is read that decides whether one may be sent or answered. */
+export const inOrder = (ctx: Ctx): Promise<void> => ctx.tx.lock(`requests:${ctx.org.id}`)
 export const note = (ctx: Ctx, id: string, action: 'asked' | 'read' | 'answered' | 'changed' | 'heard' | 'withdrawn', byChat = false): Promise<number> => ctx.tx.run('INSERT INTO request_events(org_id,request_id,actor_id,action,by_chat,at) VALUES (app_org(),$1,$2,$3,$4,$5)', [id, ctx.user.id, action, byChat, ctx.now])
-/** Whoever was asked has it before them. Kept once, for the chain; nobody is told. Not while nothing may be written. */
-export async function noteRead(ctx: Ctx, id: string): Promise<void> {
-  if (!await writesStopped(ctx.tx) && !await ctx.tx.one(`SELECT 1 FROM request_events WHERE org_id=app_org() AND request_id=$1 AND action='read'`, [id])) await note(ctx, id, 'read')
+export const isOpen = (r: Asked): boolean => r.status === 'waiting' || r.status === 'overdue'
+/** Whoever was asked has these before them, in whatever way they got there. Kept once, for the chain; nobody is told. Not while nothing may be written. */
+export async function noteRead(ctx: Ctx, ids: string[]): Promise<void> {
+  if (ids.length && !await writesStopped(ctx.tx)) await ctx.tx.run(`INSERT INTO request_events(org_id,request_id,actor_id,action,at) SELECT app_org(), n.id, $2, 'read', $3 FROM unnest($1::text[]) AS n(id) WHERE NOT EXISTS (SELECT 1 FROM request_events e WHERE e.org_id=app_org() AND e.request_id=n.id AND e.action='read')`, [ids, ctx.user.id, ctx.now])
 }
-/** The person looks at all of theirs, or at this one: from now on what became of it is no news. What changes meanwhile has a higher mark and stays news. */
+/** So many are shown at once. What has news comes first, then what is open, each the newest first: an answer to an old one must not fall out. */
+const SHOWN = 50, rank = (r: Asked): number => (r.news ? 0 : isOpen(r) ? 1 : 2)
+/** The person looks at theirs, or at this one: from now on what became of those that are given back is no news. What did not fit, and what changes meanwhile and so has a higher mark, stays news. */
 export async function lookAt(ctx: Ctx, id: string | null = null): Promise<Asked[]> {
-  const all = await requestsOf(ctx, id), news = all.filter((r) => r.news)
+  const shown = (await requestsOf(ctx, id)).sort((a, b) => rank(a) - rank(b)).slice(0, SHOWN), news = shown.filter((r) => r.news)
   if (news.length && !await writesStopped(ctx.tx)) for (const r of news) {
     if (await ctx.tx.run('UPDATE requests SET asker_heard=$3 WHERE org_id=app_org() AND request_id=$1 AND asker_id=$2 AND asker_heard<$3', [r.id, ctx.user.id, r.mark]) && r.status in ANSWERS) await note(ctx, r.id, 'heard')
   }
-  return all
+  await noteRead(ctx, shown.filter((r) => !r.mine && isOpen(r)).map((r) => r.id))
+  return shown
 }
 
 /** An active member by number or name. Two of one name are not guessed between, and whatever is wrong with it, the answer is the same and names nobody. */
@@ -73,18 +78,21 @@ export function until(ctx: Ctx, given: string): Date {
   return at
 }
 
+/** How often they took back what they had asked this one. A yes in a conversation counts from the last time on, or it would send again what they no longer want. */
+export const takenBack = async (ctx: Ctx, to: string): Promise<number> => (await ctx.tx.one(`SELECT count(*)::int AS n FROM requests WHERE org_id=app_org() AND asker_id=$1 AND to_id=$2 AND status='withdrawn'`, [ctx.user.id, to]))!['n']
 /** Under the lock: how many there are already. Whoever has left does not count, for nothing can come of those. */
 export async function refuseTooMany(ctx: Ctx, to: string): Promise<void> {
-  await inOrder(ctx)
   const n = (await ctx.tx.one(`SELECT count(*) FILTER (WHERE r.status='waiting' AND ${THERE})::int AS open, count(*) FILTER (WHERE r.status='waiting' AND ${THERE} AND r.to_id=$2)::int AS one, count(*) FILTER (WHERE r.created_at>$3::timestamptz-interval '1 day')::int AS today FROM ${FROM} WHERE r.org_id=app_org() AND r.asker_id=$1`, [ctx.user.id, to, ctx.now]))!
   if (n['one'] >= TO_ONE) fail('QUOTA', `你请这位同事决定的事，已经有 ${TO_ONE} 件还没有答复。请等答复，或先撤回一件。`)
   if (n['open'] >= OPEN) fail('QUOTA', `你请同事决定的事，已经有 ${OPEN} 件还没有答复。请等答复，或先撤回一件。`)
   if (n['today'] >= A_DAY) fail('QUOTA', `一天最多发出 ${A_DAY} 件。请明天再来。`)
 }
+/** The new version, or the one it has if this is what they answered already: then nothing has changed, and nobody hears of a change. */
 export async function change(ctx: Ctx, id: string, version: number, a: { status: Answered; answer: string | null; other: string | null }): Promise<number> {
   await inOrder(ctx)
-  const was = await ctx.tx.one(`SELECT r.status, r.version FROM ${FROM} WHERE ${SEES} AND r.to_id=$1 AND r.request_id=$2 FOR UPDATE OF r`, [ctx.user.id, id])
+  const was = await ctx.tx.one(`SELECT r.status, r.version, r.answer, r.other_id FROM ${FROM} WHERE ${SEES} AND r.to_id=$1 AND r.request_id=$2 FOR UPDATE OF r`, [ctx.user.id, id])
   if (!was || was['version'] !== version) return fail('CONFLICT', '这件事刚刚有变化，没有发出。请重新查看后再答复。')
+  if (was['status'] === a.status && was['answer'] === a.answer && was['other_id'] === a.other) return version
   await ctx.tx.run('UPDATE requests SET status=$2, answer=$3, other_id=$4, by_chat=$5, version=version+1, answered_at=$6 WHERE org_id=app_org() AND request_id=$1', [id, a.status, a.answer, a.other, !!ctx.inChat, ctx.now])
   await note(ctx, id, was['status'] === 'waiting' ? 'answered' : 'changed', !!ctx.inChat)
   return version + 1

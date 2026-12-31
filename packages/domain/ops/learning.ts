@@ -294,7 +294,7 @@ const myReceipts = defineOp({
         changed: r['status'] === 'closed' && !withheld ? r['resolution'] : null, fixed: fix && plainly(fix), watch_until: r['status'] === 'closed' ? r['watch_until'] : null, message: messageFor(r, fix), use_id: used.get(r['issue_id']) ?? null,
         ...(!withheld && earlier.has(r['issue_id']) ? { earlier: earlier.get(r['issue_id'])!.map((c) => ({ changed: c['resolution'], closed_at: c['closed_at'], reopened_at: c['reopened_at'] })) } : {}) })
     }
-    const questions = at ? [] : await lookAtOwn(ctx), requests = at ? [] : (await lookAt(ctx)).slice(0, 50)
+    const questions = at ? [] : await lookAtOwn(ctx), requests = at ? [] : await lookAt(ctx)
     return { receipts, ...(questions.length ? { questions } : {}), ...(requests.length ? { requests: requests.map((r) => ({ request_id: r.id, you: r.mine ? 'asked' : 'were_asked', with: r.with, text: r.text, status: r.status, version: r.version, answer_by: r.by, asked_at: r.asked, message: saysAll(r), ...(r.answer ? { answer: r.answer } : {}), ...(r.name ? { name: r.name } : {}), ...(r.by_agent ? { by_agent: true } : {}) })) } : {}), ...(receipts.some((r) => r.changed) || questions.some((q) => q.entries.some((e) => e.by === 'maintainer' && e.text)) || requests.length ? { note: `${receipts.some((r) => r.fixed) ? '这只说明已有修订。旧交付是否复查过、别人是否已用它做成，要分别看。' : ''}${FROM_OTHERS}` } : {}), ...next }
   },
 })

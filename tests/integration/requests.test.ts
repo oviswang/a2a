@@ -16,7 +16,7 @@ const count = async (): Promise<number> => (await w.sql('SELECT count(*)::int AS
 const asks = async (s: Session, input: Obj): Promise<string> => { const p = await s.call('ask_colleague', input); assert.equal(p.status, 'confirmation_required', JSON.stringify(p)); await s.approve(p.intent_id); return (await s.call('ask_colleague', {}, { intentId: p.intent_id })).request_id }
 /** The receiver says what to answer, sees it in the conversation and says yes. */
 const answers = async (s: Session, id: string, input: Obj): Promise<Obj> => { const i = { to: 'request', id, version: (await row(id))['version'], ...input }, p = await s.call('send_reply', i); assert.equal(p.status, 'yes_in_chat', JSON.stringify(p)); return s.call('send_reply', { ...i, digest: p.digest, person_said_yes: true }) }
-const agreeing = async (s: Session): Promise<Session> => { await agrees(s, 'replies_on'); return s }
+const agreeing = async (s: Session): Promise<Session> => { await agrees(s); return s }
 const waits = async (s: Session, kind: string): Promise<Obj[]> => (await s.call('list_waiting', { limit: 50 })).items.filter((x: Obj) => x['kind'] === kind)
 const mine = async (s: Session, id: string): Promise<Obj | undefined> => ((await s.call('my_feedback_receipts')).requests ?? []).find((x: Obj) => x['request_id'] === id)
 
@@ -26,7 +26,7 @@ test('until an owner switches it on nothing is stored or sent: there is only a d
   assert.equal((await w.sql(`SELECT count(*)::int AS n FROM confirmations WHERE action='ask_colleague'`))[0].n, 0)
   await rejects(changeAskColleagues(w.env, lin.user, 'studio', true), 'FORBIDDEN'); await rejects(changeAskColleagues(w.env, amy.user, 'studio', true), 'FORBIDDEN')
   await changeAskColleagues(w.env, mei.user, 'studio', true)
-  await agrees(yang, 'replies_on'); await agrees(amy, 'replies_on')
+  await agrees(yang); await agrees(amy)
 })
 
 test('one press sends exactly what was shown to one person, who hears it as theirs to decide', async () => {
@@ -101,7 +101,7 @@ test('a change of mind: a new version, and only the one who asked hears it again
   const own = (await mine(yang, id))!; assert.deepEqual([own['you'], own['with'], own['status'], own['version']], ['were_asked', kim.user.slice(5), 'agreed', 2])
   await answers(yang, id, { outcome: 'declined', text: '家里有事，去不了了。' })
   const [x] = await waits(kim, 'own_request'); assert.equal(x!['group'], 'act'); assert.match(x!['why'], /改了答复/); assert.deepEqual([(await mine(kim, id))!['status'], (await mine(kim, id))!['answer']], ['declined', '家里有事，去不了了。'])
-  assert.deepEqual(await waits(lin, 'own_request').then((l) => l.filter((y) => y['ref'] === id)), []); assert.deepEqual(await chain(id), [`asked ${kim.user.slice(5)}`, 'answered yang', `heard ${kim.user.slice(5)}`, 'changed yang', `heard ${kim.user.slice(5)}`])
+  assert.deepEqual(await waits(lin, 'own_request').then((l) => l.filter((y) => y['ref'] === id)), []); assert.deepEqual(await chain(id), [`asked ${kim.user.slice(5)}`, 'read yang', 'answered yang', `heard ${kim.user.slice(5)}`, 'changed yang', `heard ${kim.user.slice(5)}`])
   // An older version says nothing any more.
   await rejects(yang.call('send_reply', { to: 'request', id, version: 2, outcome: 'agreed' }), 'CONFLICT')
 })
@@ -163,4 +163,93 @@ test('it is mentioned once in passing, to each of the two, as a count and withou
   const a = await zoe.call('suggest_assets', { task_kind: 'studio_nothing_here', explicit: true }); assert.equal(a.attention.requests, 1); assert.deepEqual(a.attention.refs, [id]); assert.match(a.attention.message, new RegExp(`/do/request/${id}$`)); assert.doesNotMatch(JSON.stringify(a), /灯光师/)
   assert.equal(await passing(zoe), undefined); await answers(await agreeing(zoe), id, { outcome: 'declined' })
   const b = await kim.call('suggest_assets', { task_kind: 'studio_nothing_here', explicit: true }); assert.equal(b.attention.request_replies, 1); assert.deepEqual(b.attention.refs, [id])
+})
+
+/** A price that its keeper puts in force. */
+const inForce = async (kind: string, more: Obj = {}): Promise<string> => { const p = await amy.call('prepare_share', price(kind, '场地费每天 800 元。', more)); await amy.approve(p.intent_id); return (await amy.call('commit_share', { intent_id: p.intent_id })).ref }
+
+test('a method that came into force between the preview and the yes stops the request once and is named, by chat and by press', async () => {
+  const kim = await someone(), kind = 'came_meanwhile', input = { to: 'yang', text: '场地费一天是多少？', task_kind: kind }, pressed = await kim.call('ask_colleague', input); await agrees(kim)
+  const seen = await kim.call('ask_colleague', input), before = await count(); assert.equal(seen.status, 'yes_in_chat'); assert.equal(seen.before_sending, undefined); const ref = await inForce(kind)
+  const e = await rejects(kim.call('ask_colleague', { ...input, digest: seen.digest, person_said_yes: true }), 'CONFLICT'); assert.deepEqual((e.details as Obj)['method'], { ref, title: `${kind} 的费用` }); assert.match(e.message, new RegExp(`${kind} 的费用`))
+  // Nor does anything go out after a press.
+  await kim.approve(pressed.intent_id)
+  const f = await rejects(kim.call('ask_colleague', {}, { intentId: pressed.intent_id }), 'CONFLICT'); assert.deepEqual((f.details as Obj)['method'], { ref, title: `${kind} 的费用` }); assert.equal(await count(), before)
+  // Told of it, the person may still ask, in both ways.
+  const again = await kim.call('ask_colleague', input); assert.equal(again.before_sending.method.ref, ref); const done = await kim.call('ask_colleague', { ...input, digest: again.digest, person_said_yes: true }); assert.equal(done.status, 'sent')
+  await kim.call('withdraw_question', { question_id: done.request_id }); await agrees(kim, 'asks_off'); assert.ok(await asks(kim, input))
+})
+
+test('a method for one language only: the agent hears that telling the language may lead to it', async () => {
+  const kim = await someone(), kind = 'only_ja_price', input = { to: 'yang', text: '这个多少钱？', task_kind: kind }; await inForce(kind, { applicability: { task_kinds: [kind], markets: ['*'], languages: ['ja'] } })
+  const p = await kim.call('ask_colleague', input); assert.deepEqual(p.before_sending.tell_first, ['language']); assert.equal(p.before_sending.method, undefined); assert.match(p.before_sending.how, /language/)
+  assert.equal((await kim.call('ask_colleague', { ...input, language: 'ja' })).before_sending.method.title, `${kind} 的费用`); assert.equal((await kim.call('ask_colleague', { ...input, language: 'fr' })).before_sending, undefined)
+})
+
+test('agreeing to answer questions in the chat, which said nothing of requests, does not answer a request without a press', async () => {
+  const kim = await someone(), zoe = await someone(), id = await asks(kim, { to: zoe.user, text: '你能接下这个项目吗？' }), i = { to: 'request', id, version: 1, outcome: 'agreed' }
+  await agrees(zoe, 'replies_on'); assert.equal((await zoe.call('send_reply', i)).status, 'confirmation_required'); assert.equal((await zoe.call('send_reply', { ...i, person_said_yes: true, digest: 'x' })).status, 'confirmation_required'); assert.equal((await row(id))['status'], 'waiting')
+  await agrees(zoe, 'replies_off'); await agrees(zoe); await answers(zoe, id, { outcome: 'agreed' }); assert.equal((await row(id))['status'], 'agreed')
+})
+
+test('with more than fifty requests an old one that has news is shown, and none counts as heard that was not', async () => {
+  const kim = await someone(), old = await asks(kim, { to: 'yang', text: '最早的一件事，你能答应吗？' })
+  await w.sql(`INSERT INTO requests(org_id,request_id,asker_id,asker_since,to_id,to_since,text,created_at,status,answered_at,version,asker_heard) SELECT org_id,'request_many'||n,asker_id,asker_since,to_id,to_since,'另一件事 '||n,created_at+n*interval '1 minute','agreed',created_at,2,8 FROM requests, generate_series(1,55) n WHERE request_id=$1`, [old])
+  await answers(yang, old, { outcome: 'declined' }); const first = (await kim.call('my_feedback_receipts')).requests as Obj[]
+  assert.equal(first.length, 50); assert.equal(first[0]!['request_id'], old); assert.equal(first[0]!['status'], 'declined')
+  // All have news: what did not fit is still news.
+  await w.sql('UPDATE requests SET asker_heard=0 WHERE asker_id=$1', [kim.user]); await kim.call('my_feedback_receipts'); assert.equal((await w.sql('SELECT count(*)::int AS n FROM requests WHERE asker_id=$1 AND asker_heard=0', [kim.user]))[0].n, 6)
+  assert.equal((await waits(kim, 'own_request')).filter((x) => x['group'] === 'act').length, 6)
+})
+
+test('a yes in the chat is used up: after it was taken back, or after two days, the same yes sends nothing', async () => {
+  const kim = await someone(), input = { to: 'yang', text: '你能替我开这个会吗？' }; await agrees(kim)
+  const p = await kim.call('ask_colleague', input), yes = { ...input, digest: p.digest, person_said_yes: true }, id = (await kim.call('ask_colleague', yes)).request_id; await kim.call('withdraw_question', { question_id: id }); const before = await count()
+  await rejects(kim.call('ask_colleague', yes), 'CONFLICT'); assert.equal(await count(), before)
+  const q = await kim.call('ask_colleague', input); w.advance(12 * 60); const other = { ...input, text: '另一个会你能去吗？' }, r = await kim.call('ask_colleague', other)
+  assert.equal((await kim.call('ask_colleague', { ...input, digest: q.digest, person_said_yes: true })).status, 'sent', 'a night later it still holds')
+  w.advance(2 * DAY); await rejects(kim.call('ask_colleague', { ...other, digest: r.digest, person_said_yes: true }), 'CONFLICT')
+})
+
+test('two previews of the same matter, sent at the same moment, reach the colleague once', async () => {
+  for (const n of [1, 2, 3]) {
+    const kim = await someone(), zoe = await someone(), input = { to: zoe.user, text: `同一件事 ${n}，你能答应吗？` }, two = [await kim.call('ask_colleague', input), await kim.call('ask_colleague', input)]; for (const p of two) await kim.approve(p.intent_id)
+    const done = await Promise.allSettled(two.map((p) => kim.call('ask_colleague', {}, { intentId: p.intent_id }))); assert.deepEqual(done.map((d) => d.status).sort(), ['fulfilled', 'rejected']); assert.equal((await waits(zoe, 'request')).length, 1)
+  }
+})
+
+test('the same words again: not while the first is open or was asked these days, later yes, with the answer of then and its date', async () => {
+  const kim = await someone(), input = { to: 'yang', text: '这周的旁白你能录吗？', answer_by: '2027-02-20' }, id = await asks(kim, input), asked = (await row(id))['created_at'].toISOString()
+  const open = await rejects(kim.call('ask_colleague', input), 'CONFLICT'); assert.deepEqual(open.details, { request_id: id, status: 'waiting', asked_at: asked, answer_by: '2027-02-20T15:59:00.000Z' }); assert.match(open.message, /撤回/)
+  await answers(yang, id, { outcome: 'agreed' }); w.advance(DAY); const soon = await rejects(kim.call('ask_colleague', input), 'CONFLICT'); assert.equal((soon.details as Obj)['asked_at'], asked); assert.match(soon.message, /那一次/)
+  w.advance(39 * DAY); const p = await kim.call('ask_colleague', input); assert.equal(p.status, 'confirmation_required'); assert.deepEqual(p.before_sending.asked_before, [{ request_id: id, status: 'agreed', asked_at: asked }]); assert.match(p.before_sending.how, /that time/); assert.ok(await asks(kim, input))
+})
+
+test('that the receiver has read it is kept however they read it, once, and never after their answer', async () => {
+  const kim = await someone(), zoe = await someone(), me = (s: Session) => s.user.slice(5), a = await asks(kim, { to: zoe.user, text: '第一件事，你能答应吗？' }), b = await asks(kim, { to: zoe.user, text: '第二件事，你能答应吗？' })
+  await waits(zoe, 'request'); assert.deepEqual(await chain(a), [`asked ${me(kim)}`]); await agrees(zoe); await answers(zoe, b, { outcome: 'agreed' }); assert.deepEqual(await chain(b), [`asked ${me(kim)}`, `read ${me(zoe)}`, `answered ${me(zoe)}`])
+  await mine(kim, a); assert.deepEqual(await chain(a), [`asked ${me(kim)}`]); await mine(zoe, a); await mine(zoe, a); assert.deepEqual(await chain(a), [`asked ${me(kim)}`, `read ${me(zoe)}`])
+})
+
+test('while writes are paused the request can still be read, and only read', async () => {
+  const kim = await someone(), id = await asks(kim, { to: 'yang', text: '暂停的时候也能看到这件事吗？' }), read = { to: 'request', id }
+  await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`)
+  try {
+    const r = await yang.call('send_reply', read); assert.equal(r.status, 'to_answer'); assert.equal(r.request.text, '暂停的时候也能看到这件事吗？')
+    for (const more of [{ outcome: 'agreed' }, { version: 1, outcome: 'agreed' }, { text: 'x' }, { person_said_yes: true, digest: 'x', version: 1, outcome: 'agreed' }]) await rejects(yang.call('send_reply', { ...read, ...more }), 'UNAVAILABLE')
+    await rejects(kim.call('send_reply', read), 'NOT_FOUND'); await rejects(yang.call('send_reply', { to: 'question', id }), 'UNAVAILABLE')
+  } finally { await w.sql(`UPDATE orgs SET writes_paused=false WHERE id='studio'`) }
+  // Neither does the operator's stop keep anybody from reading, and then not even that they read it is written down.
+  const other = await asks(kim, { to: 'yang', text: '停写的时候也能看到这件事吗？' }); await w.sql('INSERT INTO write_stops DEFAULT VALUES')
+  try { assert.equal((await yang.call('send_reply', { to: 'request', id: other })).status, 'to_answer'); await rejects(yang.call('send_reply', { to: 'request', id: other, version: 1, outcome: 'agreed' }), 'UNAVAILABLE') } finally { await w.sql('UPDATE write_stops SET resumed_at=now()') }
+  assert.equal((await chain(other)).length, 1); assert.deepEqual((await chain(id)).at(-1), 'read yang')
+  // What was filled in before the pause does not slip through beside a call that only reads.
+  const zoe = await someone(), to = await asks(kim, { to: zoe.user, text: '暂停之前准备好的，可以吗？' }), p = await zoe.call('send_reply', { to: 'request', id: to, version: 1, outcome: 'agreed' })
+  await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`); try { await rejects(zoe.call('send_reply', { to: 'request', id: to }, { intentId: p.intent_id }), 'UNAVAILABLE') } finally { await w.sql(`UPDATE orgs SET writes_paused=false WHERE id='studio'`) }
+})
+
+test('the very same answer again is no change, so whoever asked hears nothing', async () => {
+  const kim = await someone(), id = await asks(kim, { to: 'yang', text: '你能来彩排吗？' }), i = { outcome: 'agreed', text: '能。' }; await answers(yang, id, i); await mine(kim, id)
+  const r = await answers(yang, id, i); assert.deepEqual([r['status'], r['request'].version, r['request'].outcome], ['sent', 2, 'agreed']); assert.deepEqual(await waits(kim, 'own_request'), []); assert.equal((await chain(id)).filter((x) => x.startsWith('changed')).length, 0)
+  await answers(yang, id, { ...i, text: '能，但要晚到。' }); assert.match((await waits(kim, 'own_request'))[0]!['why'], /改了答复/)
 })

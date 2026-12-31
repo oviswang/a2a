@@ -107,3 +107,15 @@ test('nobody fits, no answer in time, taken back, and somebody of another organi
   const late = await lin.asks({ to: 'zhou', text: '你能看一下样片 I 吗？', answer_by: '2026-12-25' }); await w.sql(`UPDATE requests SET answer_by=$2::timestamptz-interval '1 hour' WHERE request_id=$1`, [late, w.clock]); assert.match((await lin.waits('own_request')).find((x) => x['ref'] === late)!['why'], /has not answered yet/); assert.equal((await lin.hears(late))!['status'], 'overdue')
   await lin.call('withdraw_question', { question_id: late }); assert.deepEqual(await zhou.waits('request'), []); assert.equal((await w.sql('SELECT text FROM requests WHERE request_id=$1', [late]))[0].text, null); assert.equal((await zhou.open(`/do/request/${late}`)).status, 404)
 })
+
+test('a method that came between the preview and the press: the page names it and nothing is sent', async () => {
+  const p = await mei.call('ask_colleague', { to: 'zhou', text: '无人机一天多少钱？', task_kind: 'r6_drone_day' }); assert.equal(p['before_sending'], undefined); await keeps(price('r6_drone_day', '无人机每天 300 元。')); const before = await requests()
+  const page = await mei.presses(p['confirm_url']); assert.match(main(page), /r6_drone_day 的费用/); assert.doesNotMatch(main(page), /已发给/); assert.equal(await requests(), before); assert.deepEqual(await zhou.waits('request'), [])
+  assert.equal((await mei.raw('ask_colleague', { intent_id: p['intent_id'] }))['code'], 'CONFLICT'); assert.equal((await mei.call('ask_colleague', { to: 'zhou', text: '无人机一天多少钱？', task_kind: 'r6_drone_day' }))['before_sending'].method.title, 'r6_drone_day 的费用')
+})
+test('the consent after an answer names requests and is the one for them; the one for questions stays off, and /connections says both sides', async () => {
+  const id = await mei.asks({ to: 'zhou', text: '样片 J 你能今天看完吗？' }), { request } = await zhou.call('send_reply', { to: 'request', id }), i = { to: 'request', id, version: request.version, outcome: 'agreed' }, p = await zhou.call('send_reply', i)
+  const page = await zhou.presses(p['confirm_url']); assert.match(main(page), /答复同事请你决定的事/); assert.match(main(page), /value="asks_on"/); assert.doesNotMatch(main(page), /replies_on/)
+  await zhou.web.submit(page, { change: 'asks_on' }); const [c] = await w.sql(`SELECT chat_asks_at, chat_steps_at FROM connections WHERE user_id='user_zhou'`); assert.ok(c!['chat_asks_at']); assert.equal(c!['chat_steps_at'], null)
+  assert.match(main(await zhou.open('/connections')), /答复同事请你决定的事/); const q = await zhou.call('send_reply', { ...i, version: 2, outcome: 'declined' }); assert.equal(q['status'], 'yes_in_chat'); assert.equal((await zhou.call('send_reply', { ...i, version: 2, outcome: 'declined', digest: q['digest'], person_said_yes: true }))['status'], 'sent')
+})

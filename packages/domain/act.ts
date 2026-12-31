@@ -37,7 +37,7 @@ import { requireRubric, toTest, wasShown } from './capabilities/reviews.ts'
 import { pointId, requireStandard, STANDARD } from './capabilities/standard.ts'
 import { lookAtOwn, ownQuestions } from './answers.ts'
 import { nobodyThere, NOT_OWN, OWN, SEES, seesParams, sharedMethod } from './questions.ts'
-import { lookAt, noteRead, requestsOf, type Asked as Request } from './requests.ts'
+import { lookAt, requestsOf, type Asked as Request } from './requests.ts'
 import { becameHere, reportsHere, waitingFor, type Outcome, type Report, type Waits } from './waiting.ts'
 
 type Obj = Record<string, any>
@@ -420,7 +420,7 @@ export const viewRequest = (env: Env, userId: string, id: string): Promise<Reque
     const found = await insideOwn(ctx, place.id, true, async (c): Promise<RequestView | undefined> => {
       if (!(await requestsOf(c, id)).length) return undefined
       const why = await shut(c); if (why) return fail('UNAVAILABLE', why)
-      const request = (await lookAt(c, id))[0]!; if (!request.mine) await noteRead(c, id)
+      const request = (await lookAt(c, id))[0]!
       return { place, you: request.mine ? 'asked' : 'were_asked', off: env.orgLearning === 'off', request }
     })
     if (found) return found
