@@ -15,15 +15,19 @@ function partsOf(tag: string): Parts | null {
     return { language: l.language, script: l.script || l.region ? l.maximize().script ?? null : null, region: l.region ?? null }
   } catch { return null }
 }
+interface Name { tag: string; parts: Parts | null }
+const nameOf = (s: string): Name => { const tag = languageTag(s); return { tag, parts: partsOf(tag) } }
+const covers = ({ tag: a, parts: w }: Name, { tag: b, parts: n }: Name): boolean => a === b || a === '*' || (!!w && !!n && w.language === n.language && (w.script === null || w.script === n.script) && (w.region === null || w.region === n.region))
 /** Whether what holds for `wide` holds for `narrow` too: the same code, or the language, or its script, without the region. */
-export function languageCovers(wide: string, narrow: string): boolean {
-  const a = languageTag(wide), b = languageTag(narrow)
-  if (a === b || a === '*') return true
-  const w = partsOf(a), n = partsOf(b)
-  return !!w && !!n && w.language === n.language && (w.script === null || w.script === n.script) && (w.region === null || w.region === n.region)
-}
+export const languageCovers = (wide: string, narrow: string): boolean => covers(nameOf(wide), nameOf(narrow))
 /** Whether something can be for both: one of them covers the other. Two regions, or two scripts, are not the same: zh-CN and zh-TW. */
 export const sameLanguage = (a: string, b: string): boolean => languageCovers(a, b) || languageCovers(b, a)
+/** sameLanguage() for many at once: for each of `asked` those of `used` that can be for the same language. Taking a code apart is slow and holds up everybody else, so each name is read once. */
+export function sameLanguages(asked: string[], used: string[]): Map<string, Set<string>> {
+  const read = new Map([...asked, ...used].map((x) => [x, null as Name | null])); for (const x of read.keys()) read.set(x, nameOf(x))
+  const has = used.map((x) => [x, read.get(x)!] as const)
+  return new Map(asked.map((x) => { const name = read.get(x)!; return [x, new Set(has.flatMap(([y, other]) => (covers(name, other) || covers(other, name) ? [y] : [])))] }))
+}
 
 /** The names among `used` that can be for the language that was asked for. `exact`: only another spelling of it. Both in small letters and with the asked one, for comparing in SQL. */
 export function languagesFor(used: string[], asked: string): { exact: string[]; all: string[] } {

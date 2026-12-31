@@ -1,0 +1,76 @@
+under_one_name,around,group,tasks,first_card,another_card_first,any_card,among_titles,titles_shown,bytes,then_first_card,then_any_card,then_among_titles,then_titles_shown,by_search,read_whole,calls_before_reading,ms_median,ms_most
+1,none,a condition tells them apart,5,5,0,5,0,0,357,5,5,0,0,0,5,1,51,152
+1,none,another name for the work,10,0,0,0,10,18,1330,0,0,10,18,0,10,1,47,52
+1,none,only the title does,5,5,0,5,0,0,317,5,5,0,0,0,5,1,50,53
+1,none,"one name, two meanings",8,4,4,8,0,0,554,4,8,0,0,0,8,1,40,45
+1,none,no method for it,6,0,0,0,0,18,1330,0,0,0,18,0,0,2,40,42
+3,none,a condition tells them apart,5,2,3,5,0,0,895,2,5,0,0,0,5,1,43,48
+3,none,another name for the work,10,0,0,0,10,46,2811,0,0,10,46,0,10,1,41,43
+3,none,only the title does,5,0,5,5,0,0,775,0,5,0,0,0,5,1,39,43
+3,none,"one name, two meanings",8,4,4,8,0,1,884,4,8,0,1,0,8,1,44,48
+3,none,no method for it,6,0,0,0,0,46,2811,0,0,0,46,0,0,2,37,39
+6,none,a condition tells them apart,5,0,5,3,2,3,1565,2,5,0,3,0,5,1,47,57
+6,none,another name for the work,10,0,0,0,10,73,4776,0,0,10,73,0,10,1,45,48
+6,none,only the title does,5,0,5,0,5,3,1033,0,0,5,3,0,5,1,45,50
+6,none,"one name, two meanings",8,4,4,4,4,3,1054,4,4,4,3,0,8,1,48,58
+6,none,no method for it,6,0,0,0,0,73,4776,0,0,0,73,0,0,2,44,51
+7,none,a condition tells them apart,5,0,0,0,5,66,4939,5,5,0,0,0,5,2,60,72
+7,none,another name for the work,10,0,0,0,8,73,4784,0,0,10,73,0,10,1,44,87
+7,none,only the title does,5,0,0,0,5,70,4891,0,0,5,70,0,5,1,59,69
+7,none,"one name, two meanings",8,0,0,0,8,69,4890,0,0,8,69,0,8,1,62,99
+7,none,no method for it,6,0,0,0,0,73,4784,0,0,0,73,0,0,2,43,49
+40,none,a condition tells them apart,5,0,0,0,5,40,3926,2,5,0,0,0,5,2,79,157
+40,none,another name for the work,10,0,0,0,1,30,2645,0,0,10,40,0,10,2,65,87
+40,none,only the title does,5,0,0,0,5,40,3213,0,0,5,40,0,5,1,73,100
+40,none,"one name, two meanings",8,0,0,0,8,40,3322,0,0,8,40,0,8,1,70,72
+40,none,no method for it,6,0,0,0,0,30,2645,0,0,0,30,0,0,2,61,89
+95,none,a condition tells them apart,5,0,0,0,3,66,4698,0,0,3,66,2,5,1,60,105
+95,none,another name for the work,10,0,0,0,0,30,2391,0,0,2,30,8,10,3,100,117
+95,none,only the title does,5,0,0,0,4,78,4622,0,0,4,78,1,5,1,58,64
+95,none,"one name, two meanings",8,0,0,0,8,75,4795,0,0,8,75,0,8,1,59,66
+95,none,no method for it,6,0,0,0,0,30,2391,0,0,0,30,0,0,2,104,177
+1,1000,a condition tells them apart,5,5,0,5,0,0,357,5,5,0,0,0,5,1,44,80
+1,1000,another name for the work,10,0,0,0,0,30,3074,0,0,10,30,0,10,2,94,127
+1,1000,only the title does,5,5,0,5,0,0,317,5,5,0,0,0,5,1,61,69
+1,1000,"one name, two meanings",8,4,4,8,0,0,554,4,8,0,0,0,8,1,48,72
+1,1000,no method for it,6,0,0,0,0,30,3074,0,0,0,30,0,0,2,80,83
+1,10000,a condition tells them apart,5,5,0,5,0,0,357,5,5,0,0,0,5,1,128,141
+1,10000,another name for the work,10,0,0,0,0,30,3121,0,0,10,30,0,10,2,557,679
+1,10000,only the title does,5,5,0,5,0,0,317,5,5,0,0,0,5,1,130,168
+1,10000,"one name, two meanings",8,4,4,8,0,0,554,4,8,0,0,0,8,1,130,196
+1,10000,no method for it,6,0,0,0,0,30,3121,0,0,0,30,0,0,2,602,636
+1,"10000, 2% under the same names",a condition tells them apart,5,0,0,0,5,51,4311,0,0,5,51,0,5,1,572,692
+1,"10000, 2% under the same names",another name for the work,10,0,0,0,0,30,3113,0,0,10,30,0,10,2,538,576
+1,"10000, 2% under the same names",only the title does,5,0,0,0,5,51,4301,0,0,5,51,0,5,1,572,629
+1,"10000, 2% under the same names","one name, two meanings",8,4,4,8,0,0,554,4,8,0,0,0,8,1,182,223
+1,"10000, 2% under the same names",no method for it,6,0,0,0,0,30,3113,0,0,0,30,0,0,2,568,572
+7,1000,a condition tells them apart,5,0,0,0,5,37,3978,5,5,0,0,0,5,2,125,128
+7,1000,another name for the work,10,0,0,0,0,30,3060,0,0,10,30,0,10,2,97,109
+7,1000,only the title does,5,0,0,0,5,37,3680,0,0,5,37,0,5,1,107,114
+7,1000,"one name, two meanings",8,0,0,0,8,38,3751,0,0,8,38,0,8,1,97,112
+7,1000,no method for it,6,0,0,0,0,30,3060,0,0,0,30,0,0,2,98,136
+7,10000,a condition tells them apart,5,0,0,0,5,37,4037,5,5,0,0,0,5,2,579,710
+7,10000,another name for the work,10,0,0,0,0,30,3121,0,0,8,30,2,10,2,568,736
+7,10000,only the title does,5,0,0,0,5,37,3738,0,0,5,37,0,5,1,539,599
+7,10000,"one name, two meanings",8,0,0,0,8,38,3810,0,0,8,38,0,8,1,512,597
+7,10000,no method for it,6,0,0,0,0,30,3121,0,0,0,30,0,0,2,553,840
+7,"10000, 2% under the same names",a condition tells them apart,5,0,0,0,5,57,4659,0,0,5,57,0,5,1,537,579
+7,"10000, 2% under the same names",another name for the work,10,0,0,0,0,30,3113,0,0,8,30,2,10,2,537,683
+7,"10000, 2% under the same names",only the title does,5,0,0,0,5,57,4589,0,0,5,57,0,5,1,564,653
+7,"10000, 2% under the same names","one name, two meanings",8,0,0,0,8,38,3802,0,0,8,38,0,8,1,540,594
+7,"10000, 2% under the same names",no method for it,6,0,0,0,0,30,3113,0,0,0,30,0,0,2,688,778
+40,1000,a condition tells them apart,5,0,0,0,5,40,4715,2,5,0,0,0,5,2,164,217
+40,1000,another name for the work,10,0,0,0,0,30,3193,0,0,10,44,0,10,2,155,239
+40,1000,only the title does,5,0,0,0,5,40,4002,0,0,5,40,0,5,1,146,240
+40,1000,"one name, two meanings",8,0,0,0,8,40,4111,0,0,8,40,0,8,1,255,302
+40,1000,no method for it,6,0,0,0,0,30,3193,0,0,0,30,0,0,2,182,210
+40,10000,a condition tells them apart,5,0,0,0,5,40,4765,2,5,0,0,0,5,2,706,753
+40,10000,another name for the work,10,0,0,0,0,30,3132,0,0,6,30,4,10,2,603,715
+40,10000,only the title does,5,0,0,0,5,40,4051,0,0,5,40,0,5,1,590,784
+40,10000,"one name, two meanings",8,0,0,0,8,40,4161,0,0,8,40,0,8,1,496,569
+40,10000,no method for it,6,0,0,0,0,30,3132,0,0,0,30,0,0,2,495,531
+40,"10000, 2% under the same names",a condition tells them apart,5,0,0,0,5,60,5037,0,0,5,60,0,5,1,588,627
+40,"10000, 2% under the same names",another name for the work,10,0,0,0,0,30,3124,0,0,6,30,4,10,2,489,504
+40,"10000, 2% under the same names",only the title does,5,0,0,0,5,60,4901,0,0,5,60,0,5,1,491,530
+40,"10000, 2% under the same names","one name, two meanings",8,0,0,0,8,40,4153,0,0,8,40,0,8,1,625,865
+40,"10000, 2% under the same names",no method for it,6,0,0,0,0,30,3124,0,0,0,30,0,0,2,592,651

@@ -302,7 +302,7 @@ the person's own pages (/do) ───────────── browser ses
   (`LIST`), whole answer included, when no budget was named: about sixty titles or more. If not all fit, `more` says so, never how many: 30 of them (`SAMPLE`), or all
   that share a telling word, and the agent may ask once more with another short name, in the person's language or another one of the titles. `how` names the size that a name sent
   unasked may have (`short-fact.mjs`), so that the further call is not refused. Under a name that is too wide its own methods come first and all others after them while there is room: the
-  right one may be filed elsewhere. A line says what it is where it is no method to follow, such as a failure. The rows come from their own SQL (`everything` in `assets/find.ts`): rights are asked for the newest approved version of each asset, and for
+  right one may be filed elsewhere. More than a sample of its own are not filled up with others: while all of its own fit, `how` and `more` say so and `known_task_kinds` names where the others are; where not even those fit, `how` and `more` only say that there are more of its own. A line says what it is where it is no method to follow, such as a failure. The rows come from their own SQL (`everything` in `assets/find.ts`): rights are asked for the newest approved version of each asset, and for
   earlier ones only where that one is not for this person or not under these conditions. A default binds the kind of work it was set for, in a list as for cards.
   What cannot be used (rights, requirements, disputes, purpose: `settle`) is taken away before anything is compared, counted, called too wide or cut, for cards and for lists. What the caller's own conditions keep away is not listed; `not_matched`
   then gives their codes. Next to a card that only holds for any work (`*`) the others are named as well. A list is no recommendation and leaves no `asset.suggested`.
@@ -337,6 +337,13 @@ the person's own pages (/do) ───────────── browser ses
   task categories those methods are also filed under, codes only and possibly none; only what the organization made the default or
   verified in the environment is still a card. The rest is named in `titles`, whether there are narrower categories or not. More than six are never one piece of work, because in a long chain each is like the next one. Up to six belong together: two methods do when they share a narrower category, a quarter of the
   words they are called by, or a link (`tooWide`).
+- `narrow_by` says which condition really tells the fitting methods apart (`narrowBy`): language, market, environment or a narrower kind of work, with codes to choose from, the commonest first, and the
+  condition that leaves least first. It stands next to `too_wide`, and next to the cards when four to six fit ("if the limits of the card do not fit"). Worked out by what the further call would leave of these methods, from what
+  this person may use as it stands; one exception among many or a limit that all share is not named. When not every value is named, it says so. Where nothing tells them apart it says so and what is missing, but only
+  next to titles, never next to cards. Nothing at all where the organization's default or the given environment settled it. An environment is only named through a capability this person may see. Nothing is guessed, and cards stay at three.
+  It gets its room last: in a budget that was named after news and every title; without one after news and the titles filed under the name, before titles of other work. So with very many methods under one name it is left out.
+  The names of languages are each read once per question (`sameLanguages`), and only the commonest are compared: taking a code apart is slow, and nothing else in the process runs meanwhile.
+- `get_version` says with `settled` that what a version settles need not be asked again: knowledge, skill, workflow, judgment and decision only, approved or confirmed by its keeper, and not where a newer version may be used.
 - `search_assets` compares words and nothing else: no model, no outside service, no list of synonyms. Other wordings and languages
   come from two sides: the agent that asks sends up to six in `also`, and a method carries `details.search_words`, up to twelve,
   which the person sees before confirming and the next version corrects. They are part of the digest and of exports.
@@ -348,6 +355,7 @@ the person's own pages (/do) ───────────── browser ses
 - **Where no word matches, `search_assets` names the titles** of what the person may use, under the conditions of the search, as `suggest_assets` does (`insteadOf`,
   `toChoose`): "send the lamp back" and "returns" share no letter, but the agent that asks knows what both mean. It is no match and says so; up to 2000 estimated tokens,
   the nearest by words first. With many more methods than fit the right one may not be among them, and other wordings in `also` are asked for.
+- `node scripts/finding-scale.ts` shows what is offered with 1 to 95 methods under one name and up to 10,000 others around them, and with `--only time` how long one question holds up the others; no model takes part in it.
 - `node scripts/search-newcomer.ts --misses` measures it for somebody new; `node scripts/search-quality.ts --misses` measures this on invented methods; `tests/integration/search-quality.test.ts` holds
   what was reached.
 
