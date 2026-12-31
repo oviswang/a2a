@@ -299,11 +299,12 @@ async function openLike(ctx: Ctx, holds: Applicability): Promise<string[]> {
   const rows = await ctx.tx.rows(`SELECT q.*, ${HELD_BY} AS held_by FROM questions q WHERE ${SEES} AND ${NOT_OWN} AND NOT q.settled ORDER BY ${DAY}, q.question_id`, seesParams(ctx))
   return rows.filter((q) => kinds.has(plain(q['task_kind'])) && (!q['held_by'] || q['held_by'] === ctx.user.id) && !lacks(holds, asksOf(q)).length).map((q) => q['question_id'] as string).slice(0, PAGE)
 }
-/** The same beside the preview of what would be in force at once for everybody, while one yes can still settle both. */
-export async function questionsBefore(ctx: Ctx, holds: Applicability): Promise<Obj> {
+/** The same beside the preview of what would be in force at once for everybody, while one yes can still settle both. `there`: what the organization has already, which then answers it: a second one beside it helps nobody. */
+export async function questionsBefore(ctx: Ctx, holds: Applicability, there?: string): Promise<Obj> {
   const open = isKeeper(ctx) && ctx.env.orgLearning !== 'off' ? await openLike(ctx, holds) : []
-  return open.length ? { open_questions: { question_ids: open, how: BEFORE_HOW } } : {}
+  return open.length ? { open_questions: { question_ids: open, how: there ? THERE_HOW(there) : BEFORE_HOW } } : {}
 }
+const THERE_HOW = (ref: string): string => `Colleagues left open questions about the same kind of work. Read already_there first. If ${ref} answers one, cancel_share and answer it with send_reply, outcome already_answered and that ref. Only if this is another thing and answers one, preview again with answers and replaces_intent_id. If neither, say nothing of them.`
 const BEFORE_HOW = 'Colleagues left open questions about the same kind of work. Read them with list_questions. If this really answers one, preview again with answers and replaces_intent_id before you ask for the yes: then one yes settles both. If not, say nothing of them.'
 const OPEN_HOW = 'Colleagues left questions about the same kind of work that are still open. Nothing was answered: the same kind of work is not the same question. If you looked at them before this yes, leave it. Otherwise offer once to look at them. If the person agrees, read them with list_questions, show each one beside this version, and answer only those it really answers, each with send_reply. Leave it at a no.'
 

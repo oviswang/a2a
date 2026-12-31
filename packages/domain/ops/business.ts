@@ -97,7 +97,7 @@ const giveFeedback = defineOp<{ use_id: string; outcome?: 'worked' | 'wrong'; no
     const issue = i.counterexample || type ? await recordLearning(ctx, { source: 'feedback', eventId: id, target: { type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }, envId: u['env_id'] ?? again?.['env_id'], again: again?.['issue_id'],
       issueType: type ?? 'counterexample', severity: 'normal', attemptAlias: `use-${sha256(u['repeat_of'] ?? i.use_id).slice(0, 16)}`, trait: again?.['trait'] ?? (type ? undefined : id), evidence: { reproducer_ref: `feedback:${id}` } }) : null
     const now = i.outcome ? await heard(ctx, u, i.outcome) : null
-    return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null, ...(now ? { method_now: now, notice: now === 'held' ? '已经暂停，同事不会再用到它。作者和维护人会看到。' : '至少两位同事都说有效，它现在标为“已验证”。' } : {}) }
+    return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null, ...(now ? { method_now: now, notice: now === 'held' ? '已经暂停，同事不会再用到它。它的作者、负责维护的人和组织所有者会看到。' : '至少两位同事都说有效，它现在标为“已验证”。' } : {}) }
   },
 })
 

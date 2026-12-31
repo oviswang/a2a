@@ -104,7 +104,7 @@ export const MESSAGES: Record<string, string> = {
   '同事现在就能用。它标为新方法，还没有经过验证。': 'Colleagues can use it now. It is marked as new and not yet proven.',
   '只有作者或维护人可以让它继续使用。': 'Only its author or a maintainer can let it go on.',
   '同事现在又能找到它。它仍然标为新方法，要重新验证。': 'Colleagues can find it again. It is still marked as new and has to be proven again.',
-  '已经暂停，同事不会再用到它。作者和维护人会看到。': 'It is held now, and colleagues are no longer sent to it. Its author and the maintainers will see it.',
+  '已经暂停，同事不会再用到它。它的作者、负责维护的人和组织所有者会看到。': 'It is held now, and colleagues are no longer sent to it. Its author, whoever maintains it and the owners will see it.',
   '至少两位同事都说有效，它现在标为“已验证”。': 'At least two colleagues said that it works, so it is marked as proven now.',
   '已经留下，同事现在就能用。它标为“新方法，还没有经过验证”。': 'It is kept, and colleagues can use it now. It is marked as “new, not yet verified”.',
   '想撤回，随时说一声，用 withdraw_submission。同事已经看过的收不回来。': 'If the person wants it back, they can say so at any time: withdraw_submission. What colleagues already read cannot be called back.',

@@ -255,7 +255,7 @@ const toConfirm = async <T extends Around & { there?: There | null; intent_id: s
   const notice = await beforehand(ctx, { place, sent, alone, aside, standing }, p.base_revision)
   const left = place.left.length ? LEFT_OVER : '', there = found ? { already_there: found } : {}, look = found ? already(found) : ''
   if (place.still) return { ...p, ...(notice ? { notice } : {}), ...leftOver(place), next: `本人已经确认过内容完全相同的这一份，不用再确认。请直接调用 commit_share。本人不想提交了，就调用 cancel_share，内容会立即清除。${left}` }
-  const open = p.works_at_once && p.preview['audience'] === 'org' && !p.preview['answers'] ? await questionsBefore(ctx, p.preview['applicability']) : {}
+  const open = p.works_at_once && p.preview['audience'] === 'org' && !p.preview['answers'] ? await questionsBefore(ctx, p.preview['applicability'], found?.ref) : {}
   if (p.works_at_once && !onPage && ctx.connection.chatYesAt && await chatYesLeft(ctx) > 0 && (!p.preview['answers'] || await mayAnswerInChat(ctx))) {
     const { confirm_url, ...rest } = p, name = await newName(ctx, p.preview['applicability'], before)
     return { ...rest, status: 'yes_in_chat' as const, page_url: confirm_url, ...there, ...name, ...open, ...(notice ? { notice } : {}), ...leftOver(place), next: `${look}${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览。' : ''}${IN_CHAT}${left}` }
@@ -342,7 +342,8 @@ const prepare = defineOp<Prepare, unknown>({
       ...(license_id ? {} : { licenses, ...await noLicense(ctx, licenses, i.export_allowed) }), ...(kind ? { fields: fieldGuide(kind) } : {}), ...(read ? { dropped: read.dropped } : {}) })
     // Said once: whoever was told of this very thing with the preview that this one replaces has looked and decided. If that one could not tell, say because it named the work otherwise, it is said now.
     const there = base ? null : await thereAlready(ctx, kind, versionDigest(kind, content), content, audience), told = there ? [there.ref, there.base_revision, ...(['same', 'not_now', 'for_some'] as const).filter((k) => there[k])].join(' ') : undefined
-    const heard = told && i.replaces_intent_id ? (await ctx.tx.one(`SELECT payload->>'told' AS told FROM confirmations WHERE org_id=app_org() AND user_id=$1 AND action=$2 AND status IN ('pending','confirmed') AND (id=$3 OR payload->'took' ? $3)`, [ctx.user.id, ACTION, i.replaces_intent_id]))?.['told'] : undefined
+    // An answer that is added since makes one of it that others are sent to, so then it is said again.
+    const heard = told && i.replaces_intent_id ? (await ctx.tx.one(`SELECT CASE WHEN NOT $4 OR payload->'answers' IS NOT NULL THEN payload->>'told' END AS told FROM confirmations WHERE org_id=app_org() AND user_id=$1 AND action=$2 AND status IN ('pending','confirmed') AND (id=$3 OR payload->'took' ? $3)`, [ctx.user.id, ACTION, i.replaces_intent_id, !!i.answers]))?.['told'] ?? undefined : undefined
     const shown = await preview(ctx, {
       purpose: 'share', asset_id: i.asset_id ?? newId(kind), kind, base_revision: base, audience, license_id, export_allowed: i.export_allowed ?? false, content,
       source_ref: i.source_ref ?? null, reviewer_id: i.reviewer_id ?? null, regression_refs: base ? await affectedFailures(ctx, formatRef(i.asset_id!, base)) : [], rollback_ref: null, origin_known: i.origin?.org_id === ctx.org.id,

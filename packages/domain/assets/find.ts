@@ -170,7 +170,7 @@ export async function thereAlready(ctx: Ctx, kind: string, digest: string, { tit
 }
 
 /** Said of a version that is in force and that somebody answers for: a rule that is asked about again every time is none. Never of what is new or only tried, nor of what only informs, and not where a newer version, or what replaced it, should be looked at first. It opens nothing. */
-const SETTLED = 'Settled: within its limits do it this way without asking again. What it leaves open, an exception it names or a confirmation it demands: ask whom it names for that, otherwise its maintainer.'
+const SETTLED = 'Settled: do it without asking again, within its limits. What it leaves open, an exception or a confirmation it demands: ask whom it names, else its maintainer.'
 const SETTLES: ReadonlySet<string> = new Set(['knowledge', 'skill', 'workflow', 'judgment', 'decision'])
 /** To whoever asked, in the same words whether nothing is there or something they may not see. */
 const NOTHING = '当前没有找到你可以使用的方法。'
