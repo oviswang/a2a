@@ -592,8 +592,8 @@ async function tooWide(ctx: Ctx, rows: Row[], tasks: string[]): Promise<TooWide 
 }
 /** So many environments are looked at, those with the most of these methods first. */
 const MOST_ENVIRONMENTS = 5
-const APART = 'It is too much to recommend any of it, and this tells it apart, first what leaves least. Before you choose by title, call once more with what is true for this work, under the same name of the field; for language and market also one that is not listed: that leaves what holds everywhere. Take it from the work, never guess it, and ask the person that one question only if you cannot know it.'
-const notApart = (asked: boolean): string => `No language, market, environment or narrower kind of work tells apart what is filed here. What is missing is what exactly this work is: choose by title, and if none is plainly it, ${asked ? 'call search_assets with a few exact words for it' : 'call once more with a more exact short name for it'}.`
+const APART = 'This tells them apart, first what leaves least. Before you choose by title, call once more with each of these that you know to be true for this work, in the field of the same name; a language or market that is not listed counts as well. Take it from the work, never guess; ask the person that one question only if you cannot know it.'
+const notApart = (asked: boolean): string => `No language, market, environment or narrower kind of work tells these apart. What is missing is the exact work: choose by title; if none is plainly it, ${asked ? 'call search_assets with a few exact words for it' : 'call once more with a more exact short name for it'}.`
 /**
  * Which of the conditions that an agent may name really tells apart what is too much under one name, with the values to choose from; first the one that leaves least. Worked out by what the
  * further call would leave: at most half of them, or so few that they may get cards. One exception among many tells nothing, nor does what all of them share, nor what was given already.

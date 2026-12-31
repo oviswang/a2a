@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getOp } from '#domain/registry.ts'
 import { estimateTokens } from '#domain/assets/common.ts'
+import { library, look } from '../../scripts/finding-scale.ts'
 import { file, house, type Filed } from '../../scripts/search-quality.ts'
 import { type Session, type World } from '../harness.ts'
 import { join, put, share, submit, world } from './assets-fixtures.ts'
@@ -80,6 +81,12 @@ test('more under the asked name than a sample shows is not filled up with other 
   await file(w, [{ id: 'fine', title: 'Tuning the piano', kinds: ['piano_care'] }]); const more = await ask(s); assert.deepEqual([ids(more).length, more['known_task_kinds']], [40, ['hotel_operations', 'piano_care']])
   // Nothing else there: then these are all.
   const own = await world(), z = await someone(own); await house(own, 60); await own.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio'; END $$`); await file(own, alike(40)); const all = await ask(z); assert.deepEqual([ids(all).length, 'more' in all['titles']], [40, false])
+})
+
+test('ten kinds of work with seven methods each: with what is known of the work the first card is right, else the title is there, and nothing is recommended for work without a method', async () => {
+  const w = await world(), { methods, tasks } = library(7); await file(w, methods); const seen = await look(w, tasks), of = (group: string) => seen.filter((x) => x.group === group)
+  assert.ok(seen.every((x) => !x.wrong), 'no guess'); assert.ok(of('a condition tells them apart').every((x) => x.then.first && x.calls === 2)); assert.ok([...of('only the title does'), ...of('one name, two meanings')].every((x) => x.title && x.calls === 1))
+  assert.ok(of('another name for the work').every((x) => x.then.title)); assert.ok(seen.filter((x) => x.group !== 'no method for it').every((x) => x.whole)); assert.ok(of('no method for it').every((x) => !x.card && !x.then.card && !x.whole))
 })
 
 test('get_version says once that what a version settles is settled, and never of one that is new, stopped or waiting', async () => {

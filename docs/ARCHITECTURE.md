@@ -350,6 +350,7 @@ the person's own pages (/do) ───────────── browser ses
 - **Where no word matches, `search_assets` names the titles** of what the person may use, under the conditions of the search, as `suggest_assets` does (`insteadOf`,
   `toChoose`): "send the lamp back" and "returns" share no letter, but the agent that asks knows what both mean. It is no match and says so; up to 2000 estimated tokens,
   the nearest by words first. With many more methods than fit the right one may not be among them, and other wordings in `also` are asked for.
+- `node scripts/finding-scale.ts` shows what is offered with 1 to 95 methods under one name and up to 10,000 others around them; no model takes part in it.
 - `node scripts/search-newcomer.ts --misses` measures it for somebody new; `node scripts/search-quality.ts --misses` measures this on invented methods; `tests/integration/search-quality.test.ts` holds
   what was reached.
 
