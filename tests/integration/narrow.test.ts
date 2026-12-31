@@ -1,11 +1,11 @@
-/** Too much under one name: which condition tells it apart, what is never told by it, and what a list then holds. Made-up content. */
+/** Too much under one name: which condition tells it apart, what is never told by it, and what a list then holds. And what a version that was read says of asking again. Made-up content. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getOp } from '#domain/registry.ts'
 import { estimateTokens } from '#domain/assets/common.ts'
 import { file, house, type Filed } from '../../scripts/search-quality.ts'
 import { type Session, type World } from '../harness.ts'
-import { join, world } from './assets-fixtures.ts'
+import { join, put, share, submit, world } from './assets-fixtures.ts'
 
 type Obj = Record<string, any>
 const KIND = 'jar_label'
@@ -80,6 +80,14 @@ test('more under the asked name than a sample shows is not filled up with other 
   await file(w, [{ id: 'fine', title: 'Tuning the piano', kinds: ['piano_care'] }]); const more = await ask(s); assert.deepEqual([ids(more).length, more['known_task_kinds']], [40, ['hotel_operations', 'piano_care']])
   // Nothing else there: then these are all.
   const own = await world(), z = await someone(own); await house(own, 60); await own.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio'; END $$`); await file(own, alike(40)); const all = await ask(z); assert.deepEqual([ids(all).length, 'more' in all['titles']], [40, false])
+})
+
+test('get_version says once that what a version settles is settled, and never of one that is new, stopped or waiting', async () => {
+  const w = await world({ useFirst: true }), s = await someone(w), read = (ref: string, who = s): Promise<Obj> => who.call('get_version', { ref }); await put(w, 'fee@1', { kind: 'knowledge' })
+  const r = await read('fee@1'); assert.equal(r['maintainer'], 'mei'); assert.match(r['settled'], /without asking again[^]*leaves open[^]*exception[^]*maintainer/); assert.ok(r['settled'].length <= 420, String(r['settled'].length)); assert.equal((await read('skill@1'))['settled'], r['settled'], 'the same for all')
+  await put(w, 'old@1', { status: 'suspended' }); const mei = await w.session('mei', 'codex', 'studio'); assert.equal('settled' in await read('old@1', mei), false); await put(w, 'wait@1', { status: 'candidate' }); assert.equal('settled' in await read('wait@1', mei), false)
+  const lin = await w.connect('lin', 'codex', { singleOrg: 'studio' }), fresh = await submit(lin, share('skill', { export_allowed: false, origin: undefined }))
+  const n = await read(fresh.ref); assert.equal(n['evidence_level'], 'new_unproven'); assert.equal('settled' in n, false, 'only a hint')
 })
 
 test('the description points to it, within its limit', () => { const { description } = getOp('suggest_assets')!; assert.match(description, /narrow_by/); assert.ok(description.length <= 1000, String(description.length)) })
