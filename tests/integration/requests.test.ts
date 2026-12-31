@@ -35,7 +35,7 @@ test('one press sends exactly what was shown to one person, who hears it as thei
   assert.equal(await count(), 0); await rejects(lin.call('ask_colleague', {}, { intentId: p.intent_id }), 'CONFIRMATION_REQUIRED')
   await lin.approve(p.intent_id); const done = await lin.call('ask_colleague', {}, { intentId: p.intent_id }), id = done.request_id
   assert.equal(done.status, 'sent'); assert.equal((await row(id))['by_chat'], false)
-  const [it] = await waits(yang, 'request'); assert.deepEqual([it!['ref'], it!['group'], it!['duty'], it!['title']], [id, 'decide', 'yours', text]); assert.match(it!['why'], /^lin /); assert.equal(new Date(it!['by']).toISOString(), new Date('2026-12-26T15:59:59.000Z').toISOString()); assert.match(it!['url'], new RegExp(`/do/request/${id}$`))
+  const [it] = await waits(yang, 'request'); assert.deepEqual([it!['ref'], it!['group'], it!['duty'], it!['title']], [id, 'decide', 'yours', text]); assert.match(it!['why'], /^lin /); assert.equal(new Date(it!['by']).toISOString(), new Date('2026-12-26T15:59:00.000Z').toISOString()); assert.match(it!['url'], new RegExp(`/do/request/${id}$`))
   // Nobody else: neither the maintainer nor the owner, and no export or search.
   for (const s of [amy, mei, await someone()]) { assert.deepEqual(await waits(s, 'request'), []); await rejects(s.call('send_reply', { to: 'request', id }), 'NOT_FOUND'); await assert.rejects(viewRequest(w.env, s.user, id), { code: 'NOT_FOUND' }) }
   assert.equal(JSON.stringify(await amy.call('list_questions', {})).includes('旁白'), false); assert.equal(JSON.stringify(await amy.call('search_assets', { query: '样片 B 的旁白' })).includes('周五'), false)

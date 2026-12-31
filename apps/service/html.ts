@@ -135,7 +135,7 @@ export const RULES: Record<string, string> = {
 }
 /** What the person has to judge comes first. JSON from the database does not keep the order it was written in. */
 const FIRST = ['works_at_once', 'stops_now', 'answers', 'second_maintainer', 'question', 'title', 'why_stopped', 'change', 'diff', 'payload', 'details', 'applicability', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'name_seen_by', 'export_allowed', 'license', 'filled_in', 'flags', 'runs_unasked', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'counterexample_seen_by', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
-  '操作', '注销的组织', '组织名称', '组织', '邀请人', '邀请人邮箱', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
+  '发给', '答复给', '请对方决定的事（原文）', '对方请你决定的事（原文）', '最晚答复', '操作', '注销的组织', '组织名称', '组织', '邀请人', '邀请人邮箱', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
 const LAST = ['影响', '注意', '说明']
 const rank = (k: string): number => { const i = FIRST.indexOf(k); return i >= 0 ? i : FIRST.length + 1 + LAST.indexOf(k) }
 /** Own keys only: a field may be called "constructor". */
@@ -174,6 +174,7 @@ export function forPage(action: string, preview: Record<string, unknown> | null,
   // What the service filled in stands with its value, so that nobody has to look for it.
   if (action === 'commit_share' && Array.isArray(preview['filled_in'])) preview = { ...preview, filled_in: Object.fromEntries((preview['filled_in'] as string[]).map((f) => f.split('.')).map((path) => [path.at(-1)!, path.reduce((o: any, k) => o?.[k], preview)])) }
   if ('replaces' in preview && ['commit_share', 'leave_question'].includes(action)) { const { replaces: _, ...rest } = preview; preview = rest }      // said in words above it, see pages/confirm.ts
+  if (action === 'ask_colleague') { const { 组织: _, ...rest } = preview; preview = rest }      // stands above it already
   if (action === 'commit_share' && preview['base_ref'] === null) return { ...preview, diff: pick(lang, '全部是新增内容，列在下面。', 'All of it is new. It is listed below.') }
   if (action === 'request_export' && preview['scope'] === 'all') return { ...preview, scope: pick(lang, '全部可以导出的内容', 'Everything that may be exported') }
   return preview

@@ -204,7 +204,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     const report = (r: Waiting['reports'][number], o: Waiting): Thing => ({ href: `/do/report/${r.id}`, title: r.title ?? r.ref, note: of(o, r.severity === 'critical' ? t('严重问题', 'Critical problem') : t('使用反馈', 'Report from use'), r.issue_type, day(r.day, tagOf(res))), act: t('处理这份反馈', 'Deal with this report') })
     add((o) => o.reports.filter((r) => r.severity === 'critical'), report)
     // Only this one person can answer it, so it comes before what others could do as well.
-    const between = (r: Waiting['sent'][number], o: Waiting): Thing => ({ href: `/do/request/${r.id}`, title: brief(r.text), note: of(o, told(res, saysNews(r)), !!r.by && t(z`最晚 ${when(r.by, tagOf(res))}`, e`by ${when(r.by, tagOf(res))}`)), act: r.mine ? t('看看答复', 'See the answer') : t('答复这件事', 'Answer it') })
+    const between = (r: Waiting['sent'][number], o: Waiting): Thing => ({ href: `/do/request/${r.id}`, title: brief(r.text), note: of(o, told(res, saysNews(r)), !!r.by && !r.news && t(z`最晚 ${when(r.by, tagOf(res))}`, e`by ${when(r.by, tagOf(res))}`)), act: r.mine ? t('看看答复', 'See the answer') : t('答复这件事', 'Answer it') })
     add((o) => o.requests, between)
     add((o) => o.sent.filter((r) => r.news), between)
     add((o) => o.held, (v, o) => ({ href: `/do/version/${v.ref}${at(o.place.id)}`, title: v.title, note: of(o, kindName(res, v.kind), t('有同事说它不对，已经暂停', 'a colleague said it is wrong, so it is held')), act: t('看看对不对', 'See whether it is right') }))

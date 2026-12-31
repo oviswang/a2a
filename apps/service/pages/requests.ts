@@ -25,7 +25,7 @@ export function requestPages(env: Env, kit: PageKit): express.Router {
   const both = (res: Response, { request: q, ...v }: RequestView): Html => {
     const t = inLang(res), mine = v.you === 'asked', answered = q.status in OUTCOMES
     return facts([[mine ? t('你请对方决定的事', 'What you asked') : t('对方请你决定的事', 'What you are asked'), said(q.text)], ...(q.by ? [[t('最晚答复', 'Answer wished by'), when(q.by, tagOf(res))] as [string, unknown]] : []),
-      ...(answered ? [[mine ? t(z`${q.with} 的答复`, e`What ${q.with} answered`) : t('你的答复', 'Your answer'), html`<strong>${t(OUTCOMES[q.status as keyof typeof OUTCOMES][0], OUTCOMES[q.status as keyof typeof OUTCOMES][1])}</strong>${q.name && html`：${q.name}`}${q.answer && html`<br>${said(q.answer)}`}${q.by_agent && html`<br><small class="muted">${t('由智能体代为记录', 'recorded by an agent')}</small>`}`] as [Html | string, unknown]] : [])])
+      ...(answered ? [[mine ? t(z`${q.with} 的答复`, e`What ${q.with} answered`) : t('你的答复', 'Your answer'), html`<strong>${q.name ? t(z`应该找别人：${q.name}`, e`Somebody else should be asked: ${q.name}`) : t(OUTCOMES[q.status as keyof typeof OUTCOMES][0], OUTCOMES[q.status as keyof typeof OUTCOMES][1])}</strong>${q.answer && html`<br>${said(q.answer)}`}${q.by_agent && html`<br><small class="muted">${t('由智能体代为记录', 'recorded by an agent')}</small>`}`] as [Html | string, unknown]] : [])])
   }
   const about = (res: Response, { request: q, place }: RequestView): Html => { const t = inLang(res); return more(t('关于这件事', 'About this request'), facts([[t('组织', 'Organization'), named(res, place)], [t('发出日期', 'Sent on'), day(q.asked, tagOf(res))], [t('谁能看到', 'Who can see it'), t(z`只有你和 ${q.with}，所有者和维护人也看不到`, e`Only you and ${q.with}, no owner or maintainer`)]])) }
 

@@ -7,6 +7,7 @@ import { LATER, LATER_EN } from '#domain/assets/common.ts'
  */
 export const MESSAGES: Record<string, string> = {
   // a request to one colleague
+  '{} 说应该找 {}。没有转给对方，要不要去问由你决定。': '{} says that {} should be asked. Nothing was passed on. Whether to ask them is up to you.',
   '同事有 {n} 件事请你决定': 'things colleagues ask you to decide: {n}', '你请同事决定的事有 {n} 件有了结果': 'things you asked colleagues that have a result: {n}',
   '{} 请你决定': '{} asks you to decide', '等 {} 答复': 'Waits for {} to answer', '说好的时间到了，{} 还没有答复': 'The time is up and {} has not answered yet', '{} 已经不在组织里，不会再答复': '{} has left the organization and will not answer any more', '{} 已经不在组织里，之前的答复请先确认还算不算数': '{} has left the organization. Check whether the earlier answer still counts', '{} 同意了': '{} agreed', '{} 没有同意': '{} did not agree', '{} 答复了': '{} answered', '{} 说应该找 {}': '{} says that {} should be asked', '{} 改了答复，请看现在的': '{} changed the answer, so look at the one that holds now',
   '请写清楚要请对方决定或提供什么。': 'Say clearly what they are to decide or provide.', '不能发给自己。': 'It cannot go to the person themselves.',

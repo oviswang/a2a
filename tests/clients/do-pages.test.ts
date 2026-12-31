@@ -312,3 +312,23 @@ for (const [lang, k] of Object.entries(KEEP)) test(`exports, licenses, access an
     if (lang === 'en') for (const p of ['exports', 'licenses', 'access', 'access/opener', 'recommend', 'recommend/subtitle-check']) { await mei.goto(`${s.origin}/do/${p}`); assert.doesNotMatch(await text(mei), /\p{Script=Han}/u, p) }
   } finally { await s.close() }
 })
+
+const WISH = {
+  zh: { ask: '样片 B 的旁白，你周五之前能录好吗？', yes: '可以，周五下午四点以前给你。', later: '周五来不及，改到周六中午可以吗？' },
+  en: { ask: 'Can you record the voice for sample B by Friday?', yes: 'Yes, you have it by four on Friday.', later: 'Friday is too tight. Would Saturday noon do?' },
+} as const
+for (const [lang, k] of Object.entries(WISH)) test(`with one thumb, ${lang}: one colleague is asked, answers, thinks again, and the one who asked takes it back`, { skip: NO_BROWSER }, async () => {
+  const t = TALK[lang as 'zh' | 'en'], { w } = await studio(t); w.env.orgLearning = 'on'; await w.sql(`UPDATE orgs SET ask_colleagues=true WHERE id='studio'`)
+  const s = await startTestService(w), { as, look, problems } = phone(s, t, lang, 80), text = async (p: any) => await p.locator('main').innerText() as string, step = (p: any, v: string) => p.locator(`button[value=${v}]:visible`).click()
+  try {
+    const mei = await as('mei', 360); await mei.goto(`${s.origin}/connections`); await look(mei, 'asking-allowed', true)
+    const p = await (await w.connect('lin', 'claude_code', { singleOrg: 'studio' })).call('ask_colleague', { to: 'user_zhou', text: k.ask, answer_by: '2026-12-26' }), lin = await as('lin', 360)
+    await lin.goto(`${s.origin}/confirm/${p.intent_id}`); await look(lin, 'ask-check', true); assert.equal(await lin.locator('main button:not(.plain):visible').count(), 1); await lin.locator('button[value=approve]').first().click(); await look(lin, 'asked')
+    const zhou = await as('zhou', 360); await zhou.goto(`${s.origin}/do`); assert.ok((await text(zhou)).includes(k.ask)); await look(zhou, 'asked-list'); await zhou.locator('main a[href^="/do/request/"]').first().click(); await look(zhou, 'request'); assert.equal(await zhou.locator('main button:not(.plain):visible').count(), 1); assert.equal(await zhou.locator('input[name=name]:visible').count(), 0, 'a name only where somebody else is named')
+    await zhou.locator('input[value=agreed]').check(); await zhou.locator('textarea[name=text]').fill(k.yes); await step(zhou, 'answer'); assert.ok((await text(zhou)).includes(k.yes)); await look(zhou, 'request-answered', true)
+    await lin.goto(`${s.origin}/do`); await look(lin, 'answer-list'); await lin.locator('main a[href^="/do/request/"]').first().click(); assert.ok((await text(lin)).includes(k.yes)); await look(lin, 'request-own', true)
+    await zhou.locator('main summary').first().click(); await zhou.locator('input[value=answered]').check(); await zhou.locator('textarea[name=text]').fill(k.later); await step(zhou, 'answer'); await lin.reload(); assert.ok((await text(lin)).includes(k.later)); assert.ok(!(await text(lin)).includes(k.yes))
+    const at = lin.url(); await lin.locator('main summary', { hasText: lang === 'zh' ? '撤回' : 'Take it back' }).click(); await step(lin, 'withdraw'); await look(lin, 'request-withdraw'); assert.equal(await lin.locator('main button:not(.plain):visible').count(), 0, 'what cannot be undone is not the green one'); await step(lin, 'confirm'); await look(lin, 'request-withdrawn')
+    assert.equal((await zhou.goto(at)).status(), 404); assert.equal(await lin.locator('script').count(), 0); assert.deepEqual(problems.filter((x) => !/404/.test(x)), [])
+  } finally { await s.close() }
+})

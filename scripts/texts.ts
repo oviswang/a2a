@@ -41,7 +41,7 @@ const NOTES = new Set(['next', 'notice', 'notices', 'why'])
 function notes(): string[] {
   const found = new Map<string, string>()
   for (const file of globSync('packages/domain/{*,assets/*,capabilities/*,ops/*}.ts', { cwd: ROOT })) for (const t of source(file).defs.values()) for (let i = 0; i < t.length; i++) if (t[i]!.kind === 'word' && NOTES.has(t[i]!.text) && t[i + 1]?.kind === 'mark' && [':', '='].includes(t[i + 1]!.text) && t[i + 2]?.text !== '=') textsIn(file, t.slice(i + 2, end(t, i + 2)), found, new Set(), file)
-  for (const file of ['act', 'keeping', 'connect', 'attention', 'assets/example', 'capabilities/outcome', 'capabilities/standard']) for (const x of tokens(readFileSync(`${ROOT}packages/domain/${file}.ts`, 'utf8'))) if (x.kind === 'text' && HAN.test(x.text)) found.set(x.text, file)
+  for (const file of ['act', 'keeping', 'connect', 'attention', 'requests', 'assets/example', 'capabilities/outcome', 'capabilities/standard']) for (const x of tokens(readFileSync(`${ROOT}packages/domain/${file}.ts`, 'utf8'))) if (x.kind === 'text' && HAN.test(x.text)) found.set(x.text, file)
   return [...found.keys()]
 }
 

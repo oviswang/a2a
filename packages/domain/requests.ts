@@ -67,7 +67,7 @@ export async function colleague(ctx: Ctx, who: string): Promise<{ id: string; al
 }
 /** A day lasts until it ends in Beijing, like every day here. */
 export function until(ctx: Ctx, given: string): Date {
-  const day = /^\d{4}-\d\d-\d\d$/.test(given), at = new Date(day ? `${given}T23:59:59+08:00` : given)
+  const day = /^\d{4}-\d\d-\d\d$/.test(given), at = new Date(day ? `${given}T23:59:00+08:00` : given)
   if (!day && !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(given) || Number.isNaN(+at) || day && dayAt(at) !== given) fail('INVALID', '请把最晚答复的时间写成日期，例如 2026-12-27，或者带时区的时间。')
   if (at <= ctx.now || +at > +ctx.now + 366 * 86_400_000) fail('INVALID', '最晚答复的时间要在现在以后、一年以内。')
   return at
