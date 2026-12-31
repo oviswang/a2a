@@ -8,51 +8,56 @@ import { fail, notFound } from '#core/errors.ts'
 import { formatRef, parseRef } from '#core/util.ts'
 import type { Kind } from '#contracts/kinds.ts'
 import { runsUnasked } from '#contracts/content-checks.mjs'
-import { assetVersion, isKeeper } from '../access.ts'
+import { assetVersion, isKeeper, maintains } from '../access.ts'
 import { lockGraph } from '../capabilities/graph.ts'
-import { startUse, usedFirst } from './first-use.ts'
+import { confirmedAs } from './confirmed.ts'
+import { keeperConfirms, startUse, usedFirst } from './first-use.ts'
 import { input, REF } from './common.ts'
 import { readiness } from './share.ts'
 
-/** The proposal, if it is of a kind that is used first, nobody was asked by name to look at it, nothing of its asset is in use and this person may decide on it. */
-async function proposed(ctx: Ctx, id: string, lock = false): Promise<Row | null> {
+/** The proposal, if it is of a kind that is used first, nobody was asked by name to look at it and this person may decide on it. `confirmed`: they look after it and answer for it, also where it changes what is in use. */
+async function proposed(ctx: Ctx, id: string, lock = false): Promise<{ s: Row; confirmed: boolean } | null> {
   const s = await ctx.tx.one(`SELECT * FROM submissions WHERE org_id=app_org() AND submission_id=$1 AND status='submitted'${lock ? ' FOR UPDATE' : ''}`, [id])
-  if (!s?.['content']?.payload || s['base_revision'] || s['submitter_id'] !== ctx.user.id && !isKeeper(ctx)) return null
+  if (!s?.['content']?.payload || s['submitter_id'] !== ctx.user.id && !isKeeper(ctx)) return null
   if (!await ctx.tx.one(`SELECT 1 FROM memberships WHERE org_id=app_org() AND user_id=$1 AND status='active'`, [s['submitter_id']])) return null
-  const c = s['content'], { problems, unverified } = await readiness(ctx, { kind: s['kind'], content: c })
-  return await usedFirst(ctx, { kind: s['kind'], audience: s['audience'], asset_id: s['asset_id'], base_revision: 0, reviewer_id: s['reviewer_id'], content: c }, { ready: !problems.length && !unverified, copy: false, runs: runsUnasked(JSON.stringify([c.payload, c.details])) }) ? s : null
+  const c = s['content'], { problems, unverified } = await readiness(ctx, { kind: s['kind'], content: c }), own = s['submitter_id'] === ctx.user.id
+  const p = { kind: s['kind'] as Kind, audience: s['audience'], regression_refs: s['regression_refs'], asset_id: s['asset_id'], base_revision: s['base_revision'], reviewer_id: s['reviewer_id'], content: c }, found = { ready: !problems.length && !unverified, copy: false, runs: runsUnasked(JSON.stringify([c.payload, c.details])) }
+  if (!s['base_revision'] && await usedFirst(ctx, p, found)) return { s, confirmed: false }
+  return await keeperConfirms(ctx, { ...p, ...(own && s['approval_first'] ? { review_first: true as const } : {}) }, found) ? { s, confirmed: true } : null
 }
 /** The same for one that was accepted and never approved. Whatever somebody found wrong with it is for the check to settle. */
-async function accepted(ctx: Ctx, id: string, revision: number, lock = false): Promise<boolean> {
-  const v = await ctx.tx.one(`SELECT v.*, s.reviewer_id FROM asset_versions v LEFT JOIN submissions s ON s.org_id=v.org_id AND s.submission_id=v.submission_id WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.status='candidate' AND v.first_use_at IS NULL
+async function accepted(ctx: Ctx, id: string, revision: number, lock = false): Promise<{ confirmed: boolean } | null> {
+  const v = await ctx.tx.one(`SELECT v.*, s.reviewer_id, s.approval_first FROM asset_versions v LEFT JOIN submissions s ON s.org_id=v.org_id AND s.submission_id=v.submission_id WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.status='candidate' AND v.first_use_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM asset_versions w WHERE w.org_id=v.org_id AND w.asset_id=v.asset_id AND (w.verified_at IS NOT NULL OR w.revision>v.revision))
     AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision AND (r.verdict='fail' OR r.hard_failure))
     AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.org_id=v.org_id AND i.target_type='asset' AND i.target_id=v.asset_id AND i.target_rev=v.revision AND i.status<>'closed')${lock ? ' FOR UPDATE OF v' : ''}`, [id, revision])
-  if (!v || v['author_id'] !== ctx.user.id && !isKeeper(ctx) || v['provenance'] === 'unverified') return false
+  if (!v || v['author_id'] !== ctx.user.id && !isKeeper(ctx) || v['provenance'] === 'unverified') return null
   const { details } = (await ctx.tx.one('SELECT details FROM asset_details WHERE org_id=app_org() AND asset_id=$1 AND revision=$2', [id, revision])) ?? { details: {} }
-  return usedFirst(ctx, { kind: v['kind'] as Kind, audience: v['scope'], asset_id: id, base_revision: 0, reviewer_id: v['reviewer_id'], content: { payload: v['payload'], details } }, { ready: true, copy: false, runs: runsUnasked(JSON.stringify([v['payload'], details])) })
+  const p = { kind: v['kind'] as Kind, audience: v['scope'], asset_id: id, base_revision: 0, reviewer_id: v['reviewer_id'], content: { payload: v['payload'], details, applicability: v['applicability'] } }, found = { ready: true, copy: false, runs: runsUnasked(JSON.stringify([v['payload'], details])) }
+  if (await usedFirst(ctx, p, found)) return { confirmed: false }
+  return await maintains(ctx, 'asset', id) && await keeperConfirms(ctx, { ...p, ...(v['author_id'] === ctx.user.id && v['approval_first'] ? { review_first: true as const } : {}) }, found) ? { confirmed: true } : null
 }
-/** Whether this person could put it in use now, for the page about it. `what`: a proposal by its number, or a version. */
-export const mayStart = async (ctx: Ctx, what: { submission: string } | { id: string; revision: number }): Promise<boolean> => ('submission' in what ? !!await proposed(ctx, what.submission) : accepted(ctx, what.id, what.revision))
+/** Whether this person could put it in use now, for the page about it: as a new method, or by confirming what they look after. `what`: a proposal by its number, or a version. */
+export const mayStart = async (ctx: Ctx, what: { submission: string } | { id: string; revision: number }): Promise<'first' | 'confirm' | false> => { const x = await ('submission' in what ? proposed(ctx, what.submission) : accepted(ctx, what.id, what.revision)); return x ? x.confirmed ? 'confirm' : 'first' : false }
 
 const start = defineOp<{ ref?: string; submission_id?: string }, unknown>({
   name: 'start_use', title: '把还在等的用起来', scope: 'org', write: true, sensitive: true, page: (i) => (parseRef(String(i['ref'])) ? `version/${i['ref']}` : typeof i['submission_id'] === 'string' && /^\w{1,80}$/.test(i['submission_id']) ? `proposal/${i['submission_id']}` : ''),
-  description: 'Use to put in use what still waits for an approval it does not need: an ordinary way of working. Its author or a keeper may. The person presses once on its page. It is then marked as new and proven by use, not approved. Give the ref of a version or the submission_id of a proposal. Rules, prices, contracts, restricted content and changes to an approved method still need an approval.',
+  description: 'Use to put in use what still waits for an approval it does not need: an ordinary way of working, by its author or a keeper, or a fact, price or rule, by its maintainer. The person presses once on its page. It is then marked as new, or as confirmed by that one person, not as approved. Give the ref of a version or the submission_id of a proposal. Contracts, promises to customers and restricted content still need an approval.',
   input: input({ ref: REF, submission_id: { type: 'string', maxLength: 80 } }),
   handler: async (ctx, i) => {
     const no = () => fail('PRECONDITION', '这份内容不能这样直接使用，仍然要先检查和批准。')
     if (!i.ref === !i.submission_id) return fail('INVALID', '请只写一项：版本或者提案。')
-    let ref: string
+    let ref: string, confirmed: boolean, own: boolean
     await lockGraph(ctx)
-    if (i.submission_id) { const s = await proposed(ctx, i.submission_id, true) ?? no(); ref = formatRef(s['asset_id'], (await startUse(ctx, s))['result_revision']) } else {
+    if (i.submission_id) { const x = await proposed(ctx, i.submission_id, true) ?? no(); ({ confirmed } = x); own = x.s['submitter_id'] === ctx.user.id; ref = formatRef(x.s['asset_id'], (await startUse(ctx, x.s, confirmed))['result_revision']) } else {
       const at = parseRef(i.ref!) ?? notFound()
-      await assetVersion(ctx, at.id, at.revision, 'can_see')
-      if (!await accepted(ctx, at.id, at.revision, true)) return no()
-      await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=$3, first_use_at=$3 WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [at.id, at.revision, ctx.now])
-      await ctx.audit('version.used_first', i.ref!, { by_page: true })
+      own = (await assetVersion(ctx, at.id, at.revision, 'can_see'))['author_id'] === ctx.user.id;
+      ({ confirmed } = await accepted(ctx, at.id, at.revision, true) ?? no())
+      await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=$3, first_use_at=$3, confirmed_by=$4 WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [at.id, at.revision, ctx.now, confirmed ? ctx.user.id : null])
+      await ctx.audit(confirmed ? 'version.confirmed' : 'version.used_first', i.ref!, { by_page: true })
       ref = i.ref!
     }
-    return { ref, status: 'in_use', notice: '同事现在就能用。它标为新方法，还没有经过验证。' }
+    return { ref, status: 'in_use', confirmed, notice: confirmed ? `已经生效。同事会看到：${confirmedAs(own)}` : '同事现在就能用。它标为新方法，还没有经过验证。' }
   },
 })
 export const startOps: Op[] = [start]

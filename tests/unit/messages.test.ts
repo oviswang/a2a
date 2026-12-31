@@ -19,7 +19,7 @@ const ELSEWHERE: Record<string, string[]> = {
   'stored as the reason of a person who gave none': ['核对后批准', '批准'],
   'the invitation, which comes in both languages': ['{} 邀请你加入 A2A.FUN 上的「{}」。请用{}登录，{}前有效。打开链接查看并加入：{}n连接好以后照常工作。想知道有没有事，对你的智能体说：“有什么等我处理？”', '你在 A2A.FUN 的账号'],
   'the file of a method follows the language of the method': ['任务', '语言', '市场', '不限', '、', '；', '没有写明适用范围，使用前请先核对', '输入', '步骤', '输出', '输入格式', '输出格式', '{}。何时使用：{}。需要的输入：{}', '固定版本 {}，不会自动更新。{}使用前请确认它仍是组织认可的版本。'],
-  'part of a message that is tested as a whole below': ['仅限{}：{}', '{} 条{}', '{}（北京时间）', '指定的检查人或', '已接受', '已退回', '未采纳', '已批准', '有效期至 {}，过期后请停止使用并重新获取。'],
+  'part of a message that is tested as a whole below': ['仅限{}：{}', '{} 条{}', '{}（北京时间）', '指定的检查人或', '已接受', '已退回', '未采纳', '已批准', '已由负责人确认', '有效期至 {}，过期后请停止使用并重新获取。'],
   'a name that both languages stand in, or that a page shows': ['未命名客户端', '通用检查标准', '你没有权限查看标题'],
 }
 /** Something for the holes: a number, a version, a name, a sentence of ours, nothing. */

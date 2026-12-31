@@ -215,12 +215,12 @@ const suspend = defineOp<Suspend, unknown>({
   description: 'Stop a version for everyone at once: a maintainer any, its author what nobody approved. If the person has the right content already, use prepare_share with stops_base instead: that stops and replaces it in one step. To use an earlier version again, name it in go_back_to: then nobody is without one in between. Without it older versions are not suggested either. Give what is wrong as why, one sentence that colleagues read, which the person saw first. A maintainer approves on the trusted page; for an author\'s own there is no page, but the person has to say yes in the conversation. Copies that people already have cannot be recalled; say so. People who used it are told what was wrong and what to use now, except for leaked_content and rights_problem, where nothing is told.',
   input: input({ ref: REF, reason: { enum: Object.keys(STOP_REASONS) }, why: WHY, go_back_to: { ...REF, description: 'An earlier version of the same thing that everybody should use again, such as skill@1. Only if the person wants that.' } }, ['ref', 'reason']),
   confirmSometimes: true,
-  // It ends a version for everybody and for good, so a person sees that before it happens. One that has ended already needs no yes.
+  // It ends a version for everybody and for good, so a person sees that before it happens. One that has ended already needs no yes, and neither does one's own, unless a price or a rule comes back in force with it.
   confirm: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')
     if (!mayStop(ctx, v)) return fail('FORBIDDEN', NOT_YOURS)
     if (i.why !== undefined) i.why = oneLine(ctx, i.why)
-    if (!['candidate', 'verified'].includes(v['status']) || !isKeeper(ctx) || ownOrdinary(ctx, v)) return null
+    if (!['candidate', 'verified'].includes(v['status']) || !isKeeper(ctx) || ownOrdinary(ctx, v) && !(v['confirmed_by'] && i.go_back_to)) return null
     const back = i.go_back_to === undefined ? await wayBackFrom(ctx, v) : { ref: i.go_back_to, title: (await returnable(ctx, id, revision, i.go_back_to)).v['title'] as string }
     // Not named by the caller, it is only offered: on the page the person decides, see decideConfirmation.
     return { preview: { 版本: i.ref, 标题: v['title'], 停用原因: STOP_REASONS[i.reason]!, ...(i.why ? { 告诉同事: i.why } : {}), ...(back ? { 恢复版本: back.ref, 恢复标题: back.title } : {}), 说明: '确认后立即停用，所有人都不能再使用它。已经拿到的副本收不回来。' } }

@@ -110,7 +110,7 @@ async function history(ctx: Ctx, id: string) {
 
 /** Each reference is authorized on its own. What cannot be read is left out without a trace. `blind`: whoever still has to judge it is not told who wrote the parts under review. */
 async function parts(ctx: Ctx, self: Node, required: { id: string; revision: number }[], blind: boolean, envId: string | undefined) {
-  const card = `v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.rights, v.status, v.verified_at, v.first_use_at, v.proven_at, v.revalidate_at, v.provenance, ${authorHidden('$4')} AS author_hidden,
+  const card = `v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.rights, v.status, v.verified_at, v.first_use_at, v.proven_at, v.confirmed_by, v.revalidate_at, v.provenance, ${authorHidden('$4')} AS author_hidden,
     least(l.valid_until, as_deadline(CASE v.kind WHEN 'resource' THEN v.payload->>'expires_at' END), as_deadline(d.details->>'valid_until')) AS valid_until`
   const from = `JOIN asset_access($4,$5,$6) a ON a.asset_id=v.asset_id AND a.revision=v.revision AND a.can_read
     JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision`
@@ -121,7 +121,7 @@ async function parts(ctx: Ctx, self: Node, required: { id: string; revision: num
   const others = await ctx.tx.rows(`SELECT ${card}, k.requirement, k.relation, k.basis, d.details, v.payload FROM unnest($1::text[],$2::text[],$3::int[]) AS c(t,i,r) JOIN links k ON k.org_id=app_org() AND k.src_type=c.t AND k.src_id=c.i AND k.src_rev=c.r AND k.dst_type='asset' AND k.requirement<>'required'
     JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=k.dst_id AND v.revision=k.dst_rev ${from} ORDER BY k.position, v.asset_id, v.revision`, [...nodeParams([self]), ...accessParams(ctx)])
   const show = (r: Row) => ({ ref: formatRef(r['asset_id'], r['revision']), kind: r['kind'], title: r['title'], author: r['author_hidden'] || (blind && r['status'] !== 'verified') ? null : r['author_alias'], rights: r['rights'], valid_until: r['valid_until'], verified_at: r['verified_at'], revalidate_at: r['revalidate_at'],
-    evidence_level: r['provenance'] === 'unverified' ? '待核实' : r['status'] === 'verified' ? (r['proven_at'] ? '同事用过，已验证' : r['first_use_at'] ? '新方法，还没有验证' : '已复验') : '待复验' })
+    evidence_level: r['provenance'] === 'unverified' ? '待核实' : r['status'] === 'verified' ? (r['proven_at'] ? '同事用过，已验证' : r['confirmed_by'] ? '由负责人确认' : r['first_use_at'] ? '新方法，还没有验证' : '已复验') : '待复验' })
   // A success holds for the version and environment it was recorded with, and says nothing about others. Whether its method was stopped, hidden or never there is not told apart.
   const cases = others.filter((r) => r['kind'] === 'success'), free = new Set((await ctx.tx.rows(`SELECT asset_id||'@'||revision AS ref FROM asset_access($1,$2,$3) WHERE usable AND asset_id||'@'||revision=ANY($4)
     UNION ALL SELECT capability_id||'@'||revision FROM capability_versions WHERE org_id=app_org() AND status='verified' AND capability_id||'@'||revision=ANY($4)`, [...accessParams(ctx), cases.map((r) => String(r['payload'].method_ref))])).map((r) => r['ref']))

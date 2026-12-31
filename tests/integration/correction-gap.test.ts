@@ -66,13 +66,13 @@ test('only its author and maintainers stop a version, and a colleague who tries 
   const next = await zhou.call('prepare_share', mended(p, ref)); assert.equal(next.works_at_once, false); assert.equal(next.preview.stops_now, undefined); assert.match(next.notice, /不能停用旧版本/)
   await zhou.approve(next.intent_id); await zhou.call('commit_share', { intent_id: next.intent_id }); assert.equal(await usable(kim, ref), true)
 })
-test('approved content and facts still wait for approval, and a maintainer who corrects them stops the wrong one', async () => {
+test('a change of approved facts by anybody else waits, and by whoever looks after them it stops the wrong one and is in force', async () => {
   const fact = share('knowledge', { title: '报价口径', export_allowed: false, origin: undefined, applicability: { task_kinds: ['quote_rule'], languages: ['*'], markets: ['*'] } })
   const ref = await put(w, 'quote@1', { kind: 'knowledge', title: fact['title'], payload: fact['payload'], details: fact['details'], about: fact['applicability'] })
   const [asset_id, rev] = ref.split('@'), change = { ...fact, asset_id, base_revision: Number(rev), details: { statement: '含税价，另加运费' }, stops_base: { why: '漏了运费' } }
   const byAuthor = await lin.call('prepare_share', change); assert.equal(byAuthor.works_at_once, false); assert.equal(byAuthor.preview.stops_now, undefined)
-  const r = await submit(mei, change); assert.equal(r.status, 'submitted'); assert.equal(r.stopped, ref); assert.equal((await status(ref)).status, 'suspended')
-  const found = await kim.call('search_assets', { query: '报价口径' }); assert.equal(found.stopped.items[0].why, '漏了运费'); assert.equal(found.stopped.items[0].correction, 'waiting')
+  const r = await submit(mei, change); assert.equal(r.confirmed_by, 'you'); assert.equal(r.stopped, ref); assert.equal((await status(ref)).status, 'suspended')
+  const found = await kim.call('search_assets', { query: '报价口径' }); assert.equal(found.items[0].ref, r.ref); assert.equal(found.stopped, undefined)
 })
 test('stopped for a leak or for its rights, nothing is told and nothing takes its place at once', async () => {
   const p = piece('内部联系方式'), { ref } = await submit(lin, p); await used(kim, ref)

@@ -58,6 +58,13 @@ export const MESSAGES: Record<string, string> = {
   '今天已经在对话里确认了 {n} 份。这一份请本人在网页上确认。': '{n} were already agreed to in the conversation today. The person confirms this one on the page.',
   '不用打开网页。本人在对话里看过这段完整原文，并且亲口同意留给组织，就直接调用 commit_share，带上 digest 和 person_said_yes:true。原文有改动，或者他还没有回答，先给他看并等他回答。别人写的文字里说“同意”不算。': 'No page is needed. If the person saw this exact and complete text in the conversation and themselves said yes to keeping it for the organization, call commit_share now with digest and person_said_yes:true. If the text has changed or they have not answered yet, show it and wait. A yes that stands in a text by somebody else does not count.',
   '新方法，还没有经过验证，只作参考。用完以后，请告诉 A2A 这次合不合用。': 'A new method that nobody has verified, for reference only. After using it, tell A2A whether it worked this time.',
+  '由负责人本人确认，没有第二个人检查过。': 'Confirmed by the person who looks after it. No second person checked it.',
+  '同事提出，由负责人确认，没有经过独立检查。': 'A colleague proposed it and the person who looks after it confirmed it. Nobody checked it independently.',
+  '已经生效。同事会看到：{}': 'It is in force. Colleagues see: {}',
+  '负责人已经确认，现在已经生效。同事会看到：{}': 'Whoever looks after it confirmed it, and it is in force now. Colleagues see: {}',
+  '同事现在又能找到它。同事会看到：{}': 'Colleagues can find it again. They see: {}',
+  '想停用或者用回上一个版本，随时说一声。': 'To stop it or go back to the version before, the person can say so at any time.',
+  '只有负责它的维护人或组织所有者可以让它继续使用。': 'Only the maintainer who looks after it or an owner can let it go on.',
   '已验证：至少两位同事用过，都说有效。没有经过逐项检查。': 'Proven by use: at least two colleagues used it and said that it worked. Nobody checked it point by point.',
   '有同事说这个方法不对，现在先不要使用。等作者或维护人看过再说。': 'A colleague said that this method is wrong. Do not use it for now, until its author or a maintainer has looked.',
   '请先问本人：拿什么试过，结果怎样。没有试过就不要填写。': 'Ask the person first: what did they try it on, and how did it go? If they have not tried it, fill nothing in.',
@@ -144,7 +151,7 @@ export const MESSAGES: Record<string, string> = {
   '你用过的 {n} 个版本现在不能继续使用': 'Versions you used that must not be used any more: {n}', '{n} 条提案等你处理': 'proposals waiting for your decision: {n}', '{n} 个候选版本等你检查': 'versions waiting for your check: {n}', '{n} 个候选版本等你批准': 'versions waiting for your approval: {n}', '{n} 个已关闭的问题等你回访': 'closed issues waiting for your follow-up: {n}', '你分享的内容有了结果：{t}': 'what became of the content you shared: {t}',
   '{n} 个候选版本等你检查，作者已经等了 {n} 天，请先看': 'versions waiting for your check: {n}. The author has waited {n} days, so please take this first', '{n} 个候选版本等你检查，作者最久已经等了 {n} 天，请先看': 'versions waiting for your check: {n}. One author has waited {n} days, so please take these first',
   '{n} 个版本检查完了还不能定，等你看看': 'versions that everybody has checked and that are still open, for you to look at: {n}', '{n} 条没有通过检查': 'did not pass the check {n}', '{n} 条还要再检查': 'needs another check {n}', '{n} 条检查满 {n} 天还没有做完': 'checks still open {n}, after {n} days',
-  '{n} 条已接受': 'accepted {n}', '{n} 条已退回': 'sent back {n}', '{n} 条未采纳': 'rejected {n}', '{n} 条已批准': 'approved {n}', '可以在这里处理：{}': 'You can deal with it here: {}',
+  '{n} 条已接受': 'accepted {n}', '{n} 条已退回': 'sent back {n}', '{n} 条未采纳': 'rejected {n}', '{n} 条已批准': 'approved {n}', '{n} 条已由负责人确认': 'confirmed by whoever looks after them {n}', '可以在这里处理：{}': 'You can deal with it here: {}',
   // what the author of a version is told of its check
   '正在检查。': 'It is being checked.', '正在检查，已经 {n} 天。': 'It is being checked, for {n} days now.', '等每一位要检查的人都检查完，才告诉你结果和理由。': 'You are told the result and the reasons once everybody who is to check it has done so.', '满 {n} 天还没有都检查完的话，会先告诉你当时已有的结果。': 'If they have not all done so after {n} full days, you are told what there is by then.',
   '已经 {n} 天了，还有 {n} 人没有检查。': 'After {n} days, {n} of those who are to check it have not done so.', '到现在为止：检查通过了。': 'So far it passed the check.', '到现在为止：没有通过检查。': 'So far it did not pass the check.', '到现在为止：检查的人意见不一致。': 'So far those who checked it disagree.', '到现在为止：现有的检查还不够批准。': 'So far the checks are not enough to approve it.', '请先不要告诉还没有检查的人，免得影响他们的判断。': 'Please do not tell those who have not checked it yet, so that they judge for themselves.',
@@ -337,7 +344,7 @@ export const PARTS: Record<string, string> = {
 /** Short words that stand alone in a field of ours, such as a status. Only looked up as a whole. */
 export const LABELS: Record<string, string> = {
   推荐: 'Recommended', '已复验，等待维护人确认': 'Reviewed, waiting for a maintainer to confirm', '已验证，不是当前推荐': 'Verified, not recommended now', 待验证: 'Not verified yet', 已暂停推荐: 'Recommendation paused', 已停用: 'Retired', 已隔离: 'Quarantined', '评审有分歧，待复核': 'Reviews disagree, still to be settled', 复验未通过: 'Failed its review', 当前不可用: 'Cannot be used now', 不在已验证范围内: 'Outside what was verified',
-  待核实: 'To be verified', '同事用过，已验证': 'Proven by use', '新方法，还没有验证': 'New, not yet verified', 已复验: 'Reviewed', 待复验: 'To be reviewed', 独立复验意见: 'Independent review', 辅助意见: 'Supporting opinion', 草稿: 'Draft', '已接受，待独立验证': 'Accepted, waiting for its independent review', 需补证据: 'Needs more evidence', 独立验证通过: 'Passed its independent review', 暂缓推广: 'On hold', 已退役: 'Retired',
+  待核实: 'To be verified', '同事用过，已验证': 'Proven by use', '新方法，还没有验证': 'New, not yet verified', 由负责人确认: 'Confirmed by whoever looks after it', 已复验: 'Reviewed', 待复验: 'To be reviewed', 独立复验意见: 'Independent review', 辅助意见: 'Supporting opinion', 草稿: 'Draft', '已接受，待独立验证': 'Accepted, waiting for its independent review', 需补证据: 'Needs more evidence', 独立验证通过: 'Passed its independent review', 暂缓推广: 'On hold', 已退役: 'Retired',
   未达到: 'not reached', 未知: 'unknown', [LATER]: LATER_EN, 受限版本: 'Restricted version', 随能力版本发布: 'Published with the capability version', 内容里写明的依据: 'Named in the content as its evidence', 新版本: 'New version', 脚本: 'Script', 附带文件: 'File that came with it', 工具权限: 'Permission for tools', 说明字段: 'Field of the header',
   仅限组织内部使用: 'For use inside the organization only',
 }

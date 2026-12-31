@@ -54,13 +54,13 @@ test('a refused one cannot be pressed any more', async () => {
 test('an ordinary method that waits is in use after one press by its author or a maintainer, and by nobody else', async () => {
   const a = await old('旧方法一'), b = await old('旧方法二')
   await rejects(lin.call('start_use', { ref: a }), 'UNTRUSTED_SESSION')
-  const see = async (who: string, ref: string) => { const v = await viewVersion(w.env, `user_${who}`, ref, org); return 'start' in v && v.start }
+  const see = async (who: string, ref: string) => { const v = await viewVersion(w.env, `user_${who}`, ref, org); return 'start' in v && !!v.start }
   assert.equal(await see('lin', a), true); assert.equal(await see('mei', b), true)
   await assert.rejects(takeStep(w.env, 'user_zhou', org, 'start_use', { ref: a }, { seen: '', once: once() }))
   for (const [who, ref] of [['lin', a], ['mei', b]] as const) { assert.equal((await takeStep(w.env, `user_${who}`, org, 'start_use', { ref }, { seen: '', once: once() }))['status'], 'in_use'); assert.ok((await status(ref)).first_use_at) }
   assert.equal((await zhou.call('get_version', { ref: a })).usable, true)
   await setFirst(false); const p = await submit(lin, piece('旧提案')); await setFirst(true)
-  assert.equal((await viewProposal(w.env, 'user_lin', p.submission_id)).start, true)
+  assert.equal((await viewProposal(w.env, 'user_lin', p.submission_id)).start, 'first')
   assert.equal((await takeStep(w.env, 'user_lin', org, 'start_use', { submission_id: p.submission_id }, { seen: '', once: once() }))['status'], 'in_use')
 })
 test('what somebody found wrong, a standard for review first and other kinds do not start so', async () => {

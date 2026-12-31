@@ -65,20 +65,20 @@ export async function waitingFor(ctx: Ctx, most: number, brief = false): Promise
  * SQL on submissions `s` of the person $1: what became of their own proposals, `v` being the version that came of one. `stopped`: approved once, not in force now. The page, the
  * notice and the repeated commit_share all ask here. The content of a rejected one is gone, title included.
  */
-export const becameSql = (where: string): string => `SELECT s.submission_id AS id, CASE WHEN v.proven_at IS NOT NULL THEN 'proven' WHEN v.first_use_at IS NOT NULL THEN 'in_use' WHEN v.verified_at IS NOT NULL THEN 'approved' ELSE s.status END AS became, v.asset_id||'@'||v.revision AS ref, coalesce(v.status,'')<>'verified' AS stopped, coalesce(s.content->>'title',v.title) AS title, s.kind, s.reason,
+export const becameSql = (where: string): string => `SELECT s.submission_id AS id, CASE WHEN v.proven_at IS NOT NULL THEN 'proven' WHEN v.confirmed_by=v.author_id THEN 'confirmed' WHEN v.confirmed_by IS NOT NULL THEN 'taken_over' WHEN v.first_use_at IS NOT NULL THEN 'in_use' WHEN v.verified_at IS NOT NULL THEN 'approved' ELSE s.status END AS became, v.asset_id||'@'||v.revision AS ref, coalesce(v.status,'')<>'verified' AS stopped, coalesce(s.content->>'title',v.title) AS title, s.kind, s.reason,
     ${daySql('s.submitted_at')} AS sent, greatest(s.resolved_at,v.verified_at,v.proven_at) AS at
   FROM submissions s LEFT JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision=s.result_revision WHERE s.org_id=app_org() AND s.submitter_id=$1 AND ${where}`
 /** Decided by somebody else since $3, and nothing that this session may not see, by $2. */
-const DECIDED = `($2 OR s.audience='org') AND (v.verified_at>$3 AND v.first_use_at IS NULL OR v.proven_at>$3 OR s.status IN ('accepted','returned','rejected') AND s.resolved_at>$3 AND s.resolved_by<>$1)`
+const DECIDED = `($2 OR s.audience='org') AND (v.verified_at>$3 AND (v.first_use_at IS NULL OR v.confirmed_by<>$1) OR v.proven_at>$3 OR s.status IN ('accepted','returned','rejected') AND s.resolved_at>$3 AND s.resolved_by<>$1)`
 export const becameSince = (ctx: Ctx, since: Date): Promise<Row[]> => ctx.tx.rows(`${becameSql(DECIDED)} ORDER BY at DESC, id`, [ctx.user.id, ctx.org.trusted, since])
-export interface Outcome { id: string; /** The version that came of it. */ ref: string | null; became: 'returned' | 'rejected' | 'approved' | 'proven'; stopped: boolean; title: string | null; kind: string; reason: string | null; sent: string }
+export interface Outcome { id: string; /** The version that came of it. */ ref: string | null; became: 'returned' | 'rejected' | 'approved' | 'taken_over' | 'proven'; stopped: boolean; title: string | null; kind: string; reason: string | null; sent: string }
 /** For how many days the page says what was decided, and for how many it keeps one that was sent back and so waits for the person. */
 export const DECIDED_DAYS = 7, RETURNED_DAYS = 30
 /** For the page: what was sent back stands first, unless the person took it back or sent the same thing again since. Then the rest of the last days, newest first. One that was only accepted is not here: it stands with what waits, or with what did not pass its check. */
 export async function becameHere(ctx: Ctx): Promise<Outcome[]> {
   const ago = (days: number) => new Date(ctx.now.getTime() - days * 86_400_000)
   const rows = await ctx.tx.rows(`${becameSql(`${DECIDED} AND (s.status='returned' AND NOT EXISTS (SELECT 1 FROM submissions n WHERE n.org_id=s.org_id AND n.submitter_id=s.submitter_id AND n.submitted_at>s.resolved_at
-      AND (s.base_revision>0 AND n.asset_id=s.asset_id OR n.content->>'title'=s.content->>'title')) OR s.status='rejected' AND s.resolved_at>$4 OR v.verified_at>$4 AND v.first_use_at IS NULL OR v.proven_at>$4)`)} ORDER BY s.status='returned' DESC, at DESC, id`, [ctx.user.id, ctx.org.trusted, ago(RETURNED_DAYS), ago(DECIDED_DAYS)])
+      AND (s.base_revision>0 AND n.asset_id=s.asset_id OR n.content->>'title'=s.content->>'title')) OR s.status='rejected' AND s.resolved_at>$4 OR v.verified_at>$4 AND (v.first_use_at IS NULL OR v.confirmed_by<>$1) OR v.proven_at>$4)`)} ORDER BY s.status='returned' DESC, at DESC, id`, [ctx.user.id, ctx.org.trusted, ago(RETURNED_DAYS), ago(DECIDED_DAYS)])
   return rows.map((r) => ({ id: r['id'], ref: r['ref'], became: r['became'], stopped: r['became'] !== 'returned' && r['became'] !== 'rejected' && r['stopped'], title: r['title'], kind: r['kind'], reason: r['reason'], sent: r['sent'] }))
 }
 

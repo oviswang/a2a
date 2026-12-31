@@ -14,7 +14,7 @@ const weeklySummary = defineOp<Record<string, never>, unknown>({
   input: input({}),
   handler: async (ctx: Ctx) => {
     const since = new Date(ctx.now.getTime() - DAYS * 86_400_000)
-    const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.kind, v.verified_at>$4 AS fresh, v.held_at IS NOT NULL AS held, v.first_use_at IS NOT NULL AND v.proven_at IS NULL AS unproven, a.usable,
+    const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.kind, v.verified_at>$4 AS fresh, v.held_at IS NOT NULL AS held, v.first_use_at IS NOT NULL AND v.proven_at IS NULL AND v.confirmed_by IS NULL AS unproven, a.usable,
         EXISTS (SELECT 1 FROM asset_versions o WHERE o.org_id=v.org_id AND o.asset_id=v.asset_id AND o.revision<v.revision AND o.verified_at IS NOT NULL) AS better,
         EXISTS (SELECT 1 FROM feedback f JOIN uses u USING (org_id,use_id) WHERE f.org_id=v.org_id AND f.outcome='worked' AND f.created_at>$4 AND f.author_id<>v.author_id AND NOT u.trial AND u.ref_type='asset' AND u.ref_id=v.asset_id AND u.ref_rev=v.revision) AS helped
       FROM asset_versions v JOIN asset_access($1,$2,$3) a USING (asset_id,revision) WHERE v.org_id=app_org() AND v.status='verified' AND a.can_see AND ($2 OR v.scope='org') ORDER BY v.verified_at DESC, v.asset_id, v.revision DESC`, [...accessParams(ctx), since])

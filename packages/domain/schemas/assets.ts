@@ -5,7 +5,7 @@ import { opinionFields } from './capabilities.ts'
 import { inPassing } from './identity.ts'
 
 const kind = oneOf(...KINDS), versionStatus = oneOf('draft', 'candidate', 'verified', 'suspended', 'retired'), audience = describe(oneOf('org', 'restricted', 'callable'), 'callable: everybody finds it with its inputs and outputs, and only maintainers and reviewers read the steps.')
-const level = describe(oneOf('unverified', 'not_yet_approved', 'new_unproven', 'proven_by_use', 'recorded', 'independent_human_review'), 'How well this is supported. new_unproven: a colleague kept it and nobody has checked it yet, so take it only as a hint and never call it approved. proven_by_use: two colleagues used it and said that it worked, and nobody has checked it point by point. recorded: approved, but no independent human review of this version alone that still stands.')
+const level = describe(oneOf('unverified', 'not_yet_approved', 'new_unproven', 'confirmed_by_keeper', 'proven_by_use', 'recorded', 'independent_human_review'), 'How well this is supported. new_unproven: a colleague kept it and nobody has checked it yet, so take it only as a hint and never call it approved. confirmed_by_keeper: whoever looks after it confirmed it and answers for it, and no second person checked it: follow it, and say so when you use it. proven_by_use: two colleagues used it and said that it worked, and nobody has checked it point by point. recorded: approved, but no independent human review of this version alone that still stands.')
 const reason = describe(str, 'Maintainers and owners only: why it is not usable, such as license_expired, not_effective_yet, review_contested or newer_version_suspended.')
 const author = describe(nullable(str), 'null: you may still review it. The author is shown after your own review.'), usable = describe(bool, 'false: do not start using it or recommend it.')
 const until = describe(nullable(str), 'The earliest end of the license, the content or the resource; null: no end.')
@@ -121,7 +121,7 @@ export const assetSchemas: Record<string, OpDoc> = {
     example: { input: { intent_id: 'intent_demo' }, data: { intent_id: 'intent_demo', status: 'cancelled', material_erased: true } },
   },
   commit_share: {
-    output: obj({ submission_id: str, status: describe(oneOf('submitted', 'in_use', 'proven', 'accepted', 'approved', 'returned', 'rejected', 'withdrawn'), 'in_use: colleagues can use it now, as a new method that nobody has checked. submitted while it waits for a decision. When the call is repeated later: what became of it.'), kind, asset_id: str, base_revision: count, audience, digest: str, submitted_at: time, notice: str }, { next, ref: describe(ref, 'The version that came of it.'), reason: describe(str, 'Why it was decided so, in the words of whoever decided.'), stopped: describe(ref, 'The version that it corrects, which nobody can use any more.'), corrected_kind: describe(kind, 'It was sent back because it is of this kind.'), offer }),
+    output: obj({ submission_id: str, status: describe(oneOf('submitted', 'in_use', 'proven', 'accepted', 'approved', 'returned', 'rejected', 'withdrawn'), 'in_use: colleagues can use it now, as a new method that nobody has checked, or with confirmed_by in force. submitted while it waits for a decision. When the call is repeated later: what became of it.'), kind, asset_id: str, base_revision: count, audience, digest: str, submitted_at: time, notice: str }, { next, ref: describe(ref, 'The version that came of it.'), confirmed_by: describe(oneOf('you', 'maintainer'), 'It is in force on the word of whoever looks after it: this person, or the maintainer who took up their proposal.'), reason: describe(str, 'Why it was decided so, in the words of whoever decided.'), stopped: describe(ref, 'The version that it corrects, which nobody can use any more.'), corrected_kind: describe(kind, 'It was sent back because it is of this kind.'), offer }),
     example: { input: { intent_id: 'intent_demo' }, data: { submission_id: 'sub_demo', status: 'submitted', kind: 'skill', asset_id: 'skill', base_revision: 1, audience: 'org', digest: 'a'.repeat(64), submitted_at: '2026-12-24T08:05:00.000Z', notice: '已提交给审核人，还没有成为组织版本。', next: '现在等维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：https://api.a2a.fun/do/proposal/sub_demo' } },
   },
   list_submissions: { output: obj({ items: arr(obj(heading)) }, { previews: describe(arr(obj({ intent_id: str, action: str, state: oneOf('waiting', 'agreed', 'submitted', 'done', 'refused', 'expired', 'cancelled'), title: nullable(str), expires_at: time }, { confirm_url: str, submission_id: str, replaced_by: describe(str, 'Only if cancelled: the newer preview of the same thing that has its place. That one needs a yes of its own.') })),
@@ -143,12 +143,12 @@ export const assetSchemas: Record<string, OpDoc> = {
     example: { input: { submission_id: 'sub_demo', expected_version: 1, decision: 'accept', reason: '方法清楚，已核对样本。' }, data: { submission_id: 'sub_demo', status: 'accepted', version: 2, corrected_kind: null, ref: 'skill@2', version_status: 'candidate', conflicts: [], notice: '已成为候选版本，通过独立真人复验后才能推荐。', next: '请一位没有参与制作的同事真正试用后检查，再由维护人批准：https://api.a2a.fun/do/version/skill@2' } },
   },
   resume_held_version: {
-    output: obj({ ref, status: is('in_use'), notice: str }),
-    example: { input: { ref: 'skill@1', reason: '重新核对过三个样本，方法没有错。' }, data: { ref: 'skill@1', status: 'in_use', notice: '同事现在又能找到它。它仍然标为新方法，要重新验证。' } },
+    output: obj({ ref, status: is('in_use'), confirmed: bool, notice: str }),
+    example: { input: { ref: 'skill@1', reason: '重新核对过三个样本，方法没有错。' }, data: { ref: 'skill@1', status: 'in_use', confirmed: false, notice: '同事现在又能找到它。它仍然标为新方法，要重新验证。' } },
   },
   start_use: {
-    output: obj({ ref, status: is('in_use'), notice: str }),
-    example: { input: { ref: 'skill@1' }, data: { ref: 'skill@1', status: 'in_use', notice: '同事现在就能用。它标为新方法，还没有经过验证。' } },
+    output: obj({ ref, status: is('in_use'), confirmed: describe(bool, 'true: in force on the word of whoever looks after it. false: a new method that nobody has checked.'), notice: str }),
+    example: { input: { ref: 'skill@1' }, data: { ref: 'skill@1', status: 'in_use', confirmed: false, notice: '同事现在就能用。它标为新方法，还没有经过验证。' } },
   },
   prepare_approval: {
     output: confirmation,

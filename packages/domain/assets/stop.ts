@@ -14,7 +14,7 @@ import { closeness } from './rank.ts'
 
 /** Of these nobody but a maintainer learns more than that it was stopped, and no correction takes their place at once. */
 export const UNTOLD = ['leaked_content', 'rights_problem']
-export const WHY = { type: 'string', minLength: 2, maxLength: 200, description: 'What is wrong with it, in one sentence for colleagues that the person saw first. No names.' }
+export const WHY = { type: 'string', minLength: 2, maxLength: 200, description: 'What is wrong or has changed, in one sentence for colleagues that the person saw first. No names.' }
 /** One line, as it is shown. */
 export const oneLine = (ctx: Ctx, why: string): string => { const line = why.replace(/\s+/g, ' ').trim(); refuseUnsafe(ctx, { why: line }); return line.length < 2 ? fail('INVALID', '请用一句话写明哪里不对。', { field: 'why' }) : line }
 
@@ -36,14 +36,16 @@ export async function stopVersion(ctx: Ctx, id: string, revision: number, reason
   await settleDoubt(ctx, id, revision)
   await ctx.audit('version.suspended', ref, { reason })
 }
-/** Whether the person wrote it and nobody ever approved it: what they put in use they may end. */
-export const ownOrdinary = (ctx: Ctx, v: Row): boolean => v['author_id'] === ctx.user.id && !!v['first_use_at']
+/** Whether the person wrote it and nobody else ever approved or confirmed it: what they put in use they may end. */
+export const ownOrdinary = (ctx: Ctx, v: Row): boolean => v['author_id'] === ctx.user.id && !!v['first_use_at'] && (!v['confirmed_by'] || v['confirmed_by'] === ctx.user.id)
 export const mayStop = (ctx: Ctx, v: Row): boolean => isKeeper(ctx) || ownOrdinary(ctx, v)
 
 const NO_WAY_BACK = '这个旧版本不能恢复：它不在使用中，或者是因为别的原因停用的。'
 /** Whether this person may bring `v` back once everything newer is stopped. `newer`: those that were in force. */
 async function mayReturn(ctx: Ctx, v: Row, newer: Row[]): Promise<boolean> {
   // One's own ordinary method, after nothing but one's own versions that one stopped oneself. What a colleague stopped, or approved, takes somebody else.
+  // Whoever confirmed the newer one alone takes only that back: the one before was approved, or confirmed by whoever looked after it.
+  if ((!v['first_use_at'] || v['confirmed_by']) && newer.every((n) => n['confirmed_by'] === ctx.user.id && n['actor'] === ctx.user.id) && await maintains(ctx, 'asset', v['asset_id'])) return true
   if (ownOrdinary(ctx, v)) return newer.every((n) => n['first_use_at'] && n['author_id'] === ctx.user.id && n['actor'] === ctx.user.id)
   return await maintains(ctx, 'asset', v['asset_id']) && !(await authorsOf(ctx.tx, [{ type: 'asset', id: v['asset_id'], revision: v['revision'] }])).has(ctx.user.id)
 }
@@ -61,7 +63,7 @@ export async function goBack(ctx: Ctx, id: string, from: number, target: string,
   // Stopping goes on during a pause; putting something in use does not.
   await refuseWhenPaused(ctx.tx, ctx.org.id, '组织已暂停写入，目前只能停用，不能恢复旧版本。')
   const { to, v, swapped } = await returnable(ctx, id, from, target)
-  const newer = await ctx.tx.rows(`SELECT v.revision, v.first_use_at, v.author_id, z.actor FROM asset_versions v LEFT JOIN ${LAST} ON true WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision>$2 AND v.status='suspended' AND v.verified_at IS NOT NULL`, [id, to.revision])
+  const newer = await ctx.tx.rows(`SELECT v.revision, v.first_use_at, v.confirmed_by, v.author_id, z.actor FROM asset_versions v LEFT JOIN ${LAST} ON true WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision>$2 AND v.status='suspended' AND v.verified_at IS NOT NULL`, [id, to.revision])
   if (!newer.length) return fail('PRECONDITION', NO_WAY_BACK)
   if (!await mayReturn(ctx, v, newer)) return fail('FORBIDDEN', '恢复这个旧版本，要由没有参与制作的维护人决定。')
   // Counted anew: what was said before it was replaced does not prove it now.

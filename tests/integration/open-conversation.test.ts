@@ -30,7 +30,7 @@ const OLD_WORK = lines('record_follow_up', '.issue_id may be missing', '.status 
 /** Asks for a confirmation since an owner may take over what another looks after. Only sessions of the Companion have it, which hands on no descriptions to the client. */
 const ASKS_NOW = lines('assign_maintainer', '.type may be missing', '.id may be missing', '.maintainer may be missing')
 /** Since ordinary methods work before anybody approved them. The everyday list has no output schemas, so only clients that keep the full list and check it hold these. */
-const FIRST_USE = [...lines('commit_share', '.status may be "in_use"', '.status may be "proven"'), ...['get_version .evidence_level', 'search_assets .items[].evidence_level'].flatMap((k) => ['new_unproven', 'proven_by_use'].map((x) => `${k} may be "${x}"`)),
+const FIRST_USE = [...lines('commit_share', '.status may be "in_use"', '.status may be "proven"'), ...['get_version .evidence_level', 'search_assets .items[].evidence_level'].flatMap((k) => ['new_unproven', 'confirmed_by_keeper', 'proven_by_use'].map((x) => `${k} may be "${x}"`)),
   ...lines('prepare_share', '.status may be "yes_in_chat"'), ...lines('propose_change', '.status may be "yes_in_chat"', '.confirm_url may be missing')]
 /** These end something for good and ask the person since then. */
 const ASKS_FIRST = [...lines('suspend_version', '.status may be "confirmation_required"', '.ref may be missing'), ...lines('set_connector_state', '.status may be "confirmation_required"', '.connector_id may be missing'), ...lines('mark_contamination', '.arm may be missing', '.contaminated may be missing', '.opportunity_id may be missing')]

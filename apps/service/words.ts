@@ -14,7 +14,7 @@ const own = <T,>(o: Record<string, T>, k: string): T | undefined => (Object.hasO
 /** Names of fields: by our code where one Chinese word stands for two English ones, else by the Chinese label. */
 export const HEADINGS: Record<string, string> = {
   业务连接: 'Business connection',
-  停用原因: 'Reason for stopping', 告诉同事: 'What colleagues are told', 恢复版本: 'Version to go back to', 恢复标题: 'Its title', 同时停用: 'Stops at the same time', '旧的错在哪里（同事会看到）': 'What is wrong with the old one (colleagues see this)', 来源依据: 'What it rests on', 什么时候能用: 'When it can be used', 未处理的记录: 'Records not handled yet', 试点任务: 'Pilot task',
+  停用原因: 'Reason for stopping', 告诉同事: 'What colleagues are told', 恢复版本: 'Version to go back to', 恢复标题: 'Its title', 同时停用: 'Stops at the same time', '为什么停用旧的（同事会看到）': 'Why the old one stops (colleagues see this)', 来源依据: 'What it rests on', 什么时候能用: 'When it can be used', 未处理的记录: 'Records not handled yet', 试点任务: 'Pilot task',
   自动补上的: 'Filled in for you', 标题: 'Title', 类型: 'Type', 正文: 'Body', 补充信息: 'More details', 可见范围: 'Who can see it', 范围: 'Scope', 许可编号: 'License ID', 许可: 'License', 允许导出: 'Export allowed', 基线版本: 'Base version', 版本: 'Version', 标识: 'ID', 能力: 'Capability', 差异: 'Differences',
   新增: 'Added', 删除: 'Removed', 修改: 'Changed', 适用范围: 'Applies to', 任务类型: 'Kind of work', 语言: 'Languages', 市场: 'Markets', 搜索词: 'Search words', 用途: 'Purpose', 有效期至: 'Valid until', 生效时间: 'Valid from', 到期时间: 'Expires', 名称: 'Name', 组织名称: 'Organization name', 组织: 'Organization',
   邮箱: 'Email', 收件人邮箱: 'Recipient email', 收件人: 'Recipient', 权限: 'Permissions', 理由: 'Reason', 操作: 'Action', 内容摘要: 'Content digest', 输入: 'Input', 步骤: 'Steps', 输出: 'Output', 原来推荐的版本: 'Version recommended before', 目标: 'Target', 适用环境: 'For environments', 来源: 'Source', 所依据的版本: 'Version it rests on', 已停用的新版本: 'Newer version that was suspended', 项目: 'Project', 字段: 'Fields',
@@ -59,6 +59,7 @@ export const SAYS: Record<string, string> = {
   '权利有问题': 'A problem with the rights',
   '内容有错': 'The content is wrong',
   '内容泄露': 'Content was leaked',
+  '确认后马上生效。同事会看到：由负责人本人确认，没有第二个人检查过。有人说不对，就自动暂停，等负责人看过。合同和对客户的承诺不要这样确认，请先交给另一位维护人批准。': 'It is in force at once after your yes. Colleagues see that whoever looks after it confirmed it and that no second person checked it. If somebody says that it is wrong, it is held until whoever looks after it has looked. Do not confirm contracts or promises to customers in this way. Have another maintainer approve them first.',
   '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。': 'After your yes, colleagues can use it at once. It is marked as “new, not yet verified”. It becomes “proven” only when two colleagues used it and said that it worked. If somebody says that it is wrong, it is held automatically. Do not keep official things such as prices, contracts and company rules in this way. Have a maintainer approve them first.',
   '组织里的所有成员': 'Everybody in the organization',
   '确认后立即停用，所有人都不能再使用它。已经拿到的副本收不回来。': 'After your yes it stops at once, and nobody can use it any more. Copies that people already have cannot be called back.',

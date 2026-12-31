@@ -59,7 +59,7 @@ const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; e
       [ctx.org.id, id, m.type, m.id, m.revision, ctx.user.id, ctx.connection.id, ctx.connection.clientKind, i.env_id ?? null, i.task_alias, i.purpose, d?.project ?? null, d?.delivery_id ?? null, d?.revision ?? null, ctx.now, !!trial, repeat ?? null])
     if (d) await linkUses(ctx.tx, d)
     if (!i.explicit) await ctx.audit('use.automatic', `use:${id}`)      // recorded under the standing agreement, not on request
-    const checks = await checksOf(ctx.tx, m), fresh = !trial && m.type === 'asset' && !!await ctx.tx.one('SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND first_use_at IS NOT NULL AND proven_at IS NULL AND author_id<>$3', [m.id, m.revision, ctx.user.id])
+    const checks = await checksOf(ctx.tx, m), fresh = !trial && m.type === 'asset' && !!await ctx.tx.one('SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND first_use_at IS NOT NULL AND confirmed_by IS NULL AND proven_at IS NULL AND author_id<>$3', [m.id, m.revision, ctx.user.id])
     // Whether the delivery exists is not the caller's to learn by guessing ids.
     return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, trial: !!trial, ...(repeat ? { possible_repeat_of: repeat } : {}), checks_to_record: checks,
       note: [trial ? '已登记为试用。这个版本批准之前，不计入复用。' : '已登记采用。是否合格以业务验收和独立评审为准。', ...(against ? [against.notice] : []), ...(fresh ? ['这是新方法，还没有经过验证。工作做完后，请用一句话问本人这次合不合用，再用 give_feedback 的 outcome 告诉 A2A。本人没有回答就算了。'] : []), '日常登记不会自动进入试点复用率，只有事先登记的任务才计入。', ...(checks.length ? [`有 ${checks.length} 项人工检查还没有记录，确认后请逐项登记。`] : [])].join('') }
