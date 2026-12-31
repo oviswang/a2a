@@ -16,6 +16,26 @@ test('the texts say where our own words stand in an answer, and which language t
   for (const text of [COMPANION.auto, COMPANION.ask, COMPANION.updated]) { assert.match(text, /Only those directly under data\./); assert.match(text, /Speak the person's language\./) }
 })
 
+test('an offer to keep something has two reasons, comes once, and never after a no; private or passing things are not offered, and with lookup off nothing is', () => {
+  for (const text of [INSTRUCTIONS.auto, COMPANION.auto]) {
+    const [rule, stop] = ['3', '4'].map((n) => new RegExp(`^${n}\\. .*$`, 'm').exec(text)![0]) as [string, string]
+    assert.match(rule, /After a correction by the person that colleagues need too, or proven steps reused on purpose, offer once at the end to keep what it adds to the method you used, or a new one, for the organization/); assert.match(rule, /Only after a yes call prepare_share/); assert.match(rule, /After a no, never again without a new fact\./)
+    assert.match(stop, /"Private" or "Not this time": call nothing for this work\./)
+  }
+  const { description } = allOps.find((o) => o.name === 'prepare_share')!; assert.ok(description.length <= 1000)
+  assert.match(description, /after a correction colleagues need too or proven steps reused on purpose; never a one-time exception, one customer’s wish, somebody’s promise or anything private\./)
+  for (const text of [INSTRUCTIONS.ask, INSTRUCTIONS.none, COMPANION.ask, COMPANION.updated]) assert.doesNotMatch(text, /\boffer\b/)
+  // What is there already is found by the agent, before the person is asked anything.
+  assert.match(description, /Never offer what the method you used says already; what adds to it is a change of it: asset_id, latest base_revision/)
+  // Neither says that the service hears or keeps anything by itself: the agent does the work, and the person decides.
+  for (const text of [...Object.values(INSTRUCTIONS), ...Object.values(COMPANION) as string[], description]) assert.doesNotMatch(text, /automatically (?:keeps?|saves?|stores?|learns?)|listens?|remembers?|watches/i)
+})
+
+test('short is not cryptic: a category is shown as an example, and with the Companion every state says how the organization is chosen', () => {
+  for (const text of [INSTRUCTIONS.auto, COMPANION.auto]) assert.match(text, /A category is a code like subtitle_check\./)
+  for (const text of [COMPANION.auto, COMPANION.ask, COMPANION.updated]) assert.match(text, /Never choose an organization for the person, even if a project matches: call select_org with the one they named\./)
+})
+
 const TRIALS = ['request_adaptation_eval', 'reserve_eval_run', 'record_eval_run', 'reconcile_eval_cost']
 test('while the service allows no real evaluation, what only refuses then is not offered', () => {
   const box = toolbox(allOps, 'https://api.example.test'), names = (r: any) => [...r.matches, ...r.others].map((x: any) => x.name).concat(r.done_by_the_person.tools, r.not_on_this_connection.tools)

@@ -9,7 +9,7 @@ import type { Row } from '#core/db.ts'
 import { daySql, formatRef, parseRef } from '#core/util.ts'
 import { accessParams, isKeeper } from './access.ts'
 import { offered } from './assets/caution.ts'
-import { languageCovers, languageTag, likelyLanguage, sameLanguage } from './assets/language-tags.ts'
+import { countryOfSeveral, languageCovers, languageTag, likelyLanguage, sameLanguage } from './assets/language-tags.ts'
 
 /** `decided` is how the answers call it. It is kept as no_conclusion with a mark of its own (migration 056), which record() writes and eventsOf() reads. */
 export type Outcome = 'already_answered' | 'other_name' | 'condition_corrected' | 'conflict' | 'no_conclusion' | 'decided'
@@ -27,8 +27,8 @@ export const HELD_BY = `(SELECT m.user_id FROM memberships m WHERE m.org_id=q.or
 export const inOrder = (ctx: Ctx): Promise<void> => ctx.tx.lock(`questions:${ctx.org.id}`)
 
 export const nobodyThere = async (ctx: Ctx, audience: string): Promise<boolean> => !await ctx.tx.one(`SELECT 1 FROM memberships m WHERE m.org_id=app_org() AND m.user_id<>$1 AND ${KEEPS('$2::text')} LIMIT 1`, [ctx.user.id, audience])
-export const record = (ctx: Ctx, ids: string[], action: string, more: { outcome?: string | undefined; ref?: string | undefined; text?: string | undefined } = {}): Promise<number> => ctx.tx.run(
-  `INSERT INTO question_events(org_id,question_id,actor_id,action,outcome,ref,text,at,by_chat,this_matter_only) SELECT app_org(),id,$2,$3,$4,$5,$6,$7,$8,$9 FROM unnest($1::text[]) AS n(id)`, [ids, ctx.user.id, action, more.outcome === 'decided' ? 'no_conclusion' : more.outcome ?? null, more.ref ?? null, more.text ?? null, ctx.now, !!ctx.inChat, more.outcome === 'decided'])
+export const record = (ctx: Ctx, ids: string[], action: string, more: { outcome?: string | undefined; ref?: string | undefined; text?: string | undefined; /** The text is that of the version in `ref`. */ quotes?: boolean | undefined } = {}): Promise<number> => ctx.tx.run(
+  `INSERT INTO question_events(org_id,question_id,actor_id,action,outcome,ref,text,at,by_chat,this_matter_only,from_version) SELECT app_org(),id,$2,$3,$4,$5,$6,$7,$8,$9,$10 FROM unnest($1::text[]) AS n(id)`, [ids, ctx.user.id, action, more.outcome === 'decided' ? 'no_conclusion' : more.outcome ?? null, more.ref ?? null, more.text ?? null, ctx.now, !!ctx.inChat, more.outcome === 'decided', !!more.quotes])
 /** Its lines, oldest first. `mine`: the asker wrote it. */
 export const eventsOf = (ctx: Ctx, ids: string[]): Promise<Row[]> => ctx.tx.rows(`SELECT e.*, CASE WHEN e.this_matter_only THEN 'decided' ELSE e.outcome END AS outcome, e.actor_id=q.asker_id AS mine FROM question_events e JOIN questions q USING (org_id,question_id) WHERE e.org_id=app_org() AND e.question_id=ANY($1) ORDER BY e.id`, [ids])
 /** Keepers read the day, and within it any order: the moment could be held against what somebody was seen doing just then. */
@@ -61,6 +61,7 @@ export const limitsFor = (h: Holds, qs: Asks[]): string[] => [
 /** Codes of languages only: a name such as Japanese, two codes in one or the code of a country would never be found to fit anything. */
 export function refuseNoLanguage(s: string): void {
   const likely = likelyLanguage(s); if (likely === languageTag(s)) return
+  if (countryOfSeveral(s)) fail('INVALID', `language 里的“${s.trim()}”是国家或地区的代码，不是语言。请写材料用的语言，例如 zh、en 或 ms。`)
   if (likely) fail('INVALID', `language 里的“${s.trim()}”不是要写的语言代码，应该是“${likely}”。请核对以后再试。`)
   fail('INVALID', 'language 请只写一个语言代码，例如 zh 或 ja。涉及几种语言的问题，请分开留下。')
 }

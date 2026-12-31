@@ -125,11 +125,20 @@ test('four to six that fit get their cards, and the condition that nobody named 
   await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); const own = await w.connect('zhou', 'codex', { singleOrg: 'studio', autoLookup: true }); assert.equal('narrow_by' in await own.call('suggest_assets', { task_kind: KIND, in_progress_ref: 'jar1@1' }), false)
 })
 
-test('where the organization chose one, or one was verified in the environment, nothing is left to be told apart', async () => {
-  for (const n of [6, 8]) for (const how of [{ chosen: true }, { env: 'env-1' }]) for (const languages of [['*'], null]) {
-    const w = await world(), s = await someone(w); await file(w, alike(n).map((m, k) => ({ ...m, languages: languages ?? [['en', 'ja', 'zh'][k % 3]!] }))); await rests(w, 'cap', 'jar3', how)
-    const r = await ask(s, how.env ? { env_id: how.env } : {}), what = JSON.stringify([n, how, languages]); if (n > 6 || how.env) assert.ok(cards(r).includes('jar3'), what)
-    assert.equal('narrow_by' in r, false, what)
+test('where the organization chose one that holds for whatever was not named, or one was verified in the environment, nothing is left to be told apart', async () => {
+  for (const n of [6, 8]) for (const how of [{ chosen: true }, { env: 'env-1' }]) for (const own of [['*'], ['en']]) {
+    const w = await world(), s = await someone(w); await file(w, alike(n).map((m, k) => ({ ...m, languages: k === 3 ? own : [['en', 'ja', 'zh'][k % 3]!] }))); await rests(w, 'cap', 'jar3', how)
+    const r = await ask(s, how.env ? { env_id: how.env } : {}), what = JSON.stringify([n, how, own]); if (n > 6 || how.env) assert.ok(cards(r).includes('jar3'), what)
+    // One that is only for English settles nothing for whoever did not say the language.
+    if (own[0] === '*') assert.equal('narrow_by' in r, false, what); else { assert.deepEqual(by(r), { language: ['en', 'ja', 'zh'] }, what); assert.match(r['narrow_by'].how, /^If the limits of the card do not fit/, what); assert.ok(cards(await ask(s, { language: 'zh', ...(how.env ? { env_id: how.env } : {}) })).every((x) => ['jar2', 'jar5'].includes(x)), what) }
+    assert.equal('narrow_by' in await ask(s, { language: 'en', ...(how.env ? { env_id: how.env } : {}) }), false, `${what}: the language was named`)
+  }
+})
+
+test('a default that holds none of these methods, only a fact, settles nothing among them', async () => {
+  for (const n of [6, 8]) {
+    const w = await world(), s = await someone(w); await file(w, [...alike(n).map((m, k) => ({ ...m, languages: [['en', 'ja', 'zh'][k % 3]!] })), { id: 'fact', title: 'Jars have a deposit', kinds: [KIND], kind: 'knowledge' }]); await rests(w, 'cap', 'fact', { chosen: true })
+    const r = await ask(s); assert.deepEqual(by(r), { language: ['en', 'ja', 'zh'] }, String(n)); if (n > 6) { assert.deepEqual(cards(r), ['fact']); assert.match(r['narrow_by'].how, /^This tells them apart/, 'the card is about none of them') }
   }
 })
 
@@ -153,8 +162,8 @@ test('news and titles have their room first, in a budget that was named, and wha
     }
     const whole = await ask(s); assert.deepEqual([ids(whole).filter((x) => x.startsWith('jar')).length, by(whole)], [8, markets ? { market: ['jp', 'sg', 'th', 'vn'] } : {}], 'without a budget there is room for both')
   }
-  // Too many of them to show all: no title gives way.
-  const w = await world(), s = await someone(w); await file(w, Array.from({ length: 95 }, (_, n) => ({ id: `far-away-${n}`, title: `Label the jars for the shop at the corner of street number ${n}`, kinds: [KIND], markets: [['SG', 'TH', 'JP', 'VN'][n % 4]!] }))); const r = await ask(s); assert.deepEqual([ids(r).length, 'narrow_by' in r], [60, false])
+  // Too many of them to show all: a few of their titles give way to a short form of it.
+  const w = await world(), s = await someone(w); await file(w, Array.from({ length: 95 }, (_, n) => ({ id: `far-away-${n}`, title: `Label the jars for the shop at the corner of street number ${n}`, kinds: [KIND], markets: [['SG', 'TH', 'JP', 'VN'][n % 4]!] }))); const r = await ask(s); assert.deepEqual([ids(r).length >= 56, r['titles'].more, by(r)], [true, true, { market: ['jp', 'sg', 'th', 'vn'] }], `${ids(r).length} instead of 60`)
   // And what waits for the person is told where it was told before.
   const lin = await w.connect('lin', 'codex', { singleOrg: 'studio' }), mei = await w.session('mei', 'codex', 'studio'); await submit(lin, share('skill', { export_allowed: false, origin: undefined })); await file(w, alike(8, { kinds: ['lid_label'] }, 'lid'))
   for (const budget_tokens of [500, 700]) { await w.sql('DELETE FROM attention_told'); const m = await ask(mei, { budget_tokens }, 'lid_label'); assert.equal(m['attention']?.proposals, 1, String(budget_tokens)) }
@@ -171,7 +180,32 @@ test('many languages with each of many methods do not hold up everybody else: ev
   const w = await world(), s = await someone(w), codes = Array.from({ length: 60 }, (_, n) => `${'abcdef'[n % 6]}${'abcdefghij'[Math.floor(n / 6)]}`)
   await file(w, Array.from({ length: 120 }, (_, n) => ({ id: `t${n}`, title: `${n}`, kinds: [KIND], languages: Array.from({ length: 20 }, (_, k) => codes[(n * 7 + k * 3) % 60]!) })))
   const Real = Intl.Locale, open = Intl as { Locale: unknown }; let read = 0; open.Locale = class extends Real { constructor(...a: ConstructorParameters<typeof Real>) { super(...a); read++ } }
-  try { const r = await ask(s); assert.equal(ids(r).length > 30, true); assert.ok(read <= 300, `${read} names of languages read`) } finally { open.Locale = Real }
+  try {
+    const r = await ask(s); assert.equal(ids(r).length > 30, true); assert.ok(read <= 300, `${read} names of languages read`)
+    read = 0; await ask(s, { language: codes[0]! }); assert.ok(read <= 300, `${read} names of languages read with one given`)
+  } finally { open.Locale = Real }
+})
+
+test('at every size at which their own titles do not all fit, what tells them apart is there, for the room of a few titles, and one further call brings the cards, or the titles of the few that are left', async () => {
+  const w = await world(), s = await someone(w), codes = Array.from({ length: 20 }, (_, n) => `M${'ABCDEFGHIJKLMNOPQRST'[n]}`); let had = 0
+  for (const [n, were] of [[50, 48], [60, 48], [80, 48], [95, 48], [140, 48]] as const) {      // `were`: as many titles as before there was a word about conditions (counted then)
+    await file(w, Array.from({ length: n - had }, (_, k) => ({ id: `jar${had + k}`, title: `玻璃罐标签的写法与核对要点，第 ${had + k} 号货架`, kinds: [KIND], markets: [codes[(had + k) % 20]!], languages: [['en', 'ja'][(had + k) % 2]!] }))); had = n
+    const r = await ask(s), size = estimateTokens(JSON.stringify(r)); assert.deepEqual(Object.keys(by(r) ?? {}), ['market'], `${n}`); assert.equal(by(r)!['market'].length, 20); assert.match(r['narrow_by'].how, /call once more[^]*true for this work[^]*language[^]*ask the person[^]*only if/i)
+    assert.ok(ids(r).length >= were - 3 && r['titles'].more && size <= 2000, `${n}: ${ids(r).length} titles, ${size}`); const then = await ask(s, { market: 'MC' }); if (n < 140) assert.equal(then.cards.length, 3); else assert.equal(ids(then).filter((x) => x.startsWith('jar')).length, 7, 'more than six: the titles of all of them')
+  }
+  // Nothing tells them apart, and not all of them are listed: where to look is said, for one or two titles.
+  const o = await world(), z = await someone(o); await file(o, Array.from({ length: 70 }, (_, k) => ({ id: `jar${k}`, title: `玻璃罐标签的写法与核对要点，第 ${k} 号货架`, kinds: [KIND] }))); const r = await ask(z)
+  assert.deepEqual(by(r), {}); assert.match(r['narrow_by'].how, /tells these apart[^]*search_assets/); assert.ok(ids(r).length >= 47, String(ids(r).length))
+})
+
+test('whether a list is only a sample is decided by the room there is without this: it costs a few titles of other work and never most of them', async () => {
+  const w = await world(), s = await someone(w); await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio'; END $$`)
+  await file(w, alike(8).map((m, n) => ({ ...m, markets: [['SG', 'TH', 'JP', 'VN'][n % 4]!] }))); let had = 0
+  // As many titles as before there was a word about conditions (counted then): all that fit, and from more than three times as many on the sample of 30 besides its own.
+  for (const [n, were] of [[60, 68], [280, 105], [300, 105], [310, 38], [360, 38]] as const) {
+    await file(w, Array.from({ length: n - had }, (_, k) => ({ id: `o${had + k}`, title: `Something else to do here, number ${had + k}`, kinds: [`other_work_${(had + k) % 12}`] }))); had = n
+    const r = await ask(s), shown = ids(r).length; assert.ok(by(r)!['market'], String(n)); assert.ok(shown <= were && shown >= were - (were > 100 ? 9 : 0), `${n} others: ${shown} titles instead of ${were}`)
+  }
 })
 
 test('get_version says so only of kinds that settle something, and never of a version that a newer one replaced', async () => {
@@ -180,6 +214,15 @@ test('get_version says so only of kinds that settle something, and never of a ve
   assert.deepEqual(said, ['knowledge', 'skill', 'workflow', 'judgment', 'decision'])
   await put(w, 'price@1', { kind: 'knowledge' }); assert.ok((await read('price@1'))['settled']); await put(w, 'price@2', { kind: 'knowledge' })
   const old = await read('price@1'); assert.deepEqual([old['usable'], old['newer_version'].ref, 'settled' in old], [true, 'price@2', false]); assert.ok((await read('price@2'))['settled'])
+  // The same where the replacement is another record: by the link that says so, while this person may use it, or a later version of it.
+  const says = async (ref: string): Promise<boolean> => 'settled' in await read(ref), status = (ref: string, to: string) => w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='${to}' WHERE asset_id||'@'||revision='${ref}'; END $$`)
+  for (const id of ['fee-old', 'fee-mid', 'fee-new']) await put(w, `${id}@1`, { kind: 'knowledge' }); assert.equal(await says('fee-old@1'), true)
+  await join(w, 'fee-mid@1', 'fee-old@1', 'supersedes'); assert.deepEqual([await says('fee-old@1'), await says('fee-mid@1')], [false, true])
+  await status('fee-mid@1', 'suspended'); assert.equal(await says('fee-old@1'), true, 'what replaced it was stopped')
+  await join(w, 'fee-new@1', 'fee-mid@1', 'supersedes'); assert.equal(await says('fee-old@1'), false, 'and was replaced itself')
+  await status('fee-new@1', 'suspended'); await put(w, 'fee-new@2', { kind: 'knowledge' }); assert.equal(await says('fee-old@1'), false, 'a later version of the replacement')
+  await put(w, 'rent@1', { kind: 'knowledge' }); await put(w, 'rent-few@1', { kind: 'knowledge', scope: 'restricted' }); await join(w, 'rent-few@1', 'rent@1', 'supersedes'); assert.equal(await says('rent@1'), true, 'nothing is told of what they may not see')
+  await put(w, 'rent-tried@1', { kind: 'knowledge', status: 'candidate' }); await join(w, 'rent-tried@1', 'rent@1', 'supersedes'); assert.equal(await says('rent@1'), true, 'still under review')
 })
 
 test('the description points to it, within its limit', () => { const { description } = getOp('suggest_assets')!; assert.match(description, /narrow_by/); assert.ok(description.length <= 1000, String(description.length)) })

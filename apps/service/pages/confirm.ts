@@ -204,7 +204,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   const asked = (res: Response, c: Confirmation): Html | false => {
     const lang = tagOf(res), t = inLang(res), a = c.preview?.['answers'] as Row | undefined; if (!a) return false
     const said = (x: unknown): Html => html`<p><span class="said">${theirs(String(x), lang)}</span></p>`, others = (a['together'] ?? []) as string[]
-    return html`<h2>${t('同事的问题', 'What a colleague asks')}</h2><div class="preview">${(a['question'] as string[]).map(said)}${!!others.length && html`<p class="muted">${t('一起答复的问题', 'Answered together with it')}</p>${others.map(said)}`}${describe(Object.fromEntries(['language', 'market', 'limits'].filter((k) => a[k]).map((k) => [k, a[k]])), '', lang)}</div>
+    return html`<h2>${t('同事的问题', 'What a colleague asks')}</h2><div class="preview">${(a['question'] as string[]).map(said)}${!!others.length && html`<p class="muted">${t('一起答复的问题', 'Answered together with it')}</p>${others.map(said)}`}${['language', 'market', 'limits'].some((k) => a[k]) && describe(Object.fromEntries(['language', 'market', 'limits'].filter((k) => a[k]).map((k) => [k, a[k]])), '', lang)}</div>
       <p class="note">${t(String(a['sent_to']), saying(String(a['sent_to'])))} ${t(String(a['becomes']), saying(String(a['becomes'])))}</p><h2>${t('答复，也是以后的规定', 'The answer, and the rule from now on')}</h2>`
   }
   /** One that works at once, to be read at a glance: what colleagues get to read stands open, and what holds for every such method is folded. */

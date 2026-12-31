@@ -168,3 +168,9 @@ test('an answer of the A2A.FUN team is told once, where it was told from, to who
   const both = (await look(await at('zhou'))).attention; assert.deepEqual([both.proposals, both.platform_replies], [1, 1]); assert.match(both.message, /你给 A2A\.FUN 团队的 1 份反馈有了答复。可以在这里处理：https:\/\/a2a\.test\/do$/, 'with something else, the page that has both')
   assert.doesNotMatch(JSON.stringify([news, both]), /第一件|第二件|团队写的说明|report_/)
 })
+test('whoever wrote a method that a colleague calls wrong hears of it with whatever they read next, in a field that the answer describes', async () => {
+  const w = await world({ useFirst: true }), [lin, zhou] = [await w.connect('lin', 'other', { singleOrg: 'studio' }), await w.connect('zhou', 'other', { singleOrg: 'studio' })]
+  const { ref } = await submit(lin, share('skill', { title: '窗帘量尺' })), { use_id } = await zhou.call('report_use', { ref, purpose: 'internal_production', task_alias: 'c1', explicit: true })
+  assert.equal((await zhou.call('give_feedback', { use_id, outcome: 'wrong', note: '应该取最小' })).method_now, 'held')
+  const { attention } = await lin.call('get_version', { ref: 'skill@1' }); assert.equal(attention.held, 1); assert.ok(attention.refs.includes(ref)); assert.match(attention.message, /有同事说 1 个方法不对，已经暂停，等你看看/)
+})

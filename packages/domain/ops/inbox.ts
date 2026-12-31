@@ -31,7 +31,8 @@ const AGAIN = { day: '你上次说还不能判断，现在到了你定的日子�
 const OTHERS = { day: (n: number) => `另外有 ${n} 次你上次说还不能判断，现在到了你定的日子，可以再看一次`, fix: (n: number) => `另外有 ${n} 次你上次说还不能判断，现在有了可以用的改正版，可以再看一次`, both: (n: number) => `另外有 ${n} 次你上次说还不能判断，现在到了你定的日子，也有了可以用的改正版，可以再看一次` }
 /** Many more than anybody can have waiting. Beyond it the answer says that it is not complete, instead of leaving something out without a word. */
 const MOST = 500, MOST_USES = 2000
-const HEARD = { answer: '你留下的问题有了答复', replaced: '你得到的答复已经不再有效，现在请用新的', ended: '你得到的答复已经不再有效，需要的话可以再问一次', newer: '你得到的答复后来有了新版本', again: '你得到的答复又可以用了，后来的版本已经停用' }
+const HEARD = { answer: '你留下的问题有了答复', replaced: '你得到的答复已经不再有效，现在请用新的', ended: '你得到的答复已经不再有效，需要的话可以再问一次', newer: '你得到的答复后来有了新版本', again: '你得到的答复又可以用了，后来的版本现在不能使用',
+  paused: '你得到的答复现在暂停，等负责人看过，请先不要使用', elsewhere: '你得到的答复现在暂停，等负责人看过，请先用另一版', resumed: '你得到的答复暂停过，现在又可以使用' }
 
 export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: boolean; marks: Marks }> {
   const me = ctx.user.id, w = await waitingFor(ctx, MOST), out: Item[] = [], marks: Marks = new Map(), at = (page: string) => doUrl(ctx.env, page)
@@ -113,7 +114,7 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
 const ONLY = '这里只有要由本人决定的事，不代表没有别的事。', NOTE = '限定内容请在网页查看。', theirs = (all: Item[]): Item[] => all.filter((x) => x.group !== 'waiting')
 const previews = async (ctx: Ctx): Promise<string[]> => (await ctx.tx.rows(`SELECT id FROM confirmations WHERE user_id=$1 AND org_id=app_org() AND status='pending' AND expires_at>$2 AND rights_epoch IS NOT DISTINCT FROM $3`, [ctx.user.id, ctx.now, ctx.org.rightsEpoch])).map((c) => c['id'] as string)
 const waitingOf = (all: Item[], marks: Marks, open: string[]): Waiting[] => [...all.flatMap((x) => keysOf(x).map((key) => ({ key, mark: marks.get(key)?.mark ?? 0, theirs: x.group === 'decide' }))), ...open.map((id) => ({ key: PREVIEW + id, mark: 0, theirs: false }))]
-const PREVIEW = 'preview:', REST = 'More is new than fits here. Call again now with scheduled:true and tell the rest as well, until has_more is false.', REST_STOPPED = 'More is new than fits here. Look through all of it with view:"all" and next_cursor.'
+const PREVIEW = 'preview:', REST = 'More is new than fits here. Call again now with scheduled:true and without a cursor, and tell the rest as well, until has_more is false.', REST_STOPPED = 'More is new than fits here. Look through all of it with view:"all" and next_cursor.'
 const LOST = 'Already told to you a moment ago. Only if that answer did not arrive, because the call failed or was cut off, call once more with scheduled:true and this cursor before you decide to say nothing. Otherwise say nothing of it.', EARLIER = ' earlier: the ones before it, each with its own cursor. The same goes for them.'
 /** The recurring look: what has come since the last one, or was changed by somebody else. Without anything new there is nothing to say. */
 async function look(ctx: Ctx, limit: number, cursor?: string): Promise<unknown> {
@@ -121,7 +122,7 @@ async function look(ctx: Ctx, limit: number, cursor?: string): Promise<unknown> 
   if (!t) return fail('INVALID', '这一次的内容已经不能再取。如果上一次的回答没有收到，请不带 scheduled 和 cursor 查看一次全部，告诉本人还有什么没处理。')
   const now = all.filter((x) => keysOf(x).some((k) => t.fresh.has(k))), n = [...t.fresh].filter((k) => k.startsWith(PREVIEW)).length
   const said = (x: Item): Item => (several.has(x) ? { ...x, why: several.get(x)!.say((k) => t.tell.has(k)) } : t.changed.has(keyOf(x)) && x.group !== 'decide' && marks.get(keyOf(x))?.mark ? { ...x, why: marks.get(keyOf(x))!.news } : t.open.has(keyOf(x)) ? { ...x, still_open: true } : x)
-  return { org: ctx.org.name, view: 'all', quiet: !now.length && !n, complete, total: complete ? now.length : null, counts: complete ? Object.fromEntries(ORDER.map((g) => [g, now.filter((x) => x.group === g).length])) : null,
+  return { org: ctx.org.name, view: 'all', quiet: !now.length && !n && !t.left, complete, total: complete ? now.length : null, counts: complete ? Object.fromEntries(ORDER.map((g) => [g, now.filter((x) => x.group === g).length])) : null,
     items: [false, true].flatMap((open) => now.filter((x) => keysOf(x).some((k) => t.tell.has(k)) && t.open.has(keyOf(x)) === open)).map(said), has_more: t.left > 0, ...(t.left ? { rest: t.kept ? REST : REST_STOPPED } : {}), ...(t.before ? { just_told: { ...t.before, how: LOST + (t.before.earlier ? EARLIER : '') } } : {}), ...(n ? { confirmations: { count: n, url: `${ctx.env.appOrigin}/confirm` } } : {}), note: NOTE }
 }
 
