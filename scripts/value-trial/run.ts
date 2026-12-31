@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { MAIN } from '../blind/load.ts'
-import { questions, replies, type Asked } from './asks.ts'
+import { questions, replies, type Asked, type Put } from './asks.ts'
 import { ROOT } from '../local-service.ts'
 import { commitOf, place, type Place } from '../probe-place.ts'
 import { fill, ORG, person, type Method, type State } from '../trigger-probe/world.ts'
@@ -38,7 +38,7 @@ export async function turn(o: { cwd: string; home: string; prompt: string; model
   const env = { ...Object.fromEntries(PASS.flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))), HOME: o.home, TERM: 'dumb', LANG: 'C.UTF-8', NO_PROXY: ['127.0.0.1', process.env['NO_PROXY']].filter(Boolean).join(','), DISABLE_AUTOUPDATER: '1' }
   const args = ['-p', o.prompt, '--model', o.model, '--strict-mcp-config', '--mcp-config', o.mcp, '--setting-sources', 'project', '--tools', 'Read,Write,Edit,Glob,Grep,ToolSearch', '--allowedTools', 'Write(./**)', 'Edit(./**)', 'mcp__a2a', '--output-format', 'stream-json', '--verbose', ...(o.session ? ['--resume', o.session] : ['--session-id', randomUUID()])]
   const began = Date.now(); let rest = '', result: Obj = {}, err = '', late = false
-  const c = spawn('claude', args, { cwd: o.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }), stop = setTimeout(() => { late = true; c.kill('SIGKILL') }, (o.minutes ?? 12) * 60_000)
+  const c = spawn('claude', args, { cwd: o.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }), stop = setTimeout(() => { late = true; c.kill('SIGKILL') }, (o.minutes ?? MINUTES) * 60_000)
   c.stdout.on('data', (d) => { rest += d; const parts = rest.split('\n'); rest = parts.pop()!; for (const l of parts) { appendFileSync(o.log, `${l}\n`); try { const m = JSON.parse(l); if (m.type === 'result') result = m } catch { /* a line that is none */ } } }); c.stderr.on('data', (d) => { err += d })
   const code = await new Promise<number | null>((done) => { c.on('error', (e) => { err += e.message; done(null) }); c.on('close', done) }); clearTimeout(stop)
   return { code, ms: Date.now() - began, session: result['session_id'], cost: result['total_cost_usd'] ?? null, turns: result['num_turns'] ?? null, usage: result['usage'] ?? null, models: Object.keys(result['modelUsage'] ?? {}), text: result['result'] ?? null, denied: result['permission_denials'] ?? [], ...(late ? { timed_out: true } : {}), ...(result['is_error'] || code !== 0 || !result['session_id'] ? { error: String(result['result'] ?? err).slice(0, 500) } : {}) }
@@ -55,6 +55,7 @@ export function lay(dir: string, t: Task, group: Group, assets: Asset[]): void {
   if (group === 'B') for (const a of assets) put(...asFile(a, assets))
 }
 
+const MINUTES = 12
 /** How often the person answers. After that the work stands as it is. */
 const ROUNDS = 3
 /** The person answers what stands in ask.md, as often as the agent asks. Nothing else is said to it. */
@@ -62,7 +63,7 @@ export async function converse(cwd: string, t: Task, asked: Asked | undefined, s
   const file = join(cwd, 'ask.md'), asks: Obj[] = []
   for (let round = 1; round <= ROUNDS && existsSync(file); round++) {
     const now = questions(readFileSync(file, 'utf8')); rmSync(file); if (!now.length) break
-    const got = replies(now, asks.map((a) => a['q']), asked, t.person); asks.push(...got.map((x) => ({ ...x, round }))); if ((await say(`${got.map((x) => `关于“${x.q}”：${x.a}`).join('\n')}\n\n请按这些答复把交付文件定稿。`))['error']) break
+    const got = replies(now.map((q) => ({ q, round })), asks as Put[], asked, t.person); asks.push(...got.map((x) => ({ ...x, round }))); if ((await say(`${got.map((x) => `关于“${x.q}”：${x.a}`).join('\n')}\n\n请按这些答复把交付文件定稿。`))['error']) break
   }
   return asks
 }
@@ -90,7 +91,7 @@ if (import.meta.filename === process.argv[1]) {
   const { values: v } = parseArgs({ options: { set: { type: 'string' }, out: { type: 'string' }, groups: { type: 'string', default: 'A,B,C' }, tasks: { type: 'string' }, model: { type: 'string', default: 'sonnet' }, seed: { type: 'string', default: '1' }, parallel: { type: 'string', default: '3' }, 'limit-usd': { type: 'string', default: '5' }, code: { type: 'string', default: ROOT }, loose: { type: 'boolean', default: false } } })
   if (!v.set || !v.out) { console.error('Give --set and --out'); process.exit(2) }
   const out = resolve(v.out), set = resolve(v.set), assets: Asset[] = lines(join(set, 'assets.jsonl')), asked: Record<string, Asked> = existsSync(join(set, 'asks.json')) ? JSON.parse(readFileSync(join(set, 'asks.json'), 'utf8')) : {}, wanted = v.tasks?.split(','), tasks: Task[] = lines(join(set, 'tasks.jsonl')).filter((t) => !wanted || wanted.includes(t.id)); if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} is not empty`)
-  const about: Obj = { ...provenance(set, resolve(v.code), v.loose), model_asked_for: v.model, seed: v.seed, started: new Date().toISOString() }; mkdirSync(join(out, 'runs'), { recursive: true })
+  const about: Obj = { ...provenance(set, resolve(v.code), v.loose), model_asked_for: v.model, seed: v.seed, settings: { groups: v.groups, tasks: tasks.map((t) => t.id), seed: v.seed, parallel: Number(v.parallel), limit_usd: Number(v['limit-usd']), rounds: ROUNDS, minutes: MINUTES }, started: new Date().toISOString() }; mkdirSync(join(out, 'runs'), { recursive: true })
   const order = shuffled(tasks.flatMap((t) => v.groups.split(',').map((g) => ({ t, g: g as Group }))), v.seed).map((x, i) => ({ ...x, run: `r${String(i + 1).padStart(3, '0')}` })), models = new Set<string>(); let spent = 0, stopped = false
   writeFileSync(join(out, 'planned.json'), JSON.stringify(order.map((x) => ({ run: x.run, task: x.t.id, group: x.g })))); const note = (more: Obj) => writeFileSync(join(out, 'about.json'), JSON.stringify({ ...about, models: [...models], stopped_by_limit: stopped, usage_as_dollars: spent, ...more }, null, 2)); note({})
   const queue = [...order]
