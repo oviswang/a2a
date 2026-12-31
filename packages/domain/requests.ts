@@ -39,12 +39,12 @@ export async function requestsHere(ctx: Ctx): Promise<{ received: Asked[]; sent:
 }
 
 const ANSWERS: Record<Answered, (who: string, name: string) => string> = { agreed: (w) => `${w} 同意了`, declined: (w) => `${w} 没有同意`, answered: (w) => `${w} 答复了`, other_person: (w, n) => `${w} 说应该找 ${n}` }
-const NOT_PASSED = '没有转给对方，要不要去问由你决定。', LATE = '说好的时间已经过了，仍然可以答复', THEIR_OWN = '这是本人的答复，只对这件事有效，不是组织规定。'
+const NOT_PASSED = '没有转给对方，要不要去问由你决定。', THEIR_OWN = '这是本人的答复，只对这件事有效，不是组织规定。'
 /** What there is to hear, in a few words. */
-export const saysNews = (r: Asked): string => (!r.mine ? r.status === 'overdue' ? `${r.with} 请你决定。${LATE}` : `${r.with} 请你决定` : r.status === 'waiting' ? `等 ${r.with} 答复` : r.status === 'gone' ? `${r.with} 已经不在组织里，不会再答复` : r.status === 'overdue' ? `说好的时间到了，${r.with} 还没有答复`
+export const saysNews = (r: Asked): string => (!r.mine ? r.status === 'overdue' ? `${r.with} 请你决定。说好的时间已经过了，仍然可以答复` : `${r.with} 请你决定` : r.status === 'waiting' ? `等 ${r.with} 答复` : r.status === 'gone' ? `${r.with} 已经不在组织里，不会再答复` : r.status === 'overdue' ? `说好的时间到了，${r.with} 还没有答复`
   : r.left ? `${r.with} 已经不在组织里，之前的答复请先确认还算不算数` : r.version > 2 ? `${r.with} 改了答复，请看现在的` : ANSWERS[r.status](r.with, r.name ?? ''))
 /** The same for whoever looks it up, with what follows from it. */
-export const saysAll = (r: Asked): string => (!r.mine ? (r.status === 'overdue' ? `${r.with} 请你决定。${LATE}。只有本人能答复。` : r.status === 'waiting' ? `${r.with} 请你决定。只有本人能答复。` : `你已经答复 ${r.with}。想法变了可以改，对方会再收到一次。`)
+export const saysAll = (r: Asked): string => (!r.mine ? (r.status === 'overdue' ? `${r.with} 请你决定。说好的时间已经过了，仍然可以答复。只有本人能答复。` : r.status === 'waiting' ? `${r.with} 请你决定。只有本人能答复。` : `你已经答复 ${r.with}。想法变了可以改，对方会再收到一次。`)
   : r.status === 'waiting' ? `已经发给 ${r.with}，还没有答复。` : r.status === 'overdue' ? `说好的时间到了，${r.with} 还没有答复。可以继续等，也可以撤回。` : r.status === 'gone' ? `${r.with} 已经不在组织里，不会再答复。`
   : r.left ? `${r.with} 已经不在组织里，之前的答复请先确认还算不算数。` : r.status === 'other_person' ? `${ANSWERS.other_person(r.with, r.name ?? '')}。${NOT_PASSED}` : `${ANSWERS[r.status as Answered](r.with, '')}。${THEIR_OWN}`)
 
