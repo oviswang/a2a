@@ -6,6 +6,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newId } from '#core/util.ts'
 import { rejects, world, type Session, type World } from '../harness.ts'
+import { migrate } from '../../scripts/migrate.ts'
+import { startTestService } from '#service/testing.ts'
+import { ways } from '../ways.ts'
 import { put } from './assets-fixtures.ts'
 
 type Obj = Record<string, any>
@@ -140,4 +143,33 @@ test('what an older service recorded for several at once is marked, word for wor
   assert.deepEqual((await waits(zhou)).length, 2, 'only the third correction waits, for both uses'); const [, , third] = Object.keys(by); assert.ok(third)
   // One of them looked at properly: that one is certain now.
   await say(zhou, use_id, 'no_impact', '这次单独看了行宽', { checks: [(await checks(zhou, use_id))[b]] }); const now = Object.fromEntries((await list(zhou, use_id))['corrections'].map((c: Obj) => [c['issue_id'], c['looked_at']?.scope_unsure])); assert.deepEqual([now[a], now[b]], [true, undefined]); assert.equal((await rows(w)).length, 3); assert.ok(other)
+})
+
+test('the audit\'s cases N2, N3 and N9 again, with an exact choice where the old request is refused', async () => {
+  const w = await world({ useFirst: true }); w.env.orgLearning = 'on'; await put(w, 'cut@1'); const mei = await at(w, 'mei', 'claude_code'), codex = await at(w, 'zhou'), claude = await at(w, 'zhou', 'claude_code'), note = (id: string, o: unknown) => console.log('FINDING ' + JSON.stringify({ id, o }))
+  const deliver = async (n: number): Promise<string> => (await codex.call('report_use', { explicit: true, ref: 'cut@1', purpose: 'internal_production', task_alias: 'subtitle_check', delivery: { project: 'story-in-house', delivery_id: `d-${n}`, revision: 1 } })).use_id
+  const report = async (use_id: string, issue_type: string, changed: string) => { const { issue_id } = await codex.call('give_feedback', { use_id, issue_type, note: '第七集出现了这个问题' }); w.advance(1); await close(w, mei, issue_id, changed); w.advance(1); return issue_id as string }
+  const old = (use_id: string, result: string, note = NOTE) => codex.call('record_follow_up', { use_id, result, note }), marked = async (use_id: string) => (await list(codex, use_id))['corrections'].filter((c: Obj) => c['looked_at']).length
+  const first = await deliver(1), a = await report(first, 'false_alarm', '加入分轨判断'), was = await checks(codex, first); await report(first, 'missed', '加入行宽检查')
+  await refresh(old(first, 'no_impact')); assert.deepEqual([await marked(first), (await waits(codex)).length], [0, 1], 'refused: nothing is marked and nothing is gone')
+  const two = await say(claude, first, 'no_impact', NOTE, { checks: [(await checks(claude, first))[a]] }), N2 = { before: 1, count: 2, answered: two.answered.length, marked: await marked(first), pending: (await waits(codex)).length }; note('N2', N2); assert.deepEqual(N2, { before: 1, count: 2, answered: 1, marked: 1, pending: 1 })
+  await say(codex, first, 'no_impact', NOTE, { checks: [was[a]] }); await refresh(say(codex, first, 'corrected', TIGHT, { checks: [was[a]] })); await refresh(old(first, 'no_impact')); const N9 = { marked: await marked(first), pending: (await waits(codex)).length }; note('N9', N9); assert.deepEqual(N9, { marked: 1, pending: 1 })
+  const guess = await deliver(2), b = await report(guess, 'late', '加入迟到检查'); await say(codex, guess, 'cannot_tell', '缺少原始字幕', { checks: [(await checks(codex, guess))[b]] }); const third = (await waits(claude)).filter((x) => x['ref'] === guess); note('N3', { pending: third.length, group: third[0]?.['group'] }); assert.deepEqual(third.map((x) => x['group']), ['waiting'])
+})
+
+test('over the wire: what a client gets that names no choice, in its language', async () => {
+  const { w, mei, zhou, use_id } = await studio(); await fix(w, mei, 'false_alarm', '加入分轨判断'); const b = await fix(w, mei, 'missed', '加入行宽检查'), s = await startTestService(w)
+  try {
+    const { accessToken } = await s.authorize({ user: 'zhou', clientName: 'Codex', singleOrg: 'studio' }), ask = (i: Obj) => ways(s).plain(accessToken, 'record_follow_up', { use_id, result: 'no_impact', note: NOTE, ...i })
+    const no = (await ask({})).body as Obj; assert.deepEqual([no['code'] ?? no['error']?.code, (no['details'] ?? no['error']?.details)?.reason], ['PRECONDITION', 'refresh']); assert.match(JSON.stringify(no), /Call my_affected_uses again/)
+    assert.deepEqual(((await ask({ checks: [(await checks(zhou, use_id))[b]] })).body['data'] as Obj)['answered'], [b])
+  } finally { await s.close() }
+})
+
+test('leaving erases the day too; 058 cannot be taken back over such an answer, and can without one', async () => {
+  const { w, mei, zhou, use_id } = await studio(), a = await fix(w, mei, 'false_alarm', '加入分轨判断'), steps = async () => (await migrate(w.url, 'status')).filter((l) => l.split(' ')[1]! >= '058').length
+  await migrate(w.url, 'down', await steps()); await migrate(w.url, 'up')
+  await say(zhou, use_id, 'cannot_tell', '临走前的虚构说明', { checks: [(await checks(zhou, use_id))[a]], look_again: '2027-01-05' }); await zhou.confirmed('leave_org', { org_id: 'studio' })
+  assert.deepEqual(await w.sql('SELECT result, note, look_again, closing FROM use_rechecks'), [{ result: 'cannot_tell', note: null, look_again: null, closing: 1 }]); await assert.rejects(migrate(w.url, 'down', await steps()), /exact corrections/)
+  await w.sql('DELETE FROM use_rechecks'); await migrate(w.url, 'down', await steps()); await migrate(w.url, 'up')
 })

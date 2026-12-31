@@ -175,6 +175,9 @@ the person's own pages (/do) ───────────── browser ses
     it, and its note is erased when they leave. Work without a recorded use is unknown, never "not affected". What was concluded when an issue was closed is kept by a trigger
     (`keep_closing`, migration 045) whenever it is opened again, because several places open issues again. Feedback written after a closing opens the issue again, also about the
     same use; a tool that sends the same attempt twice does not. Only `to_recheck` and recording a recheck belong to `ORG_LEARNING`.
+    A recheck is about exactly the corrections that the person named, as they were shown: `check` is bound to the person, their membership, the use, the issue and the number of its closing,
+    and ends in the number of answers so far. What moved on is refused with `refresh`, and nothing is kept. A client that names none is served only where one correction ever existed for that use.
+    "Cannot tell" stays open in a list of its own. It is told once when the day has come that they named, or when a corrected version can be used since, and never otherwise.
     Feedback about one use counts as one time, also when two agents each recorded that use (`repeat_of`).
     Closing without naming the version that mends it tells whoever closes of a newer approved one (`newerApproved`), and the reporter that they should look at the newest version. `verified` of a
     corrected version means that it is approved and may be used now. An earlier issue opens again also when the reporter may not see its version, but it is not named to them.
