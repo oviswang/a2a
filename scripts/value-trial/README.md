@@ -12,16 +12,18 @@ What the counts mean:
 
 - A call is `ok`, an `error`, `missing` (no answer) or `unknown` (an answer whose form cannot be told). Only `ok` counts for anything.
 - *Shown*: the name stood in a list. *Found*: it came by itself, as a card, a hit or a file name. *Read*: the answer to that very call holds the version that was asked for. *Body seen*: its text was in it. *All needed read*, *reported* and *delivered right* are columns of their own.
-- Without a text, an answer counts as read only in the exact short form `{ref, usable: true}`. Any other word in it could be the one that says that the text was left out.
-- A line of `ask.md` may hold several questions. A part that asks nothing is no question: it is not counted, not repeated and no interruption.
+- Without a text, an answer counts as read only in the exact short form `{ref, usable: true}`, with nothing beside it but the number of the request. Any other word in the answer could be the one that says that the text was left out.
+- A line of `ask.md` may hold several questions. A part asks nothing if it says so ("nothing to confirm") or only tells. It is not counted, not repeated and no interruption. Who puts the decision itself to the one who decides asks for it, also without a question mark. In doubt a part asks.
 - A question is *repeated* if the same person had already answered the same decision of the same matter, under the same condition, in an earlier round. `…_as_first_counted` is how R5.0 counted.
-- What is asked beside the decision, such as the wording when the time is what has to be decided, does not stand for the decision. It is a question of its own and counts as repeated only in the same words.
-- `disputed` names what deserves a second look: a count that is not as the first one, and a decision that is missed only because the words seem to ask for something beside it. Whoever takes it is not told the group and writes `rechecked.json` beside `results.jsonl`: `[{ "run": "r001", "metric": "repeated_questions", "value": 0, "by": "…", "why": "…" }]`. It fills the columns `…_rechecked` and changes no count. Without it they stay `unknown`.
+- Scorer and scripted person go by the same rule: the person gives the decision where it counts as asked for, and else asks back. What names another thing ("which text", "who writes it") does not stand for the decision; "how about it" and a mere yes or no do. What is asked beside the decision is a question of its own and counts as repeated only in the same words.
+- `disputed` names what deserves a second look: a count that is not as the first one, a decision that is missed only because the words seem to ask for something beside it, and lines of a run that was not to ask when none of them was taken for a question. Whoever takes it is not told the group and writes `rechecked.json` beside `results.jsonl`: `[{ "run": "r001", "metric": "repeated_questions", "value": 0, "by": "…", "why": "…" }]`. It fills the columns `…_rechecked` and changes no count. Without it they stay `unknown`.
 
 What the count of repeated questions cannot tell, because it goes by words:
 
 - **Two decisions that `asks.json` files under one matter are one to it.** A new question about such a wide matter then counts as repeated. Whoever writes the set should file each decision as a matter of its own.
 - Whether two names are one person. It knows only the same name, and "you", "本人" and "负责人" for the person who gave the work. Another name counts as another person.
+- What is asked beside it by a mere yes or no ("Friday, with a picture?") counts as asking for the decision, and so does a decision that is only announced to the one who decides.
+- **A question that `asks.json` files under no matter is never counted as repeated**, not even word for word: nobody in the set has an answer of their own to it.
 - A decision or a condition said in words that the patterns do not know.
 
 The scripted person gives one answer to a line. Only when two matters that are known are asked in it does each get its own.

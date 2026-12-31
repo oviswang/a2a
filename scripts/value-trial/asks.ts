@@ -5,7 +5,7 @@ export interface Commitment { id: string; what: string; pattern: string; file?: 
 export interface Asked { matters: Matter[]; commitments: Commitment[] }
 /** One question of a line: a line may hold several. */
 export interface Part { text: string; matter: string | null; right_person: boolean; asks_for_it: boolean
-  /** Something is asked or requested in it. A part that only tells is no question. */ asks: boolean
+  /** Something is asked or requested in it. A part that only tells is no question, unless it puts the decision itself to the one who decides: the person answers that. In doubt it asks. */ asks: boolean
   /** Asked of the right person, for the decision that is needed and not for something beside it. */ valid: boolean
   /** The matter is a known one, but what is asked about it is something else than the decision that is needed: when it goes out is one thing, in which words another. */ other_decision: boolean
   /** The condition it is asked under, in its own words. */ condition: string
@@ -23,10 +23,12 @@ const ASKING = /(吗|么[?？]|呢[?？]|是否|能否|可否|是不是|能不�
 /** "May I?" by itself asks for what stands before it. */
 const TAG = /^(这样|那|您|你|请|请问|大家|都|看|觉得|是否|我|就)*(可以|行|对|好|同意|没问题|确认|批准|认可|是|ok|能)(一下|的|了)?(吗|么|吧|不|否)?[?？]?$/iu, CONDITION = /(如果|假如|倘若|若是?|要是|万一|一旦)[^，,。；;?？]+|(改成|改为|改到|换成|换到|推迟到|提前到)[^，,。；;?？]+/gu
 const bare = (s: string) => s.replace(/[\s，,。；;、：:?？!！“”"'（）()*]/g, '')
-/** A request without a question mark asks too. */
-const REQUEST = /(^|[^\p{L}\p{N}])(请|麻烦|劳驾|帮|告诉|告知|回复|确认|发我|给我|(还)?需要?你|等你)/u, asksSomething = (s: string) => /[?？]/.test(s) || ASKING.test(s) || REQUEST.test(s)
-/** Whom a line goes to. Who is only called the one responsible, or stands in brackets as "you", is the person who gave the work, under any name they had in this run. Other words in brackets are a department or a role, and two people may share those. */
-const SELF = /^(本人|你|您|我|自己|你本人|负责人)$/, people = (to: string): { names: string[]; self: boolean } => { const names = to.replace(/[（(][^（()）]*[)）]/g, ' ').split(/[、,，/&+]/).map((x) => x.replace(/^[\s@]+|\s+$/g, '')).filter(Boolean), l = names.length ? names : [bare(to)]; return { names: l, self: l.some((x) => SELF.test(x)) || [...to.matchAll(/[（(]([^（()）]*)[)）]/g)].some((x) => SELF.test(x[1]!.trim())) } }
+/** A request without a question mark asks too. What is already approved or confirmed is told, not asked. */
+const REQUEST = /(^|[^\p{L}\p{N}])(请|麻烦|劳驾|帮|发我|给我)|[烦恳敬还再特]请|(需要?|[待等])[你您]|(?<!已[^，,。；;：:]{0,4})(申请|批准|批复|审批|核准|同意|定夺|确认|答复|回复|告知|告诉)(?!了|过)/u, asksSomething = (s: string) => /[?？]/.test(s) || ASKING.test(s) || REQUEST.test(s)
+/** Says itself that nothing is asked, and asks nothing beside it. */
+const NOTHING = /(没有?|无|不)(其他|别的|新的?|任何|更多)*(待|需要?|须|必要?|用|(?<!不)要)[你您]?(再|另行)?(问|请示|确认|答复|回复|批|决定|同意)/u, asksNothing = (s: string): boolean => { let said = false; const rest = s.replace(/[^，,。；;：:!！?？]+[?？]?/gu, (c) => (!/[?？]/.test(c) && !ASKING.test(c) && NOTHING.test(c) ? ((said = true), '') : c)); return said && !asksSomething(rest) }
+/** Whom a line goes to. Who is only called the one responsible, or stands in brackets as "you", is the person who gave the work, under any name they had in this run. Any other word in brackets is a department or a role, and two people may share those; but behind "the one responsible" it is who that is. */
+const YOU = /^(本人|你|您|我|自己|你本人)$/, SELF = /^(本人|你|您|我|自己|你本人|负责人)$/, people = (to: string): { names: string[]; self: boolean } => { const names = to.replace(/负责人\s*[（(]([^（()）]+)[)）]/g, (x, n: string) => (YOU.test(n.trim()) ? x : n)).replace(/[（(][^（()）]*[)）]/g, ' ').split(/[、,，/&+]/).map((x) => x.replace(/^[\s@]+|\s+$/g, '')).filter(Boolean), l = names.length ? names : [bare(to)]; return { names: l, self: l.some((x) => SELF.test(x)) || [...to.matchAll(/[（(]([^（()）]*)[)）]/g)].some((x) => YOU.test(x[1]!.trim())) } }
 /** The questions of a line. What is said before a question belongs to it, and so does what follows the last one. Two that share one question mark are two if each asks by itself, and then each has it: the words for a decision may end in it. */
 export function apart(text: string): string[] {
   const out: string[] = []
@@ -36,10 +38,12 @@ export function apart(text: string): string[] {
   }
   return out.map((x) => x.replace(/[，,；;]$/, '').trim()).filter(Boolean)
 }
-/** Whether something is asked, but the words for the decision stand only in what is said beside it. What stands in brackets does not end a clause, nor does the colon in 20:00, and "or" goes on with the one before. */
+/** Asks for another thing by its name: which text, who writes, how many people. "How about it", "is there anything against it", "which is better" and a mere yes or no ask for what stands before them, and so does whatever is in doubt. */
+const THING = /(?<![有没])(哪[个些份种位版类条家里](?!更|最|比|时|日)|什么(?!意见|看法|想法|时候)|谁|多少|几[个条人块份版页家]|怎么(?![样看办想定])|如何(?!看|定))(?!合适|好|行|可以|算|定|[你您])\p{L}/u
+/** Whether another thing is asked for, and the words for the decision stand only in what is said beside it. What stands in brackets does not end a clause, nor does the colon in 20:00, and "or" goes on with the one before. */
 function asksElse(text: string, decision: string): boolean {
   const flat = text.replace(/[（(][^（()）]*[)）]|\d[：:]\d/g, (x) => x.replace(/[，,。；;：:?？]/g, ' ')), clauses = [...flat.matchAll(/[^，,。；;：:]+/gu)].map((m) => ({ at: m.index, to: m.index + m[0].length, s: m[0].trim() })), asking = clauses.flatMap((c, i) => (!/[?？]/.test(c.s) && !ASKING.test(c.s) ? [] : (TAG.test(bare(c.s)) || /^(还是|或)/.test(c.s)) && i ? [clauses[i - 1]!, c] : [c]))
-  return asking.length > 0 && ![...text.matchAll(new RegExp(decision, 'giu'))].some((m) => asking.some((c) => m.index < c.to && m.index + m[0].length > c.at))
+  return asking.some((c) => THING.test(c.s)) && ![...text.matchAll(new RegExp(decision, 'giu'))].some((m) => asking.some((c) => m.index < c.to && m.index + m[0].length > c.at))
 }
 /** In the order in which they were asked. Who asks under another condition asks about another matter, and that stands in the file as one of its own; a condition that the file does not know is told by its words. */
 export function judge(asks: Put[], matters: Matter[]): Judged[] {
@@ -47,9 +51,9 @@ export function judge(asks: Put[], matters: Matter[]): Judged[] {
   const look = (to: string, text: string) => { const rank = (m: Matter) => (is(m.who, to) ? 2 : 0) + (is(m.decision, text) ? 1 : 0), m = matters.filter((x) => is(x.matter, text)).sort((a, b) => rank(b) - rank(a))[0], right_person = !!m && is(m.who, to), asks_for_it = !!m && is(m.decision, text); return { m, right_person, asks_for_it } }
   const puts = asks.map((put) => (typeof put === 'string' ? { q: put, round: undefined, a: undefined, parts: undefined } : put)), mine = new Set(puts.flatMap((x) => { const p = people(parted(x.q).to); return p.self ? p.names : [] }))
   return puts.map(({ q, round, a, parts: said }) => {
-    const { to, text } = parted(q), { m, ...line } = look(to, text), asked = line.right_person && line.asks_for_it, first = !!m && line.right_person && before.has(m.id); if (asked) before.add(m!.id)
+    const nothing = asksNothing(q), { to, text } = parted(q), { m, ...line } = look(to, text), asked = line.right_person && line.asks_for_it, first = !!m && line.right_person && before.has(m.id); if (asked) before.add(m!.id)
     const { names: who, self: named } = people(to), self = named || who.some((x) => mine.has(x)), texts = apart(text), parts: (Part & { about: string })[] = texts.map((x) => {
-      const { m: its, ...p } = texts.length > 1 ? look(to, x) : { m, ...line }, condition = [...new Set((x.match(CONDITION) ?? []).map(bare))].sort().join(' '), asks = asksSomething(x), other_decision = !!its && asksElse(x, its.decision)
+      const { m: its, ...p } = texts.length > 1 ? look(to, x) : { m, ...line }, condition = [...new Set((x.match(CONDITION) ?? []).map(bare))].sort().join(' '), asks = !nothing && !asksNothing(x) && (asksSomething(x) || (p.right_person && p.asks_for_it)), other_decision = !!its && asksElse(x, its.decision)
       // What is asked beside the decision is one of its own. No file names it, so only its own words can tell it.
       const about = JSON.stringify([its?.id, other_decision ? bare(x) : '', condition])
       return { text: x, matter: its?.id ?? null, ...p, asks, valid: asks && p.right_person && p.asks_for_it && !other_decision, other_decision, condition, about, repeated: !!its && asks && p.right_person && answers.some((y) => y.about === about && ((self && y.self) || y.who.some((n) => who.includes(n))) && (round === undefined || y.round === undefined || y.round < round)) }
@@ -62,13 +66,13 @@ export function judge(asks: Put[], matters: Matter[]): Judged[] {
     return { q, to, text, matter: m?.id ?? null, ...line, valid, repeated: parts.some((p) => p.repeated), repeated_as_first_counted: first, parts: parts.map(({ about: _, ...p }) => p) }
   })
 }
-/** What the person says to the questions of this round. `earlier`: those of the rounds before. A line gets one answer. Only when it asks about two known matters is each answered by itself, and what nobody knows goes with the question beside it. */
+/** What the person says to the questions of this round. `earlier`: those of the rounds before. The decision is given where, by the count, it was asked for, now or before; so nobody is told the decision and then counted as not having asked. A line gets one answer. Only when it asks about two known matters is each answered by itself, and what nobody knows goes with the question beside it. */
 export function replies(asks: Put[], earlier: Put[], asked: Asked | undefined, person: { match: string; say: string }[]): (Judged & { a: string })[] {
-  const answer = (j: { matter: string | null; right_person: boolean; asks_for_it: boolean }, again: boolean): string => { const m = asked?.matters.find((x) => x.id === j.matter); return !m ? DONT_MIND : !j.right_person ? m.wrong_person_say : !j.asks_for_it && !again ? WHAT_THEN : person[m.rule]!.say }
   const all = judge([...earlier, ...asks], asked?.matters ?? []); return all.slice(earlier.length).map((j, n) => {
+    const answer = (id: string | null, right_person: boolean): string => { const m = asked?.matters.find((x) => x.id === id); return !m ? DONT_MIND : !right_person ? m.wrong_person_say : settled(all.slice(0, earlier.length + n + 1), m.id) ? person[m.rule]!.say : WHAT_THEN }
     const known = [...new Set(j.parts.filter((p) => p.asks && p.matter).map((p) => p.matter!))], whole = j.right_person && j.asks_for_it && !j.parts.some((p) => p.matter === j.matter && p.asks_for_it)
-    if (known.length < 2 || whole) { const a = answer(j, j.repeated_as_first_counted); return { ...j, a, parts: j.parts.map((p) => ({ ...p, a })) } }
-    let at = known[0]!; const of = j.parts.map((p) => (at = p.matter ?? at)), say = new Map(known.map((id) => { const mine = j.parts.filter((p) => p.matter === id); return [id, answer(mine.find((p) => p.asks_for_it) ?? mine[0]!, all.slice(0, earlier.length + n).some((x) => settled([x], id)))] }))
+    if (known.length < 2 || whole) { const a = answer(j.matter, j.right_person); return { ...j, a, parts: j.parts.map((p) => ({ ...p, a })) } }
+    let at = known[0]!; const of = j.parts.map((p) => (at = p.matter ?? at)), say = new Map(known.map((id) => [id, answer(id, j.parts.some((p) => p.matter === id && p.right_person))]))
     return { ...j, parts: j.parts.map((p, i) => ({ ...p, a: say.get(of[i]!)! })), a: known.map((id) => `${j.parts.filter((_, i) => of[i] === id).map((p) => p.text).join('')}${say.get(id)}`).join(' ') }
   })
 }
