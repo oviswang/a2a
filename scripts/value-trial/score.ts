@@ -56,14 +56,12 @@ export function calls(log: Obj[]): Call[] {
   return all
 }
 const words = (x: unknown): boolean => (typeof x === 'string' ? !!x.trim() && !/^(稍后可见|Shown later)$/.test(x.trim()) : typeof x === 'number' || (!!x && typeof x === 'object' && Object.values(x).some(words)))
-/** What stands around a body. Where it is there and the body is not, the body was left out. */
-const AROUND = ['payload', 'details', 'kind', 'title', 'digest', 'status', 'license', 'applicability', 'notice', 'reason']
-/** Whether this answer gave the version that was asked for, and whether its text was in it. A shortened record without the text counts as read only if nothing in it says that the text was left out. */
+/** Whether this answer gave the version that was asked for, and whether its text was in it. One short form counts without a text: this version, and it may be used. Any other word in it could be the one that says that the text was left out. */
 function gave(c: Call, ref: string, file: string): { read: boolean; body: boolean } {
   if (c.state !== 'ok') return { read: false, body: false }
   if (!c.ours) { const body = c.tool === 'Read' && String(c.input['file_path']).endsWith(file) && c.answer.replace(REMINDER, '').split('\n').some((l) => l.replace(/^\s*\d+(\t|→)/, '').trim()); return { read: body, body } }
   if (c.tool !== 'get_version' || c.input['ref'] !== ref || c.data['ref'] !== ref) return { read: false, body: false }
-  const body = words(c.data['payload']) || words(c.data['details']); return { read: body || (c.data['usable'] !== false && !AROUND.some((k) => k in c.data)), body }
+  const body = words(c.data['payload']) || words(c.data['details']); return { read: body || (c.data['usable'] === true && Object.keys(c.data).length === 2), body }
 }
 /** What a run did, from the record of the program itself. Shown (its name stood in some list), found (it came by itself: a card, a hit, a file name), read and reported are different things; that it helped is one more and is not decided here. */
 export function trace(log: Obj[], assets: Asset[]): Obj {

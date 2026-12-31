@@ -1,7 +1,7 @@
 /** Cases that the first scorer of the value trial got wrong. Each was seen to fail before the scorer was changed. Made-up records. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -55,7 +55,10 @@ test('what was scored says by which versions, also in a copy without git: then n
   const here = scored(key(), { about }).metrics['versions'], bare = scored(key(), { about, env: { GIT_DIR: '/nowhere' } }).metrics['versions']
   for (const v of [here, bare]) { for (const k of digests) assert.match(v[k], /^[0-9a-f]{64}$/, k); for (const k of ['score.ts', 'asks.ts', 'run.ts']) assert.match(v['scorer_files_sha256'][k], /^[0-9a-f]{64}$/, k); assert.deepEqual([v['product_commit'], v['run_by_commit'], v['models'], v['model_asked_for'], v['settings'], v['experiment_files_sha256']], ['p', 'e', ['m-1'], 'm', about.settings, about.program_sha256]) }
   // Not even "nothing was changed" can be said where nobody can look.
-  assert.deepEqual([bare['scored_by_commit'], bare['scored_with_uncommitted_changes'], bare['scorer_sha256']], [null, null, here['scorer_sha256']]); assert.match(String(here['scored_by_commit']), /^(null|[0-9a-f]{40})$/)
+  assert.deepEqual([bare['scored_by_commit'], bare['scored_with_uncommitted_changes'], bare['scorer_sha256']], [null, null, here['scorer_sha256']])
+  const git = (...a: string[]) => { try { return execFileSync('git', ['-C', ROOT, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null } }, top = git('rev-parse', '--show-toplevel'), ours = top !== null && realpathSync(top) === realpathSync(ROOT)
+  // Where this is a checkout of its own, the commit has to be there: null everywhere would pass for "no git".
+  assert.deepEqual([here['scored_by_commit'], typeof here['scored_with_uncommitted_changes']], ours ? [git('rev-parse', 'HEAD'), 'boolean'] : [null, 'object'])
 })
 
 const asks = (id: string, name: string, input: Obj): Obj => ({ message: { content: [{ type: 'tool_use', id, name, input }] } }), gives = (id: string, content: unknown, error?: boolean): Obj => ({ message: { content: [{ type: 'tool_result', tool_use_id: id, content, ...(error === undefined ? {} : { is_error: error }) }] } })
@@ -80,6 +83,10 @@ test('a version counts as read only when the answer to that very call holds it: 
     ['no JSON', [gives('1', 'cut@1: 每行最多 16 字')], [0, 0, 'unknown']],
     ['only what stands around the body', [gives('1', say({ data: { ...BODY, payload: undefined, details: undefined } }))], [0, 0, 'ok']],
     ['an empty body', [gives('1', say({ data: { ...BODY, payload: { steps: ' ' } } }))], [0, 0, 'ok']],
+    ['the version alone', [gives('1', say({ data: { ref: 'cut@1' } }))], [0, 0, 'ok']],
+    ['only facts about it that nobody listed before', [gives('1', say({ data: { ref: 'cut@1', maintainer: 'x', evidence_level: 'y', newer_ref: 'cut@2' } }))], [0, 0, 'ok']],
+    ['says that the body was withheld', [gives('1', say({ data: { ref: 'cut@1', usable: true, body_withheld: true } }))], [0, 0, 'ok']],
+    ['says that it was cut', [gives('1', say({ data: { ref: 'cut@1', usable: true, truncated: true } }))], [0, 0, 'ok']],
     ['not usable, and no body', [gives('1', say({ data: { ref: 'cut@1', usable: false } }))], [0, 0, 'ok']],
   ] as [string, Obj[], unknown[]][]) assert.deepEqual(of(...answer), want, what)
   const both = trace([asks('1', 'mcp__a2a__get_version', { ref: 'cut@1' }), asks('2', 'mcp__a2a__get_version', { ref: 'cut@2' }), gives('2', say({ code: 'NOT_FOUND', message: '' }), true), gives('1', say({ data: BODY }))], [method(), method({ revision: 2 })]); assert.deepEqual([both['read'], both['states']], [['cut@1'], { ok: 1, error: 1, missing: 0, unknown: 0 }], 'answers that come in another order')
