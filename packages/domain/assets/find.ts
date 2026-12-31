@@ -21,7 +21,7 @@ import { LIMITS } from '../business/batches.ts'
 import { confirmedIn, gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { FOLD, FOUND, PIECES, asked, closeness, nearest, scores, shared, spellings, type Hit } from './rank.ts'
-import { LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateHigh, estimateTokens, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, shortened, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
+import { LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateHigh, estimateTokens, fixedRef, input, latestVisible, nothingUsable, openConflicts, readCursor, readable, refOf, shortened, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
 import { EXAMPLE } from './example.ts'
 import { against, type Against, languageCovers, languageNames, languageTag, languagesFor, sameLanguage, sameLanguages } from './language-tags.ts'
 export { estimateTokens } from './common.ts'
@@ -141,19 +141,32 @@ export async function similar(ctx: Ctx, query: string, limit = 5): Promise<{ ref
 const ONE_OF_A_KIND: ReadonlySet<string> = new Set(['knowledge', 'skill', 'workflow', 'judgment', 'decision', 'failure', 'resource'])
 /** Conditions under which both could hold for the same work. */
 const meet = (a: string[] | undefined, b: string[] | undefined, same: (x: string, y: string) => boolean): boolean => !a?.length || !b?.length || a.some((x) => b.some((y) => x === '*' || y === '*' || same(x, y)))
+/** What each kind says, for comparing two of them. Where something comes from, from when it holds and who may use it is the same for many different things. */
+const SAYS_IT: Partial<Record<string, (payload: Obj, details: Obj) => unknown[]>> = {
+  knowledge: (_, d) => [d['statement']], resource: (p) => [p['resource_ref']], decision: (p) => [p['choice'], p['alternative']],
+  workflow: (p, d) => [...Object.values(p), ...[d['ordered_steps']].flat().map((s) => (s?.action === LATER ? '' : s?.action))],
+}
+export interface There { ref: string; title: string; /** What a change of it has to build on: the newest version this person may see. */ base_revision: number; same?: true; /** Why it may not be used now, as get_version says it. */ not_now?: string; /** Not everybody here can read it. Not who can. */ for_some?: true }
 /**
- * What this person may read and that is in force already, where they are about to keep something new: the very same thing, or the nearest one of the same kind for the same work.
+ * What this person may read and that was approved already, where they are about to keep something new: the very same thing, or the nearest one of the same kind for the same work.
  * By words only, and rather nothing than a guess: another wording of the same thing stays unseen here, and whoever is told of one still has to read it.
  */
-export async function thereAlready(ctx: Ctx, kind: string, digest: string, { title, payload, applicability: about }: { title: string; payload: Obj; applicability: { task_kinds?: string[]; languages?: string[]; markets?: string[] } }): Promise<{ ref: string; title: string; same?: true } | null> {
-  const says = (t: string, body: Obj) => `${t} ${Object.values(body).join(' ')}`, own = says(title, payload), rows = await ctx.tx.rows(
-    `SELECT * FROM (SELECT DISTINCT ON (v.asset_id) v.asset_id, v.revision, v.title, v.payload, v.applicability, v.digest, v.digest=$4 AS same, (SELECT count(*) FROM unnest($6::text[]) t WHERE position(t IN w.body)>0) AS words
-       FROM ${READABLE} ${WORDED} WHERE a.can_read AND v.status='verified' AND (v.digest=$4 OR v.kind=$5) ORDER BY v.asset_id, v.revision DESC) x ORDER BY same DESC, words DESC, asset_id LIMIT 20`, [...accessParams(ctx), digest, kind, termsOf(own)])
-  const same = rows.find((r) => r['same']); if (same) return { ref: refOf(same), title: same['title'], same: true }
-  if (!ONE_OF_A_KIND.has(kind)) return null
-  const near = rows.filter((r) => meet(about.task_kinds, r['applicability'].task_kinds, (x, y) => plain(x) === plain(y)) && meet(about.languages, r['applicability'].languages, sameLanguage) && meet(about.markets, r['applicability'].markets, (x, y) => lower(x) === lower(y)))
-    .map((r) => { const named = shared(title, r['title']), all = shared(own, says(r['title'], r['payload'])); return { r, named, all } }).filter(({ named, all }) => all >= 0.6 || named >= 0.6 && named + all >= 1).sort((a, b) => b.named + b.all - a.named - a.all)[0]
-  return near ? { ref: refOf(near.r), title: near.r['title'] } : null
+export async function thereAlready(ctx: Ctx, kind: string, digest: string, { title, payload, details, applicability: about }: { title: string; payload: Obj; details: Obj; applicability: { task_kinds?: string[]; languages?: string[]; markets?: string[] } }, audience: string): Promise<There | null> {
+  const says = (t: string, p: Obj, d: Obj) => [t, ...SAYS_IT[kind]?.(p, d) ?? Object.values(p)].join(' '), own = says(title, payload, details)
+  // Conditions first: they are few and short, so that rights and texts are only looked at for what holds for this work, however much else there is.
+  const holds = !ONE_OF_A_KIND.has(kind) ? [] : (await ctx.tx.rows(`SELECT DISTINCT applicability AS x FROM asset_versions WHERE org_id=app_org() AND kind=$1 AND status='verified'`, [kind])).map((r) => r['x'])
+    .filter((x) => meet(about.task_kinds, x.task_kinds, (a, b) => plain(a) === plain(b)) && meet(about.languages, x.languages, sameLanguage) && meet(about.markets, x.markets, (a, b) => lower(a) === lower(b))).map((x) => JSON.stringify(x))
+  const rows = await ctx.tx.rows(
+    `SELECT * FROM (SELECT DISTINCT ON (v.asset_id) v.asset_id, v.revision, v.title, v.kind, v.author_id, v.payload, d.details, v.scope, a.can_review, a.usable, v.digest=$4 AS same, v.kind=$5 AND v.applicability=ANY($6::jsonb[]) AS fits, (SELECT count(*) FROM unnest($7::text[]) t WHERE position(t IN w.body)>0) AS words
+       FROM ${READABLE} ${WORDED} WHERE a.asset_id=ANY(ARRAY(SELECT o.asset_id FROM asset_versions o WHERE o.org_id=app_org() AND o.status='verified' AND (o.digest=$4 OR o.kind=$5 AND o.applicability=ANY($6::jsonb[])))) AND a.can_read AND v.status='verified' ORDER BY v.asset_id, v.revision DESC) x
+     WHERE same OR fits ORDER BY same DESC, words DESC, usable DESC, scope='org' DESC, asset_id LIMIT 50`, [...accessParams(ctx), digest, kind, holds, termsOf(own)])
+  const near = (r: Row) => { const v = { ...r, access: { can_review: r['can_review'] } } as unknown as Version, named = shared(title, r['title']), all = shared(own, says(r['title'], r['payload'], bodyFor(ctx, v)['details'] ?? {})); return all >= 0.6 || named >= 0.6 && named + all >= 1 ? named + all : 0 }
+  // Of several that are equally close, the one that can be used and that everybody can read.
+  const same = rows.filter((r) => r['same']).sort((a, b) => +b['usable'] - +a['usable'] || +(b['scope'] === 'org') - +(a['scope'] === 'org'))[0]
+  const found = same ?? rows.map((r) => ({ r, close: near(r) })).filter((x) => x.close).sort((a, b) => b.close - a.close || +b.r['usable'] - +a.r['usable'])[0]?.r
+  if (!found) return null
+  const ref = refOf(found), v = await readable(ctx, ref), { usable, why } = await fitness(ctx, { ...v, newer_stopped: await newerStopped(ctx, idOf(v)) } as Version)
+  return { ref, title: v['title'], base_revision: (await latestVisible(ctx, v['asset_id']))!['revision'], ...(same ? { same: true as const } : {}), ...(usable ? {} : { not_now: why }), ...(v['scope'] === 'org' || v['scope'] === audience && audience === 'callable' ? {} : { for_some: true as const }) }
 }
 
 /** Said of a version that is in force and that somebody answers for: a rule that is asked about again every time is none. Never of what is new or only tried, nor of what only informs, and not where a newer version, or what replaced it, should be looked at first. It opens nothing. */
