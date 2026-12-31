@@ -36,7 +36,7 @@ export function requestPages(env: Env, kit: PageKit): express.Router {
     const answered = q.status in OUTCOMES, ways = form(me, v, html`${group(t('你的答复', 'Your answer'), html`${Object.entries(OUTCOMES).map(([k, [zh, en]]) => option('outcome', k, t(zh, en), was('outcome')))}`, wrong(res, tried, 'outcome'))}
       <div class="named">${line('name', t('应该找谁（只告诉对方名字，不会转过去）', 'Who should be asked (only the name is told, nothing is passed on)'), was('name'), { max: 100, wrong: wrong(res, tried, 'name') })}</div>
       ${bad.why}<label class="field">${t('你想说的话（同意或不同意时可以不写）', 'What you want to say (optional if you agree or do not agree)')}<textarea name="text" rows="3" maxlength="1000"${bad.field}>${was('text')}</textarea></label>${button('answer', t('发出答复', 'Send the answer'))}`)
-    send(res, answered ? t('你已经答复', 'You have answered') : t('请你决定', 'Yours to decide'), notice(res, tried, html`<p class="note"><strong>${told(res, answered ? saysAll(q) : saysNews(q))}</strong></p>${both(res, v)}
+    send(res, answered ? t('你已经答复', 'You have answered') : html`${told(res, saysNews(q))}`, notice(res, tried, html`${answered && html`<p class="note"><strong>${told(res, saysAll(q))}</strong></p>`}${both(res, v)}
       ${v.off ? html`<p>${t('这项功能目前关闭，暂时不能答复。', 'This is switched off at the moment, so it cannot be answered.')}</p>` : answered ? html`${nothingMore(tagOf(res))}${more(t('改一下答复…', 'Change the answer…'), ways, !!tried)}` : ways}
       <p class="muted">${t('只有你们两人能看到。答复只对这件事有效，不会变成组织规定。', 'Only the two of you can see it. The answer is for this matter only and becomes no rule of the organization.')}</p>${about(res, v)}`))
   }
