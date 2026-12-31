@@ -101,6 +101,12 @@ export async function nothingToSay(ctx: Ctx, refs: string[], about?: Map<string,
         OR v.held_at IS NOT NULL AND EXISTS (SELECT 1 FROM feedback f JOIN uses o USING (org_id,use_id) WHERE f.org_id=v.org_id AND o.user_id=$3 AND f.outcome='wrong' AND o.ref_type='asset' AND o.ref_id=v.asset_id AND o.ref_rev=v.revision AND f.created_at>=v.first_use_at)) END`,
   [own, replaced, ctx.user.id, ctx.now])).map((v) => `asset:${v['ref']}`))
 }
+/** Of each version the work that nobody looked at yet, where it is more than one piece, by one check for all of it: thirty quotes with one old price are one answer. Bound like the check of a single one, and to exactly these uses as they stand. */
+export function atOnce(ctx: Ctx, past: PastUse[]): Map<string, { count: number; check: string; uses: PastUse[] }> {
+  const by = new Map<string, PastUse[]>(); for (const u of past.filter(stillOpen)) by.set(u.ref, [...by.get(u.ref) ?? [], u])
+  return new Map([...by].filter(([, uses]) => uses.length > 1).map(([ref, uses]) => [ref, { count: uses.length, uses, check: `check_${digestOf([ctx.org.id, ctx.user.id, ctx.org.membershipEpoch, ref, 'all', uses.map((u) => u.check).sort()]).slice(0, 24)}.0` }]))
+}
+
 /** What the recurring look keeps it by. That it is paused is another thing to hear than that it was stopped. */
 export const keyOfStop = (ref: string, held: boolean): string => `stopped_use:${ref}${held ? '/held' : ''}`
 /**

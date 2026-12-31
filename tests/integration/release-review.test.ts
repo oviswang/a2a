@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { share, submit } from './assets-fixtures.ts'
-import type { Session } from '../harness.ts'
+import { rejects, type Session } from '../harness.ts'
 import { startTestService } from '#service/testing.ts'
 import { tell } from '#service/answers.ts'
 import { main, readerOf } from './every-page.kit.ts'
@@ -87,4 +87,11 @@ test('the page of a question says what holds now in full, and names a language i
   const s = await someone(), k = kind(), p = price(k, '海报改一次 30 元'), id = await leaves(s, k, '海报改一次多少钱？', { language: 'zh' }), { ref } = await submit(amy, p); await answer(amy, id, 1, { outcome: 'already_answered', ref }); await submit(amy, next(p, ref, '海报改一次 40 元'))
   const service = await startTestService(w); try { const page = main(await (await readerOf(service, 'zh')(s.user.slice(5))).open(`/do/question/${id}`)); assert.match(page, /海报改一次 40 元/); assert.match(page, /中文/); assert.doesNotMatch(page, />zh</) } finally { await service.close() }
   for (const [notice, by] of [['已经生效。同事会看到：由负责人本人确认，没有第二个人检查过。', 'Confirmed by'], ['负责人已经确认，现在已经生效。同事会看到：同事提出，由负责人确认，没有经过独立检查。', 'A colleague proposed it']]) { const en = tell(`${notice}在这里查看：https://a2a.test/do/proposal/sub_1`)!; assert.match(en, new RegExp(by!)); assert.doesNotMatch(en, /\p{Script=Han}/u) }
+})
+test('one answer covers all finished work with one version, in one call and only as it was shown', async () => {
+  const s = await someone(), { p, ref } = await priced(s); for (let i = 0; i < 6; i++) await uses(s, ref, `q${i}`); w.advance(1); await submit(amy, next(p, ref, '100 元')); const read = async (): Promise<Obj> => (await s.call('my_affected_uses')).uses.find((u: Obj) => u['ref'] === `asset:${ref}`), u = await read()
+  assert.equal(u['not_looked_at'].count, 7); const all = { result: 'no_impact', note: '报价都是当天的价，不用改', checks: [u['not_looked_at'].check] }; await rejects((await someone()).call('record_follow_up', all), 'PRECONDITION')
+  const done = await s.call('record_follow_up', all); assert.deepEqual([done.answered_versions, done.covered, done.use_id], [[`asset:${ref}`], 7, undefined]); assert.ok((await read())['own_uses'].every((x: Obj) => x['looked_at'].result === 'no_impact')); assert.equal((await read())['not_looked_at'], undefined)
+  assert.ok(!(await s.call('list_waiting')).items.some((x: Obj) => x['kind'] === 'stopped_use')); await rejects(s.call('record_follow_up', all), 'PRECONDITION')
+  const two = await someone(), q = await priced(two); await uses(two, q.ref, 'b2'); await submit(amy, next(q.p, q.ref, '100 元')); const v = (await two.call('my_affected_uses')).uses[0]; await says(two, q.use, 'corrected'); await rejects(two.call('record_follow_up', { ...all, checks: [v.not_looked_at.check] }), 'PRECONDITION')
 })
