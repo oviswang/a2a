@@ -226,3 +226,86 @@ test('the last case of the task over the wire: A and B used the rule, C only rea
     const [olds] = [(await yi('my_affected_uses'))['uses']]; assert.deepEqual(olds.map((u: Obj) => [u['ref'], u['instead'].ref]), [[`asset:${one}`, three]]); assert.equal(redone.ref, two); assert.deepEqual(await audit(two, [jia, yi, bing, ding, xin]), { candidates: 2, done: 0, pending: 0, open: 2, located: 2 })
   } finally { await s.close() }
 })
+
+/** The day so many days after now, as the service counts days. */
+const dayOf = (w: World, days: number): string => new Date(+w.clock + days * 86_400_000 + 8 * 3_600_000).toISOString().slice(0, 10)
+const WORDING: Obj = { why: '只改了说法', past_work: 'not_affected' }
+
+test('only the wording changed, and then the rule itself was wrong: whoever used the version before the change of wording hears of it once, and can answer', async () => {
+  const { w, zhou, kim, mei, lin, one, replace } = await studio(), a = await uses(zhou, one, PIECE(1)), k = await uses(kim, one, PIECE('k')); w.advance(1); const two = await replace(one, '每行不超过28个字', WORDING)
+  assert.deepEqual((await look(zhou)).map((x) => [x['ref'], x['own_uses']]), [[`asset:${one}`, undefined]]); assert.equal((await look(kim)).length, 1); assert.equal((await own(zhou, a))['check'], undefined)
+  const both = await uses(kim, two, PIECE('k2')); w.advance(1); const three = await replace(two, '每行不超过20字')
+  assert.deepEqual((await look(zhou)).map((x) => [x['ref'], x['instead'].ref, x['wrong'], x['own_uses'], /1 次没有回头看过/.test(x['why'])]), [[`asset:${one}`, three, WHY, { total: 1, located: 1, to_look: 1 }, true]]); w.advance(DAY); assert.deepEqual(await look(zhou), [], 'once')
+  // Who used both versions of the same content is told in one line, not in two.
+  assert.deepEqual((await waits(kim)).map((x) => [x['ref'], x['own_uses']]), [[`asset:${two}`, { total: 2, located: 2, to_look: 2 }]]); assert.equal((await look(kim)).length, 1)
+  const u = (await row(zhou, one))!; assert.deepEqual([u['why'], u['past_work'], u['own_uses'][0].looked_at], [WHY, 'look_again', null]); const done = await say(zhou, a, 'corrected', u['own_uses'][0].check); assert.deepEqual([done['answered_versions'], await waits(zhou)], [[`asset:${one}`], []])
+  for (const id of [k, both]) await say(kim, id, 'no_impact', (await own(kim, id))['check']); assert.deepEqual(await waits(kim), [])
+  // The same one step later: compared with a version whose wording changed, and what took over was wrong.
+  const four = await replace(three, '每行不超过20个字', WORDING); w.advance(DAY); assert.deepEqual([await look(zhou), (await own(zhou, a))['looked_at'].outdated], [[], undefined]); const five = await replace(four, '每行不超过18字')
+  assert.deepEqual([(await own(zhou, a))['looked_at'].result, (await own(zhou, a))['looked_at'].outdated], ['corrected', true]); assert.deepEqual((await look(zhou)).map((x) => [x['ref'], x['instead'].ref, x['own_uses'].to_look]), [[`asset:${one}`, five, 1]]); w.advance(DAY); assert.deepEqual(await look(zhou), [])
+  await say(zhou, a, 'corrected', (await own(zhou, a))['check']); assert.deepEqual(await waits(zhou), [])
+  // After a leak nothing is told, also not of the versions before it with the same content.
+  await mei.call('suspend_version', { ref: two, reason: 'leaked_content' }); const last = (await row(zhou, one))!; assert.deepEqual([last['past_work'], last['own_uses'][0].check, await waits(lin)], ['not_affected', undefined, []]); assert.doesNotMatch(JSON.stringify(last), new RegExp(WHY))
+})
+
+test('a stop that says nothing of a replacement starts no chain: a later version is another content', async () => {
+  const { w, zhou, mei, one } = await studio(), a = await uses(zhou, one, PIECE(1)), [asset] = one.split('@'); w.advance(1); await mei.confirmed('suspend_version', { ref: one, reason: 'critical_failure', past_work: 'not_affected' }); w.advance(1); await put(w, `${asset}@2`); await mei.confirmed('suspend_version', { ref: `${asset}@2`, reason: 'wrong_content' })
+  assert.equal((await own(zhou, a))['check'], undefined)
+})
+
+test('work compared with a version that was wrong itself is open again, also when that version was used for something else; one line counts both', async () => {
+  const { w, zhou, one, replace } = await studio(), a = await uses(zhou, one, PIECE(1)), c = await uses(zhou, one, PIECE(3)); w.advance(1); const two = await replace(one, '每行不超过20字'); await look(zhou); for (const id of [a, c]) await say(zhou, id, 'corrected', (await own(zhou, id))['check'])
+  // Piece 3 was made again with the new version, so the end of that one asks about it. Piece 1 was not.
+  const other = await uses(zhou, two, PIECE(9)), again = await uses(zhou, two, PIECE(3, 2)); w.advance(1); const three = await replace(two, '每行不超过18字')
+  assert.deepEqual([(await own(zhou, a))['looked_at'].outdated, (await own(zhou, c))['looked_at'].outdated], [true, undefined]); assert.deepEqual((await look(zhou)).map((x) => [x['ref'], x['instead'].ref, x['own_uses']]), [[`asset:${two}`, three, { total: 3, located: 3, to_look: 3 }]]); w.advance(DAY); assert.deepEqual(await look(zhou), [])
+  for (const id of [other, again]) await say(zhou, id, 'no_impact', (await own(zhou, id))['check']); assert.deepEqual((await waits(zhou)).map((x) => x['own_uses'].to_look), [1]); await say(zhou, a, 'corrected', (await own(zhou, a))['check']); assert.deepEqual(await waits(zhou), [])
+})
+
+test('the day a person named is told, also when nothing was looked at since they heard of the new version, and for each use that has a day of its own', async () => {
+  const { w, zhou, mei, one } = await studio(), a = await uses(zhou, one, PIECE(1)), b = await uses(zhou, one, PIECE(2)); w.advance(1); await mei.confirmed('suspend_version', { ref: one, reason: 'wrong_content', why: WHY }); await look(zhou)
+  for (const id of [a, b]) await say(zhou, id, 'cannot_tell', (await own(zhou, id))['check']); w.advance(DAY); const [asset] = one.split('@'); await put(w, `${asset}@2`); assert.match((await look(zhou))[0]!['why'], /有了可以用的改正版/)
+  // On Friday they name Monday, the next look, and Wednesday for the other one.
+  await say(zhou, a, 'cannot_tell', (await own(zhou, a))['check'], { look_again: dayOf(w, 3) }); await say(zhou, b, 'cannot_tell', (await own(zhou, b))['check'], { look_again: dayOf(w, 5) })
+  const told: string[] = []; for (let d = 1; d < 8; d++) { w.advance(DAY); if (d > 2) for (const x of await look(zhou)) told.push(`${d} ${x['why']}`) }
+  assert.deepEqual(told, [3, 5].map((d) => `${d} 你上次说还不能判断，现在到了你定的日子，可以再看一次`))
+})
+
+test('one version is one line in what waits, also when some of the work was never looked at and the day has come for the rest', async () => {
+  const { w, zhou, mei, one } = await studio(), a = await uses(zhou, one, PIECE(1)); await uses(zhou, one); w.advance(1); await mei.confirmed('suspend_version', { ref: one, reason: 'wrong_content', why: WHY }); await look(zhou); await say(zhou, a, 'cannot_tell', (await own(zhou, a))['check'], { look_again: dayOf(w, 1) }); w.advance(DAY)
+  const [item, ...more] = await waits(zhou); assert.deepEqual([more, item!['own_uses']], [[], { total: 2, located: 1, to_look: 2 }]); assert.match(item!['why'], /1 次没有回头看过。.*另外有 1 次.*到了你定的日子/); const all = await zhou.call('list_waiting', {}); assert.deepEqual([all.total, all.items.length], [1, 1])
+  const news = await look(zhou); assert.deepEqual(news.map((x) => x['why']), ['你上次说还不能判断，现在到了你定的日子，可以再看一次'], 'the rest was told before'); w.advance(DAY); assert.deepEqual(await look(zhou), [])
+})
+
+test('what was said about finished work can be corrected by a maintainer, on the page and with all else as it was; the people concerned hear of it once', async () => {
+  const { w, lin, zhou, kim, mei, one, replace } = await studio(), a = await uses(zhou, one, PIECE(1)); w.advance(1); const two = await replace(one, '每行不超过20字', WORDING); await look(zhou); const before = await w.sql('SELECT actor, reason, why, swapped, at FROM version_stops')
+  const wrong: Obj = { ref: one, reason: 'wrong_content', past_work: 'look_again', why: '其实旧的错了' }; await rejects(kim.call('suspend_version', wrong), 'NOT_FOUND')
+  const ask = await mei.call('suspend_version', wrong); assert.equal(ask.status, 'confirmation_required'); assert.match(ask.preview['以前的工作'], /可以回头看看/); assert.match(ask.preview['原来'], /不用回头看/); assert.equal((await own(zhou, a))['check'], undefined, 'nothing before the yes')
+  const s = await startTestService(w); try { const html = main(await walk(s, 'studio').page('mei', `/confirm/${ask.intent_id}`)); assert.match(html, /已经停用[\s\S]*原来[\s\S]*不用回头看[\s\S]*可以回头看看/); assert.doesNotMatch(html, /停用这个版本吗/) } finally { await s.close() }
+  await mei.approve(ask.intent_id); const done = await mei.call('suspend_version', {}, { intentId: ask.intent_id }); assert.match(done.past_work, /可以回头看看/)
+  const u = (await row(zhou, one))!; assert.deepEqual([u['past_work'], u['why'], u['instead'].ref, !!u['own_uses'][0].check], ['look_again', '其实旧的错了', two, true]); assert.deepEqual((await look(zhou)).map((x) => [x['ref'], x['wrong'], x['own_uses'].to_look]), [[`asset:${one}`, '其实旧的错了', 1]]); w.advance(DAY); assert.deepEqual(await look(zhou), [])
+  const after = await w.sql('SELECT actor, reason, why, swapped, at FROM version_stops ORDER BY id'); assert.deepEqual(after, [before[0], { ...before[0], why: '其实旧的错了' }], 'who stopped it, when and why stays')
+  // Said again it changes nothing, and it can be taken back. Then nobody is asked any more.
+  assert.match((await mei.call('suspend_version', wrong)).past_work, /可以回头看看/); assert.equal((await w.sql('SELECT 1 FROM version_stops')).length, 2); await rejects(lin.call('suspend_version', { ...wrong, past_work: 'not_affected', go_back_to: one }), 'INVALID')
+  await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`); await assert.rejects(mei.call('suspend_version', { ...wrong, past_work: 'not_affected' })); await w.sql(`UPDATE orgs SET writes_paused=false WHERE id='studio'`)
+  // Lin wrote and stopped it herself, so her own word is enough. She sees in the answer how it stands.
+  assert.match((await lin.call('suspend_version', { ref: one, reason: 'wrong_content', past_work: 'not_affected' })).past_work, /不用回头看/); assert.equal((await own(zhou, a))['check'], undefined); assert.deepEqual((await waits(zhou)).map((x) => x['own_uses']), [undefined])
+  // Of a leak nothing is told, and it is said that nothing was changed.
+  await mei.call('suspend_version', { ref: one, reason: 'leaked_content' }); const e = await rejects(mei.call('suspend_version', wrong), 'PRECONDITION'); assert.match(e.message, /没有改/)
+})
+
+test('an author who stops their own method reads in the answer what is said about finished work, and may not overrule a maintainer', async () => {
+  const { w, lin, mei, one, replace } = await studio(), said = await lin.call('suspend_version', { ref: one, reason: 'wrong_content', past_work: 'not_affected' }); assert.match(said.past_work, /不用回头看/); assert.equal((await mei.call('suspend_version', { ref: await put(w, 'r-1@1'), reason: 'other' })).preview['以前的工作'], undefined); void replace
+  const own2 = (await submit(lin, method('cap_check', '每行一句'))).ref as string; await mei.confirmed('suspend_version', { ref: own2, reason: 'wrong_content' }); await rejects(lin.call('suspend_version', { ref: own2, reason: 'wrong_content', past_work: 'not_affected' }), 'FORBIDDEN')
+})
+
+test('a cursor tells nothing of what others answered, and one that was tampered with is refused in plain words', async () => {
+  const { w, zhou, kim, mei, one } = await studio(); await many(w, one, 60, 's'); await many(w, one, 5, 'k', 'kim'); w.advance(1); await mei.confirmed('suspend_version', { ref: one, reason: 'wrong_content', why: WHY }); const raw = async (): Promise<unknown[]> => JSON.parse(Buffer.from((await zhou.raw<Obj>('my_affected_uses')).next_cursor!, 'base64url').toString())
+  const before = await raw(); for (const n of [1, 2, 3]) await say(kim, `k-${n}`, 'no_impact', (await own(kim, `k-${n}`))['check']); assert.deepEqual(await raw(), before); await say(zhou, 's-60', 'no_impact', (await own(zhou, 's-60'))['check']); assert.equal((await raw())[1], 1, 'only their own')
+  const spot = (x: unknown): string => Buffer.from(JSON.stringify([before[0], before[1], before[2], x, 'end'])).toString('base64url')
+  for (const x of [[0, '0000-01-01T00:00:00.000000Z', 'x'], [0, '9999-01-01T00:00:00.000000Z', 'x'], [0, '2026-12-20T00:00:00.000000Z', 'x\u0000'], [0, '2026-12-20T00:00:00.000000Z', '']]) assert.match((await rejects(mine(zhou, { cursor: spot(x) }), 'INVALID')).message, /翻页位置已失效/)
+})
+
+test('it is said that what they may not see any more is left out, and a use older than the window counts when it is asked for', async () => {
+  const { w, on, zhou, mei, one } = await studio(), a = await uses(zhou, one, PIECE(1)); await uses(zhou, one); w.advance(1); await mei.confirmed('suspend_version', { ref: one, reason: 'wrong_content', why: WHY }); await say(zhou, a, 'cannot_tell', (await own(zhou, a))['check']); w.advance(181 * DAY)
+  const s = await on('zhou', 'codex'), old = (await mine(s, { use_id: a }))['uses'][0]; assert.deepEqual([old.own_uses.length, old.own_total, old.not_located], [1, 1, 0]); assert.match((await mine(s))['note'], /不能再看|无权|看不到/)
+})
