@@ -60,6 +60,22 @@ const batchLine = (b: Pick<Batch, 'id' | 'at' | 'by' | 'keys' | 'open'>, fetched
 /** Since when they are a member this time. What was told before somebody left says nothing to them when they have come back. */
 const TERM = 'term|', termOf = async (ctx: Ctx): Promise<string> => TERM + new Date((await ctx.tx.one('SELECT joined_at FROM memberships WHERE org_id=app_org() AND user_id=$1', [ctx.user.id]))!['joined_at']).getTime()
 
+/** What the look told this person since they joined, by key, for the notice beside a lookup: whoever heard something there does not hear it here as well. */
+export async function toldByLook(ctx: Ctx): Promise<Map<string, { mark: number; at?: number; again: boolean }>> {
+  const all: string[] = (await ctx.tx.one(`SELECT seen FROM reminders WHERE org_id=app_org() AND user_id=$1 AND kind='morning'`, [ctx.user.id]))?.['seen'] ?? []
+  if (!all.length || all.some((x) => x.startsWith(TERM)) && !all.includes(await termOf(ctx))) return new Map()
+  return new Map(all.filter((x) => !isBatch(x) && !x.startsWith(WHO) && !x.startsWith(TERM)).map((x) => { const [k, was] = split(x); return [k, readLine(was ?? '')] }))
+}
+/**
+ * When a decision of one person was last due to be told beside a lookup: at once, after three days, on its last day and from then on once a week, but not past its date. Where a look tells it, that one comes first:
+ * here only a day after it should have told it again, for it may have been given up.
+ */
+export function lastDue(w: { asked: Date; by: Date | null }, now: Date, look?: { at?: number; again: boolean }): number {
+  const end = Math.min(+now, w.by ? +w.by : Infinity), at = look?.at, times = at === undefined ? [...(look ? [] : [+w.asked]), +w.asked + SOON, ...(w.by ? [Math.max(+w.asked, +w.by - DAY)] : [])] : [at + (look!.again ? LATER : SOON) + DAY]
+  for (let t = (at === undefined ? +w.asked + SOON : times[0]!) + LATER; t <= end; t += LATER) times.push(t)
+  return Math.max(-Infinity, ...times.filter((t) => t <= end))
+}
+
 /**
  * Which of `now` the recurring look has not told yet, at most `limit` of them (what `goesAlong` always fits). Only what is told now is kept as told, so the rest comes with the next look. What is gone is forgotten, so it counts as new when it
  * comes back; unless not everything could be looked at. `again`: the cursor of an answer that did not arrive; it is told once more, all of it whatever the limit, for it was one answer then. Nobody has to say that they have read it.
@@ -75,7 +91,8 @@ export async function toTell(ctx: Ctx, now: Waiting[], goesAlong: (w: Waiting) =
   const was = (w: Waiting): Was | undefined => { const x = old.get(w.key); return typeof x === 'string' ? readLine(x) : undefined }
   const who = new Map(kept.filter((x) => x.startsWith(WHO)).map(readWho).filter(([k, by]) => Math.max(...by.values()) >= (readLine(old.get(k) ?? '').at ?? 0)))
   const changed = (w: Waiting): boolean => { const x = was(w); return x !== undefined && (w.mark > x.mark || (w.theirs && !x.theirs)) }
-  const due = (w: Waiting, early = 0): boolean => { const x = was(w); return w.theirs && x?.at !== undefined && time - x.at >= (x.again ? LATER : SOON) - early }
+  // Past its date nobody is pressed any more: that it may still be answered was said with the last telling.
+  const due = (w: Waiting, early = 0): boolean => { const x = was(w); return w.theirs && !(w.by && +w.by <= time) && x?.at !== undefined && time - x.at >= (x.again ? LATER : SOON) - early }
   const lately = (w: Waiting): number | undefined => { const x = was(w); return w.theirs && x?.at !== undefined ? Math.max(x.at, ...who.get(w.key)?.values() ?? []) : undefined }
   /** One telling was not enough: only another agent told it, or its last day has begun since. A deadline that passed while nobody looked counts too. */
   const between = (w: Waiting): boolean => { const at = lately(w), by = who.get(w.key), last = w.by && +w.by - DAY; return at !== undefined && time - at >= OTHER && ((!!by && !by.has(me)) || (last !== undefined && time >= last && at < last)) }

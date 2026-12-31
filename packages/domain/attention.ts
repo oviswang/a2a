@@ -11,6 +11,8 @@ import { NODES, capabilitiesOf, capabilityOf, nodeParams, nodeRef, parseNode } f
 import { noteHeard, unheard, type Heard } from './capabilities/outcome.ts'
 import { SAID, stoppedAll } from './capabilities/state.ts'
 import { orphans } from './keepers.ts'
+import { lastDue, toldByLook } from './reminders.ts'
+import { requestsHere } from './requests.ts'
 import { becameSince, DECIDED_DAYS, waitingFor } from './waiting.ts'
 
 const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
@@ -110,12 +112,15 @@ const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed
   return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'], passed: r['passed'], platform: r['platform'] }
 }
 
-/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `urgent`: nothing either unless a version they used was stopped. `heard`: what is said once, to be noted when it was. */
-async function attention(ctx: Ctx, { told, unsent, passed, platform }: Awaited<ReturnType<typeof lastTold>>, urgent = false) {
+/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `passing`: said beside other work, so what waits for them alone is not said every day. `urgent`: nothing either unless a version they used was stopped, or a colleague asks something of them alone or answered such a thing. `heard`: what is said once, to be noted when it was. */
+async function attention(ctx: Ctx, { told, unsent, passed, platform }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false) {
   const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))]
-  if (urgent && !uses.length) return undefined
+  const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), look = await toldByLook(ctx), between = await requestsHere(ctx), heardOf = (key: string, mark: number): boolean => (look.get(key)?.mark ?? -1) >= mark
+  // What the recurring look told is told. So is what was said here.
+  const requests = passing ? between.received.filter((r) => lastDue(r, ctx.now, look.get(`request:${r.id}`)) > (told?.getTime() ?? 0)) : between.received, back = between.sent.filter((r) => r.news && r.since > since && !heardOf(`own_request:${r.id}`, r.mark))
+  if (urgent && !uses.length && !requests.length && !back.length) return undefined
   const follow = await followFor(ctx)
-  const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), waits = await waitingFor(ctx, MOST_APPROVALS, true), { proposals, questions } = waits, requests = waits.requests, back = waits.sent.filter((r) => r.news), replies = waits.asked.filter((q) => q.replied_at && q.replied_at > since), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref)
+  const waits = await waitingFor(ctx, MOST_APPROVALS, true), { proposals, questions } = waits, replies = waits.asked.filter((q) => q.replied_at && q.replied_at > since && !(q.status === 'answered' && (q.read || heardOf(`own_answer:${q.id}`, q.replied_at.getTime())))), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref)
   const long = waits.checks.filter((x) => x.waited), settle = waits.undecided.filter((x) => x.open).map((x) => x.ref), heard = await unheard(ctx, [...waits.failed, ...waits.own].flatMap((x) => (x.ref && x.told ? [{ ref: x.ref, told: x.told }] : [])))
   // The last thing that happened to each: what its check came to is later than that it was accepted.
   const news = (await becameSince(ctx, since)).map((r) => ({ id: r['id'] as string, at: r['at'] as Date, became: (['approved', 'taken_over', 'proven'].includes(r['became']) && r['stopped'] ? 'accepted' : r['became']) as string, ref: (r['ref'] ?? r['id']) as string })).filter((r) => !heard.some((h) => h.ref === r.ref)), ended = news.length + heard.length, longest = Math.max(0, ...long.map((x) => x.waited!))
@@ -161,14 +166,14 @@ const HOW = "Mention this once, in one sentence, after the person's work is done
 /**
  * The same, next to the answer of an ordinary lookup, once in 20 hours for each person and organization. Call it last: until the transaction ends, other sessions of this person
  * wait for it. `fits`: whether there is room for it. If not, nothing is used up and the next answer may say it.
- * `urgent`: the client asked by itself and found nothing, so it only speaks up when a version this person used was stopped. The rest waits in the same way.
+ * `urgent`: the client asked by itself and found nothing, so it only speaks up when a version this person used was stopped, or for what a colleague asks of them alone. The rest waits in the same way.
  */
 export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = () => true, urgent = false): Promise<{ attention?: News & { how: string } }> {
   if (!ctx.connection.id) return {}                          // one of our own pages reads for the person, who sees there what waits: that must not use it up
   const last = await lastTold(ctx), { told } = last
   if (told && ctx.now.getTime() - told.getTime() < QUIET_HOURS * HOUR || await writesStopped(ctx.tx)) return {}
   return await aside(ctx, async () => {
-    const news = await attention(ctx, last, urgent), out = news && { attention: { ...news.said, how: HOW } }
+    const news = await attention(ctx, last, true, urgent), out = news && { attention: { ...news.said, how: HOW } }
     if (!out || !fits(out) || !await take(ctx)) return {}
     await noteHeard(ctx, news.heard); return out
   }) ?? {}

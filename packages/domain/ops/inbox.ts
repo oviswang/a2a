@@ -19,13 +19,13 @@ import { recheckAmong } from './learning.ts'
 type Group = 'decide' | 'act' | 'waiting'
 /** `yours`: something on record names this person. `can_help`: several may do it, so it is never said that it has to be them. `unclear`: whoever looked after it is not there any more, so who decides has to be settled first. */
 type Duty = 'yours' | 'can_help' | 'unclear'
-interface Item { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string; /** Until when, where that is on record. */ by?: Date; /** Only in the recurring look: told before, and still open. */ still_open?: true; /** Of a stopped method. */ wrong?: string; instead?: { ref: string; title: string } }
+interface Item { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string; /** Until when, where that is on record. */ by?: Date; /** Only in the recurring look: told before, and still open. */ still_open?: true; /** Of a stopped method. */ wrong?: string; /** Of their own question. */ answer?: string; answer_text?: string; instead?: { ref: string; title: string } }
 /** For the recurring look only: how far what others added has come, by key, and how it is said when that has gone on since. */
 type Marks = Map<string, { mark: number; news: string }>
 const ORDER: Group[] = ['decide', 'act', 'waiting'], DUTY: Duty[] = ['yours', 'can_help', 'unclear'], SIZE = 20, NOBODY = '维护它的人已经不在组织里，要先确认由谁负责'
 /** Many more than anybody can have waiting. Beyond it the answer says that it is not complete, instead of leaving something out without a word. */
 const MOST = 500, MOST_USES = 2000
-const HEARD = { answer: '你留下的问题有了答复', replaced: '你得到的答复已经不再有效，现在请用新的', ended: '你得到的答复已经不再有效，需要的话可以再问一次', newer: '你得到的答复后来有了新版本', again: '你得到的答复又可以用了，后来的版本现在不能使用',
+const HEARD = { answer: '你留下的问题有答复了', replaced: '你得到的答复已经不再有效，现在请用新的', ended: '你得到的答复已经不再有效，需要的话可以再问一次', newer: '你得到的答复后来有了新版本', again: '你得到的答复又可以用了，后来的版本现在不能使用',
   paused: '你得到的答复现在暂停，等负责人看过，请先不要使用', elsewhere: '你得到的答复现在暂停，等负责人看过，请先用另一版', resumed: '你得到的答复暂停过，现在又可以使用' }
 
 export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: boolean; marks: Marks }> {
@@ -64,9 +64,10 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
     act('stopped_use', u.ref, a?.title ?? u.ref, !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', '')
     if (a) Object.assign(out.at(-1)!, { ...(a.why ? { wrong: a.why } : {}), ...(a.instead ? { instead: a.instead } : {}) })
   }
-  // What became of an answer, until they looked. Whoever used the version whose end it is about has been told of that above.
-  for (const h of await toHear(ctx)) if (!h.ended.some((ref) => ended.some((u) => u.ref === `asset:${ref}`))) {
-    act('own_answer', h.id, w.asked.find((q) => q.id === h.id)?.text ?? h.id, HEARD[h.what], `question/${h.id}`); if (h.instead) out.at(-1)!.instead = h.instead
+  // What became of an answer, until they looked. Whoever has read it and used the version whose end it is about has been told of that above.
+  for (const h of await toHear(ctx)) if (h.unread || !h.ended.some((ref) => ended.some((u) => u.ref === `asset:${ref}`))) {
+    act('own_answer', h.id, w.asked.find((q) => q.id === h.id)?.text ?? h.id, HEARD[h.what], `question/${h.id}`)
+    Object.assign(out.at(-1)!, { answer: h.answer, ...(h.words ? { answer_text: h.words } : {}), ...(h.instead ? { instead: h.instead } : {}) })
     marks.set(`own_answer:${h.id}`, { mark: h.mark, news: HEARD[h.what] })
   }
   const again = ctx.env.orgLearning === 'off' ? { found: [], all: true } : await recheckAmong(ctx, MOST)

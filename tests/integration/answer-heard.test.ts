@@ -106,7 +106,7 @@ test('nothing is said twice to whoever used the old one', async () => {
 test('a newer version that nobody stopped the old one for is named as well', async () => {
   const lin = await someone()
   const k = kind(), id = await leaves(lin, k, '怎么收？'), ref = await put(w, `${k.replace('_', '-')}@1`, { about: about(k) }); await answer(mei, id, 1, { outcome: 'already_answered', ref }); w.advance(1); await receipt(lin, id); w.advance(1)
-  await put(w, `${k.replace('_', '-')}@2`, { about: about(k) }); const [x] = await heard(lin); assert.equal(x?.['ref'], id); const mine = await receipt(lin, id); assert.equal(mine['ref'], ref); assert.equal(mine['instead'].ref, `${k.replace('_', '-')}@2`); assert.match(mine['message'], /后来有了新版本/)
+  await put(w, `${k.replace('_', '-')}@2`, { about: about(k) }); assert.deepEqual(await heard(lin), [], 'a better way is found by whoever looks, and is no reminder'); const mine = await receipt(lin, id); assert.equal(mine['ref'], ref); assert.equal(mine['instead'].ref, `${k.replace('_', '-')}@2`); assert.match(mine['message'], /后来有了新版本/)
 })
 test('one that does not hold for what was asked is not named, and they may ask again', async () => {
   const lin = await someone()

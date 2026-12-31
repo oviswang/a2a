@@ -105,7 +105,7 @@ const begins = (text: string): string => ([...text].length > 80 ? `${[...text].s
 /** What is taken back with somebody who leaves, as they themselves are shown it. */
 export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, ${BEGINS} AS text FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at, q.question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: begins(q['text']) }))
 
-export interface Listed { id: string; text: string; task_kind: string; day: string; status: string; replied_at: Date | null }
+export interface Listed { id: string; text: string; task_kind: string; day: string; status: string; replied_at: Date | null; /** Whether they read that reply. */ read: boolean }
 /** How many answers this person may still have an agent record for them from a conversation today, over all of their connections. One answer to several questions is one. */
 export const ANSWERS_A_DAY = 20
 export const answersLeftInChat = async (ctx: Ctx): Promise<number> => ANSWERS_A_DAY - (await ctx.tx.one(`SELECT count(DISTINCT (at,text,outcome,ref))::int AS n FROM question_events WHERE org_id=app_org() AND actor_id=$1 AND by_chat AND at>$2`, [ctx.user.id, new Date(ctx.now.getTime() - 24 * 3_600_000)]))!['n']
@@ -117,8 +117,8 @@ const REPLIED = `(SELECT max(e.at) FROM question_events e WHERE e.org_id=q.org_i
  * without a method. What is dealt with together stands there once. `own`: one's own, newest first, with the time of the last reply. While ORG_LEARNING is off nothing waits, but all of it can be found.
  */
 export async function questionsHere(ctx: Ctx): Promise<{ open: Listed[]; later: Listed[]; own: Listed[] }> {
-  const rows = await ctx.tx.rows(`SELECT q.question_id, q.case_id, q.task_kind, q.status, ${OWN} AS mine, ${DAY} AS day, ${HELD_BY} AS held_by, ${BEGINS} AS text, CASE WHEN ${OWN} THEN ${REPLIED} END AS replied_at FROM questions q WHERE ${SEES} AND (${OWN} OR NOT q.settled AND ${NOT_OWN}) ORDER BY day, q.question_id`, seesParams(ctx))
-  const listed = (q: Row): Listed => ({ id: q['question_id'], text: begins(q['text']), task_kind: q['task_kind'], day: q['day'], status: stateOf(q), replied_at: ctx.env.orgLearning === 'off' ? null : q['replied_at'] }), others = rows.filter((q) => !q['mine'])
+  const rows = await ctx.tx.rows(`SELECT q.question_id, q.case_id, q.task_kind, q.status, ${OWN} AS mine, ${DAY} AS day, ${HELD_BY} AS held_by, ${BEGINS} AS text, CASE WHEN ${OWN} THEN ${REPLIED} END AS replied_at, q.asker_read_at FROM questions q WHERE ${SEES} AND (${OWN} OR NOT q.settled AND ${NOT_OWN}) ORDER BY day, q.question_id`, seesParams(ctx))
+  const listed = (q: Row): Listed => ({ id: q['question_id'], text: begins(q['text']), task_kind: q['task_kind'], day: q['day'], status: stateOf(q), replied_at: ctx.env.orgLearning === 'off' ? null : q['replied_at'], read: !!q['asker_read_at'] && q['asker_read_at'] > q['replied_at'] }), others = rows.filter((q) => !q['mine'])
   const now = (q: Row): boolean => ctx.env.orgLearning !== 'off' && ['waiting', 'being_looked_at'].includes(q['status']) && (!q['held_by'] || q['held_by'] === ctx.user.id)
   const firsts = [...new Set(others.map((q) => q['case_id']))].map((id) => { const g = others.filter((q) => q['case_id'] === id); return g.find(now) ?? g[0]! })
   return { open: firsts.filter(now).map(listed), later: firsts.filter((q) => !now(q)).map(listed), own: rows.filter((q) => q['mine']).reverse().map(listed) }
