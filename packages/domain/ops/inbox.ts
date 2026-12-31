@@ -5,12 +5,12 @@
  */
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
-import { brief, digestOf, doUrl, parseRef } from '#core/util.ts'
+import { brief, digestOf, doUrl, parseRef, plainTitle } from '#core/util.ts'
 import { readCursor, writeCursor, input } from '#domain/assets/common.ts'
 import { unattended } from '#domain/assets/proposals.ts'
 import { toHear } from '#domain/answers.ts'
 import { followAmong, stoppedAmong } from '#domain/attention.ts'
-import { inLines, pastUses, stillOpen, unsure } from '../assets/past-work.ts'
+import { inLines, nothingToSay, pastUses, stillOpen, unsure } from '../assets/past-work.ts'
 import { aboutStopped } from '../assets/stop.ts'
 import { requestsHere, saysNews } from '#domain/requests.ts'
 import { linesOf, offerOnce, toTell, type Waiting } from '#domain/reminders.ts'
@@ -29,7 +29,7 @@ const keys = new WeakMap<Item, string>(), keyOf = (x: Item): string => keys.get(
 /** One item can be news for more than one reason, each told once and by itself: work never looked at, the day that they named, a version that can be used since. `say`: the words for those of them that are told now. */
 const several = new WeakMap<Item, { keys: string[]; say: (told: (key: string) => boolean) => string }>(), keysOf = (x: Item): string[] => several.get(x)?.keys ?? [keyOf(x)]
 const AGAIN = { day: '你上次说还不能判断，现在到了你定的日子，可以再看一次', fix: '你上次说还不能判断，现在有了可以用的改正版，可以再看一次', both: '你上次说还不能判断，现在到了你定的日子，也有了可以用的改正版，可以再看一次' }
-const OTHERS = { day: (n: number) => `另外有 ${n} 次你上次说还不能判断，现在到了你定的日子，可以再看一次`, fix: (n: number) => `另外有 ${n} 次你上次说还不能判断，现在有了可以用的改正版，可以再看一次`, both: (n: number) => `另外有 ${n} 次你上次说还不能判断，现在到了你定的日子，也有了可以用的改正版，可以再看一次` }
+const OTHERS = { day: (n: number) => `另外有 ${n} 件你上次说还不能判断，现在到了你定的日子，可以再看一次`, fix: (n: number) => `另外有 ${n} 件你上次说还不能判断，现在有了可以用的改正版，可以再看一次`, both: (n: number) => `另外有 ${n} 件你上次说还不能判断，现在到了你定的日子，也有了可以用的改正版，可以再看一次` }
 /** Many more than anybody can have waiting. Beyond it the answer says that it is not complete, instead of leaving something out without a word. */
 const MOST = 500, MOST_USES = 2000
 const HEARD = { answer: '你留下的问题有答复了', replaced: '你得到的答复已经不再有效，现在请用新的', ended: '你得到的答复已经不再有效，需要的话可以再问一次', newer: '你得到的答复后来有了新版本', again: '你得到的答复又可以用了，后来的版本现在不能使用',
@@ -74,7 +74,7 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
     if (open.length || days.length || fixes.length) {
       const say = (told: (key: string) => boolean): string => {
         const o = open.length && told(key), d = days.length && told(`${key}/day`), f = fixes.length && told(`${key}/fix`), again = d && f ? 'both' : f ? 'fix' : 'day', n = new Set([...(d ? days : []), ...(f ? fixes : [])]).size
-        return !o ? AGAIN[again] : [instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', `你登记过 ${all.length} 次使用，其中 ${located} 次写明了交付，还有 ${open.length} 次没有回头看过`, '没有登记的不知道', ...(n ? [OTHERS[again](n)] : [])].join('。')
+        return !o ? AGAIN[again] : [instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', `你有 ${open.length} 件做完的工作用过它，可以看看要不要改`, ...(n ? [OTHERS[again](n)] : [])].join('。')
       }
       act('stopped_use', ref, title, say(() => true), ''); const item = Object.assign(out.at(-1)!, more), keys: string[] = [], told = (k: string, mark: number, news: string) => { keys.push(k); marks.set(k, { mark, news }) }
       // Each mark only goes up: with a later stop that asks about this work, with a later day, and with a later answer that waits for a version.
@@ -84,9 +84,10 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
       several.set(item, { keys, say })
     } else if (aside.length) { const day = aside.flatMap((u) => u.looked_at!.look_again ?? []).sort()[0]; wait('stopped_use', ref, title, day ? `你说过还不能判断，定在 ${day} 再看` : '你说过还不能判断，先放在这里，不会催你', ''); Object.assign(out.at(-1)!, more) }
   }
-  for (const u of ended) if (!looked.has(u.ref)) {
-    const a = about.get(u.ref.slice(6))
-    act('stopped_use', u.ref, a?.title ?? u.ref, !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', '')
+  const quiet = await nothingToSay(ctx, ended.map((u) => u.ref), about), others = ended.filter((u) => !looked.has(u.ref) && !quiet.has(u.ref)), paused = new Map((others.length ? await ctx.tx.rows(`SELECT 'asset:'||asset_id||'@'||revision AS ref, title FROM asset_versions WHERE org_id=app_org() AND 'asset:'||asset_id||'@'||revision=ANY($1) AND status='verified' AND held_at IS NOT NULL`, [others.map((u) => u.ref)]) : []).map((v) => [v['ref'] as string, plainTitle(v['title'])]))
+  for (const u of others) {
+    const a = about.get(u.ref.slice(6)), held = paused.get(u.ref)
+    act('stopped_use', u.ref, a?.title ?? held ?? u.ref, held ? '有同事说你用过的这个方法不对，已经暂停，等负责人看过。请先不要继续使用' : !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', '')
     if (a) Object.assign(out.at(-1)!, { ...(a.why ? { wrong: a.why } : {}), ...(a.instead ? { instead: a.instead } : {}) })
   }
   // What became of an answer, until they looked. Whoever has read it and used the version whose end it is about has been told of that above.

@@ -92,7 +92,7 @@ export async function wayBackFrom(ctx: Ctx, v: Row): Promise<{ ref: string; titl
 /** SQL: the reason for the last stop of `v`, as `g`, from before each was written to version_stops. */
 const NOTED = `LATERAL (SELECT detail->>'reason' AS reason, g.at FROM audit_log g WHERE g.org_id=v.org_id AND g.action='version.suspended' AND g.object_ref=v.asset_id||'@'||v.revision ORDER BY g.id DESC LIMIT 1) g`
 /** SQL: the end that the version `v` with its details `d` came with. */
-const ITS_END = `least(as_deadline(d.details->>'valid_until'), as_deadline(CASE v.kind WHEN 'resource' THEN v.payload->>'expires_at' END))`
+export const ITS_END = `least(as_deadline(d.details->>'valid_until'), as_deadline(CASE v.kind WHEN 'resource' THEN v.payload->>'expires_at' END))`
 export interface Ended { revision: number; how: 'stopped' | 'paused' | 'over'; at: Date | null; /** Not for a leak nor for its rights: more than that it ended may be told. */ told: boolean; applicability: Row }
 /** The versions of these assets that were in force once and are stopped, held or past their end now, and since when. None that was for a few only. */
 export async function endsOf(ctx: Ctx, assets: string[]): Promise<Map<string, Ended[]>> {

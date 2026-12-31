@@ -41,7 +41,7 @@ test('replaced because it was wrong: each recorded use is named with its deliver
   assert.deepEqual([u.ref, u.instead.ref, u.why, u.past_work, u.own_total, u.not_located], [`asset:${one}`, two, WHY, 'look_again', 3, 1])
   assert.deepEqual(u.own_uses.map((x: Obj) => [x['use_id'], x['delivery'], x['looked_at'], /^check_[0-9a-f]{24}\.0v2$/.test(x['check'])]).sort(), [[automatic, null, null, true], [first, PIECE(1), null, true], [second, PIECE(2), null, true]].sort())
   assert.deepEqual([(await mine(kim))['uses'], await waits(kim), await waits(lin)], [[], [], []], 'who only read it is told nothing')
-  const [item, ...more] = await waits(zhou); assert.deepEqual([more, item!['kind'], item!['ref'], item!['instead'].ref, item!['own_uses']], [[], 'stopped_use', `asset:${one}`, two, { total: 3, located: 2, to_look: 3 }]); assert.match(item!['why'], /3 次.*没有登记的不知道/)
+  const [item, ...more] = await waits(zhou); assert.deepEqual([more, item!['kind'], item!['ref'], item!['instead'].ref, item!['own_uses']], [[], 'stopped_use', `asset:${one}`, two, { total: 3, located: 2, to_look: 3 }]); assert.match(item!['why'], /3 件做完的工作用过它/)
   const done = await say(zhou, first, 'corrected', (await own(zhou, first))['check']); assert.deepEqual([done['answered'], done['answered_versions'], done['still_open']], [[], [`asset:${one}`], undefined])
   assert.deepEqual([(await own(zhou, first))['looked_at'].result, (await own(zhou, second))['looked_at']], ['corrected', null]); assert.equal((await waits(zhou))[0]!['own_uses'].to_look, 2)
   await say(zhou, second, 'no_impact', (await own(zhou, second))['check']); await say(zhou, automatic, 'no_impact', (await own(zhou, automatic))['check']); assert.deepEqual(await waits(zhou), [], 'all looked at: nothing waits any more'); assert.equal((await row(zhou, one))!['own_uses'].length, 3, 'and what was said can still be read')
@@ -65,7 +65,7 @@ test('whoever replaces it says whether past work is concerned, reads it before t
   const words = await lin.call('prepare_share', next(p, one, '每行不超过28个字', { why: '只改了说法', past_work: 'not_affected' })); assert.match(words.preview.past_work, /不用回头看/); assert.notEqual(words.digest, wrong.digest)
   await lin.approve(words.intent_id); const two = (await lin.call('commit_share', { intent_id: words.intent_id })).ref as string; assert.ok(two); assert.deepEqual(await w.sql('SELECT past_work FROM version_stops'), [{ past_work: 'not_affected' }])
   const u = (await row(zhou, one))!; assert.deepEqual([u['past_work'], u['own_uses'].map((x: Obj) => [x['use_id'], x['check'], x['looked_at']])], ['not_affected', [[before, undefined, undefined]]])
-  const [item] = await waits(zhou); assert.deepEqual([item!['why'], item!['own_uses']], ['你用过的这个方法已经停用，现在请用新的', undefined])
+  assert.deepEqual(await waits(zhou), [], 'the new one is found at once, and nothing is left to do')
   // A mere improvement stops nothing.
   await uses(zhou, two, PIECE(2)); const three = await replace(two, '每行不超过28个字，标点不算', null); assert.equal(await row(zhou, two), undefined); assert.ok(three)
   // Stopped without a successor: the kind of reason decides, and it can be said.
@@ -78,7 +78,7 @@ test('whoever replaces it says whether past work is concerned, reads it before t
 
 test('taken back by its author as wrong, and silenced later because of a leak', async () => {
   const { w, lin, zhou, mei, one } = await studio(), use_id = await uses(zhou, one, PIECE(1)); w.advance(1); const [s] = await w.sql('SELECT submission_id FROM submissions'); await lin.call('withdraw_submission', { submission_id: s.submission_id, why: WHY })
-  const check = (await own(zhou, use_id))['check']; assert.ok(check); const [item] = await waits(zhou); assert.match(item!['why'], /还没有可以代替它的.*1 次/); await mei.call('suspend_version', { ref: one, reason: 'leaked_content' })
+  const check = (await own(zhou, use_id))['check']; assert.ok(check); const [item] = await waits(zhou); assert.match(item!['why'], /还没有可以代替它的.*1 件/); await mei.call('suspend_version', { ref: one, reason: 'leaked_content' })
   await rejects(say(zhou, use_id, 'no_impact', check), 'PRECONDITION'); const u = (await row(zhou, one))!; assert.deepEqual([u['why'], u['past_work'], u['own_uses'][0].check], [undefined, undefined, undefined]); assert.equal((await waits(zhou))[0]!['why'], '你用过的这个版本现在不能继续使用')
 })
 
@@ -233,9 +233,9 @@ const WORDING: Obj = { why: '只改了说法', past_work: 'not_affected' }
 
 test('only the wording changed, and then the rule itself was wrong: whoever used the version before the change of wording hears of it once, and can answer', async () => {
   const { w, zhou, kim, mei, lin, one, replace } = await studio(), a = await uses(zhou, one, PIECE(1)), k = await uses(kim, one, PIECE('k')); w.advance(1); const two = await replace(one, '每行不超过28个字', WORDING)
-  assert.deepEqual((await look(zhou)).map((x) => [x['ref'], x['own_uses']]), [[`asset:${one}`, undefined]]); assert.equal((await look(kim)).length, 1); assert.equal((await own(zhou, a))['check'], undefined)
+  assert.deepEqual([await look(zhou), await look(kim)], [[], []], 'nothing of a change of wording'); assert.equal((await own(zhou, a))['check'], undefined)
   const both = await uses(kim, two, PIECE('k2')); w.advance(1); const three = await replace(two, '每行不超过20字')
-  assert.deepEqual((await look(zhou)).map((x) => [x['ref'], x['instead'].ref, x['wrong'], x['own_uses'], /1 次没有回头看过/.test(x['why'])]), [[`asset:${one}`, three, WHY, { total: 1, located: 1, to_look: 1 }, true]]); w.advance(DAY); assert.deepEqual(await look(zhou), [], 'once')
+  assert.deepEqual((await look(zhou)).map((x) => [x['ref'], x['instead'].ref, x['wrong'], x['own_uses'], /1 件做完的工作用过它/.test(x['why'])]), [[`asset:${one}`, three, WHY, { total: 1, located: 1, to_look: 1 }, true]]); w.advance(DAY); assert.deepEqual(await look(zhou), [], 'once')
   // Who used both versions of the same content is told in one line, not in two.
   assert.deepEqual((await waits(kim)).map((x) => [x['ref'], x['own_uses']]), [[`asset:${two}`, { total: 2, located: 2, to_look: 2 }]]); assert.equal((await look(kim)).length, 1)
   const u = (await row(zhou, one))!; assert.deepEqual([u['why'], u['past_work'], u['own_uses'][0].looked_at], [WHY, 'look_again', null]); const done = await say(zhou, a, 'corrected', u['own_uses'][0].check); assert.deepEqual([done['answered_versions'], await waits(zhou)], [[`asset:${one}`], []])
@@ -272,7 +272,7 @@ test('the day a person named is told, also when nothing was looked at since they
 
 test('one version is one line in what waits, also when some of the work was never looked at and the day has come for the rest', async () => {
   const { w, zhou, mei, one } = await studio(), a = await uses(zhou, one, PIECE(1)); await uses(zhou, one); w.advance(1); await mei.confirmed('suspend_version', { ref: one, reason: 'wrong_content', why: WHY }); await look(zhou); await say(zhou, a, 'cannot_tell', (await own(zhou, a))['check'], { look_again: dayOf(w, 1) }); w.advance(DAY)
-  const [item, ...more] = await waits(zhou); assert.deepEqual([more, item!['own_uses']], [[], { total: 2, located: 1, to_look: 2 }]); assert.match(item!['why'], /1 次没有回头看过。.*另外有 1 次.*到了你定的日子/); const all = await zhou.call('list_waiting', {}); assert.deepEqual([all.total, all.items.length], [1, 1])
+  const [item, ...more] = await waits(zhou); assert.deepEqual([more, item!['own_uses']], [[], { total: 2, located: 1, to_look: 2 }]); assert.match(item!['why'], /1 件做完的工作用过它.*另外有 1 件.*到了你定的日子/); const all = await zhou.call('list_waiting', {}); assert.deepEqual([all.total, all.items.length], [1, 1])
   const news = await look(zhou); assert.deepEqual(news.map((x) => x['why']), ['你上次说还不能判断，现在到了你定的日子，可以再看一次'], 'the rest was told before'); w.advance(DAY); assert.deepEqual(await look(zhou), [])
 })
 
@@ -288,7 +288,7 @@ test('what was said about finished work can be corrected by a maintainer, on the
   assert.match((await mei.call('suspend_version', wrong)).past_work, /可以回头看看/); assert.equal((await w.sql('SELECT 1 FROM version_stops')).length, 2); await rejects(lin.call('suspend_version', { ...wrong, past_work: 'not_affected', go_back_to: one }), 'INVALID')
   await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`); await assert.rejects(mei.call('suspend_version', { ...wrong, past_work: 'not_affected' })); await w.sql(`UPDATE orgs SET writes_paused=false WHERE id='studio'`)
   // Lin wrote and stopped it herself, so her own word is enough. She sees in the answer how it stands.
-  assert.match((await lin.call('suspend_version', { ref: one, reason: 'wrong_content', past_work: 'not_affected' })).past_work, /不用回头看/); assert.equal((await own(zhou, a))['check'], undefined); assert.deepEqual((await waits(zhou)).map((x) => x['own_uses']), [undefined])
+  assert.match((await lin.call('suspend_version', { ref: one, reason: 'wrong_content', past_work: 'not_affected' })).past_work, /不用回头看/); assert.equal((await own(zhou, a))['check'], undefined); assert.deepEqual(await waits(zhou), [])
   // Of a leak nothing is told, and it is said that nothing was changed.
   await mei.call('suspend_version', { ref: one, reason: 'leaked_content' }); const e = await rejects(mei.call('suspend_version', wrong), 'PRECONDITION'); assert.match(e.message, /没有改/)
 })
