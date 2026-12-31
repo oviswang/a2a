@@ -88,3 +88,11 @@ test('where nobody said it, whoever answers and whoever asked read for what the 
   const d = await desk(mei), p = await d.call('handle_question', { question_id: id, version: 1, action: 'answer', outcome: 'already_answered', ref: ja }); assert.deepEqual(p.preview['适用限制'], ['仅限语言：ja'])
   await mei.approve(p.intent_id); await d.call('handle_question', {}, { intentId: p.intent_id }); assert.deepEqual((await receipt(yang, id))['limits'], ['仅限语言：ja'])
 })
+
+test('Singapore is a country and no language, and the preview says in words what an unlikely code stands for', async () => {
+  const lin = await someone(), k = kind(), ask = (language: string) => lin.call('leave_question', { task_kind: k, text: '字幕怎么核对？', language }), named = async (language: string) => (await ask(language)).preview['语言名称']
+  for (const sg of ['sg', 'SG']) assert.match((await rejects(ask(sg), 'INVALID')).message, /国家或地区.*语言/)
+  assert.equal(await named('my'), '缅甸语（Burmese）'); assert.equal(await named('br'), '布列塔尼语（Breton）'); assert.equal(await named('sag'), '桑戈语（Sango）'); assert.equal(await named('sin'), '僧伽罗语（Sinhala）'); assert.equal(await named('mal'), '马拉雅拉姆语（Malayalam）')
+  for (const usual of ['zh', 'zh-CN', 'zh_TW', 'en', 'ja', 'ko', 'fr', 'th', 'id', 'vi', 'fil', 'yue']) assert.equal(await named(usual), undefined, usual)
+  const id = await leaves(lin, k, '字幕怎么核对？'), p = await lin.call('leave_question', { question_id: id, text: '说的是缅甸语', language: 'my-MM' }); assert.match(p.preview['语言名称'], /缅甸语/); assert.equal(p.preview['语言'], 'my-MM')
+})

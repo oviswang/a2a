@@ -84,12 +84,16 @@ export async function wayBackFrom(ctx: Ctx, v: Row): Promise<{ ref: string; titl
 
 /** SQL: the reason for the last stop of `v`, as `g`, from before each was written to version_stops. */
 const NOTED = `LATERAL (SELECT detail->>'reason' AS reason, g.at FROM audit_log g WHERE g.org_id=v.org_id AND g.action='version.suspended' AND g.object_ref=v.asset_id||'@'||v.revision ORDER BY g.id DESC LIMIT 1) g`
-export interface Ended { revision: number; at: Date | null; /** Not for a leak nor for its rights: more than that it ended may be told. */ told: boolean }
-/** The versions of these assets that were in force once and are stopped now, and since when. None that was for a few only. */
+/** SQL: the end that the version `v` with its details `d` came with. */
+const ITS_END = `least(as_deadline(d.details->>'valid_until'), as_deadline(CASE v.kind WHEN 'resource' THEN v.payload->>'expires_at' END))`
+export interface Ended { revision: number; how: 'stopped' | 'paused' | 'over'; at: Date | null; /** Not for a leak nor for its rights: more than that it ended may be told. */ told: boolean; applicability: Row }
+/** The versions of these assets that were in force once and are stopped, held or past their end now, and since when. None that was for a few only. */
 export async function endsOf(ctx: Ctx, assets: string[]): Promise<Map<string, Ended[]>> {
   const out = new Map<string, Ended[]>()
-  for (const r of assets.length ? await ctx.tx.rows(`SELECT v.asset_id, v.revision, coalesce(z.at,g.at) AS at, coalesce(z.reason,g.reason,'leaked_content')<>ALL($2) AS told FROM asset_versions v LEFT JOIN ${LAST} ON true LEFT JOIN ${NOTED} ON true
-    WHERE v.org_id=app_org() AND v.asset_id=ANY($1) AND v.status='suspended' AND v.verified_at IS NOT NULL AND v.scope<>'restricted' ORDER BY v.revision`, [assets, UNTOLD]) : []) out.set(r['asset_id'], [...out.get(r['asset_id']) ?? [], { revision: r['revision'], at: r['at'], told: r['told'] }])
+  for (const r of assets.length ? await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.applicability, x.how, CASE x.how WHEN 'stopped' THEN coalesce(z.at,g.at) WHEN 'paused' THEN v.held_at ELSE CASE WHEN isfinite(${ITS_END}) THEN ${ITS_END} END END AS at, x.how<>'stopped' OR coalesce(z.reason,g.reason,'leaked_content')<>ALL($2) AS told
+    FROM asset_versions v LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision LEFT JOIN ${LAST} ON true LEFT JOIN ${NOTED} ON true
+      CROSS JOIN LATERAL (SELECT CASE WHEN v.status='suspended' THEN 'stopped' WHEN v.status<>'verified' THEN NULL WHEN ${ITS_END}<=$3 THEN 'over' WHEN v.held_at IS NOT NULL THEN 'paused' END AS how) x
+    WHERE v.org_id=app_org() AND v.asset_id=ANY($1) AND x.how IS NOT NULL AND v.verified_at IS NOT NULL AND v.scope<>'restricted' ORDER BY v.revision`, [assets, UNTOLD, ctx.now]) : []) out.set(r['asset_id'], [...out.get(r['asset_id']) ?? [], { revision: r['revision'], how: r['how'], at: r['at'], told: r['told'], applicability: r['applicability'] ?? {} }])
   return out
 }
 
