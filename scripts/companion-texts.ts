@@ -12,16 +12,16 @@ const pick = (text: string, part: RegExp): string => { const found = part.exec(t
 
 /** What is different on the person's own computer: they choose the organization per session, and are asked there before anything leaves. */
 const HERE: [string, string][] = [
-  ['A2A.FUN: methods', 'A2A Companion: methods'], ['\n- For anything else, like invitations, call find_tools.', ''], ['\n- Never guess an organization. On ORG_NOT_SELECTED, tell the person.', ''],
-  ['- On "yes_in_chat" follow its next. On "confirmation_required" show its confirm_url and stop: only the person approves there. Then follow its next, or repeat with intent_id.', `- Never choose an organization for the person, even when a project matches: call select_org with the one they named. Another one needs a new session.
-- To keep something on this computer only: companion_preview, companion_keep_local.
-- On confirm_url, approve_url or login_url, show it and stop. Only the person can approve there. Then do as next says, or repeat with any intent_id.
-- On LOCAL_APPROVAL_REQUIRED, show them the command and stop: you cannot run it.`],
+  ['A2A.FUN: methods', 'A2A Companion: methods'], ['\n- For anything else, like invitations, call find_tools.', ''],
+  ['- On "confirmation_required" show its confirm_url and stop: only the person approves there. Then follow its next, or repeat with intent_id.', `- Never choose an organization for the person, even if a project matches. Another needs a new session.
+- To keep it on this computer only: companion_preview, companion_keep_local.
+- Show a confirm_url, approve_url or login_url and stop. Only the person can approve there. Then do as next says, or repeat with intent_id.
+- On LOCAL_APPROVAL_REQUIRED show the command and stop: you cannot run it.`],
 ]
 const texts = {
   // The person reads the exact text here and decides before it leaves, so it is not shown and asked about in the chat as well.
-  auto: swap(INSTRUCTIONS.auto, [...HERE, [': show the exact text and ask to send it. Only after a yes call prepare_share.', '. Only after a yes call prepare_share: they read the exact text here and decide.'], [' (get_version for its text)', ''], ['say nothing and carry on.\n', 'say nothing and carry on. On ORG_NOT_SELECTED ask once which listed organization to use here, then call select_org.\n']]),
-  ask: swap(INSTRUCTIONS.ask, [...HERE, ['ask in one sentence whether to record that. Only after a yes call report_use with explicit:true.', 'call report_use. The person is asked here first.'],
+  auto: swap(INSTRUCTIONS.auto, [...HERE, [': show the exact text and ask to send it. Only after a yes call prepare_share.', '. Only after a yes call prepare_share: they read the exact text here and decide.'], [' (get_version for its text)', ''], ['say nothing and carry on.\n', 'say nothing and carry on. On ORG_NOT_SELECTED ask once which listed organization to use, then call select_org.\n']]),
+  ask: swap(INSTRUCTIONS.ask, [...HERE, ['\n- Never guess an organization. On ORG_NOT_SELECTED, tell the person.', ''], ['ask in one sentence whether to record that. Only after a yes call report_use with explicit:true.', 'call report_use. The person is asked here first.'],
     ['show the exact text here and ask to send it. Only after a yes call prepare_share.', 'call prepare_share with exactly that. They read it in full on this computer and decide there.']]),
 }
 /** What holds in every state of the connection stands once. */
