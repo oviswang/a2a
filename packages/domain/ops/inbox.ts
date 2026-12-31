@@ -10,6 +10,7 @@ import { readCursor, writeCursor, input } from '#domain/assets/common.ts'
 import { unattended } from '#domain/assets/proposals.ts'
 import { toHear } from '#domain/answers.ts'
 import { followAmong, stoppedAmong } from '#domain/attention.ts'
+import { pastUses, stillOpen, unsure, type PastUse } from '../assets/past-work.ts'
 import { aboutStopped } from '../assets/stop.ts'
 import { linesOf, offerOnce, toTell, type Waiting } from '#domain/reminders.ts'
 import { becameHere, reportsHere, waitingFor } from '#domain/waiting.ts'
@@ -18,7 +19,7 @@ import { recheckAmong, type Correction, type State } from './learning.ts'
 type Group = 'decide' | 'act' | 'waiting'
 /** `yours`: something on record names this person. `can_help`: several may do it, so it is never said that it has to be them. `unclear`: whoever looked after it is not there any more, so who decides has to be settled first. */
 type Duty = 'yours' | 'can_help' | 'unclear'
-interface Item { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string; /** Only in the recurring look: told before, and still open. */ still_open?: true; /** Of a stopped method. */ wrong?: string; instead?: { ref: string; title: string } }
+interface Item { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string; /** Only in the recurring look: told before, and still open. */ still_open?: true; /** Of a stopped method. */ wrong?: string; instead?: { ref: string; title: string }; own_uses?: { total: number; located: number; to_look: number } }
 /** For the recurring look only: how far what others added has come, by key, and how it is said when that has gone on since. */
 type Marks = Map<string, { mark: number; news: string }>
 const ORDER: Group[] = ['decide', 'act', 'waiting'], DUTY: Duty[] = ['yours', 'can_help', 'unclear'], SIZE = 20, NOBODY = '维护它的人已经不在组织里，要先确认由谁负责'
@@ -56,7 +57,19 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
   for (const x of await becameHere(ctx)) if (x.became === 'returned') act('returned', x.id, x.title ?? x.kind, '你的提案被退回，改好后可以再提交', `proposal/${x.id}`)
   const stopped = await stoppedAmong(ctx, MOST_USES, true)
   const ended = [...new Map(stopped.found.map((u) => [u.ref, u])).values()], about = await aboutStopped(ctx, ended.flatMap((u) => (u.ref.startsWith('asset:') ? [u.ref.slice(6)] : [])))
-  for (const u of ended) {
+  // Their own work with it that may need another look: one line for each version, however many uses there are. Once all of it was looked at or put aside, nothing of it is left to do.
+  const past = ctx.env.orgLearning === 'off' ? [] : await pastUses(ctx, { most: MOST_USES }), pastOf = new Map<string, PastUse[]>(); for (const p of past) pastOf.set(p.ref, [...pastOf.get(p.ref) ?? [], p])
+  for (const [ref, all] of pastOf) {
+    const open = all.filter(stillOpen), due = all.filter((u) => u.day || u.fix), aside = all.filter(unsure), located = all.filter((u) => u.delivery).length, [{ title, why }] = all as [PastUse], instead = about.get(ref.slice(6))?.instead ?? (await aboutStopped(ctx, [ref.slice(6)])).get(ref.slice(6))?.instead
+    const more = { ...(why ? { wrong: why } : {}), ...(instead ? { instead } : {}), own_uses: { total: all.length, located, to_look: new Set([...open, ...due]).size } }
+    if (open.length) { act('stopped_use', ref, title, instead ? `你用过的这个方法已经停用，现在请用新的。你登记过 ${all.length} 次使用，其中 ${located} 次写明了交付，还有 ${open.length} 次没有回头看过。没有登记的不知道` : `你用过的这个方法已经停用，还没有可以代替它的。你登记过 ${all.length} 次使用，其中 ${located} 次写明了交付，还有 ${open.length} 次没有回头看过。没有登记的不知道`, ''); Object.assign(out.at(-1)!, more) }
+    // For the day that they named and for a version that can be used since: once for all of them, and a mark that goes up with a later day or with the version.
+    if (due.length) {
+      const day = due.some((u) => u.day), fix = due.some((u) => u.fix), words = day && fix ? '你上次说还不能判断，现在到了你定的日子，也有了可以用的改正版，可以再看一次' : fix ? '你上次说还不能判断，现在有了可以用的改正版，可以再看一次' : '你上次说还不能判断，现在到了你定的日子，可以再看一次', key = `stopped_use:${ref}/due`
+      act('stopped_use', ref, title, words, ''); keys.set(Object.assign(out.at(-1)!, more), key); marks.set(key, { mark: (fix ? 1_000_000 : 0) + Math.max(0, ...due.filter((u) => u.day).map((u) => Date.parse(u.looked_at!.look_again!) / 86_400_000)), news: words })
+    } else if (aside.length && !open.length) { const day = aside.flatMap((u) => u.looked_at!.look_again ?? []).sort()[0]; wait('stopped_use', ref, title, day ? `你说过还不能判断，定在 ${day} 再看` : '你说过还不能判断，先放在这里，不会催你', ''); Object.assign(out.at(-1)!, more) }
+  }
+  for (const u of ended) if (!pastOf.has(u.ref)) {
     const a = about.get(u.ref.slice(6))
     act('stopped_use', u.ref, a?.title ?? u.ref, !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', '')
     if (a) Object.assign(out.at(-1)!, { ...(a.why ? { wrong: a.why } : {}), ...(a.instead ? { instead: a.instead } : {}) })
@@ -83,7 +96,7 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
   const stuck = await unattended(ctx, w.own.flatMap((x) => (x.id ? [x.id] : [])))
   for (const x of w.own) wait(x.id ? 'own_proposal' : 'own_version', x.id ?? x.ref!, x.title, x.id ? stuck.has(x.id) ? '你提交的，但现在没有人能处理它。请告诉所有者' : '你提交的，等一位维护人处理' : '你的内容，等别人检查和批准', x.id ? `proposal/${x.id}` : `version/${x.ref}`)
   const once = [...new Map(out.map((x) => [keyOf(x), x])).values()]
-  return { items: ORDER.flatMap((g) => once.filter((x) => x.group === g).sort((a, b) => DUTY.indexOf(a.duty) - DUTY.indexOf(b.duty))), complete: !w.later && follow.all && stopped.all && again.all, marks }
+  return { items: ORDER.flatMap((g) => once.filter((x) => x.group === g).sort((a, b) => DUTY.indexOf(a.duty) - DUTY.indexOf(b.duty))), complete: !w.later && follow.all && stopped.all && again.all && past.length < MOST_USES, marks }
 }
 
 /** Nothing to decide is not the same as nothing to do. */

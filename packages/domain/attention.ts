@@ -10,6 +10,7 @@ import { TELL_AFTER_DAYS } from './capabilities/author.ts'
 import { NODES, capabilitiesOf, capabilityOf, nodeParams, nodeRef, parseNode } from './capabilities/graph.ts'
 import { noteHeard, unheard, type Heard } from './capabilities/outcome.ts'
 import { SAID, stoppedAll } from './capabilities/state.ts'
+import { allLookedAt } from './assets/past-work.ts'
 import { orphans } from './keepers.ts'
 import { becameSince, DECIDED_DAYS, waitingFor } from './waiting.ts'
 
@@ -19,7 +20,7 @@ const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
  * Of these versions, by nodeRef, those with restricted material that this person has no hold on now, or cannot be shown in this session. Whether
  * the version is still in use does not matter: a reporter or user is told about a suspended one as well.
  */
-async function allOutOfReach(ctx: Ctx, asked: Node[]): Promise<Set<string>> {
+export async function allOutOfReach(ctx: Ctx, asked: Node[]): Promise<Set<string>> {
   if (!asked.length) return new Set()
   const whole = await capabilitiesOf(ctx, asked.filter((t) => t.type === 'delivery')), start = (t: Node): Node[] => (t.type === 'delivery' ? [t, whole.get(nodeRef(t))!] : [t]), links = await requiredLinks(ctx, asked.flatMap(start))
   const closed = new Set((await ctx.tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
@@ -54,13 +55,14 @@ async function maybeStopped(ctx: Ctx, nodes: Node[]): Promise<Set<string>> {
 /** Versions this person recorded a use of lately and that cannot be used now. One they have lost all access to is not named or counted. `quick`: look closer only where something could be wrong. */
 export const stoppedUses = async (ctx: Ctx, quick = false) => (await stoppedAmong(ctx, MOST_USES, quick)).found
 /** The same among the `most` latest. `all`: there are no more, so that nobody says that nothing is stopped while some were not looked at. */
-export async function stoppedAmong(ctx: Ctx, most: number, quick = false) {
-  const uses = await ctx.tx.rows(`SELECT ref_type, ref_id, ref_rev, env_id, max(created_at) AS last_used_at FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND created_at>$2
-    GROUP BY 1,2,3,4 ORDER BY 5 DESC, 1, 2, 3, 4 LIMIT ${most}`, [ctx.user.id, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000)])
+export async function stoppedAmong(ctx: Ctx, most: number, quick = false, { reasons = !quick, use = null }: { /** Say why, not only that. */ reasons?: boolean; /** Of this use alone; also of an older one, where they could not tell yet whether the stop concerns it. */ use?: string | null } = {}) {
+  const uses = await ctx.tx.rows(`SELECT ref_type, ref_id, ref_rev, env_id, max(created_at) AS last_used_at FROM uses u WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND ($3::text IS NULL OR use_id=$3)
+      AND (created_at>$2 OR use_id=$3 AND EXISTS (SELECT 1 FROM use_rechecks r WHERE r.org_id=u.org_id AND r.use_id=u.use_id AND r.stop_id IS NOT NULL AND r.result='cannot_tell'))
+    GROUP BY 1,2,3,4 ORDER BY 5 DESC, 1, 2, 3, 4 LIMIT ${most}`, [ctx.user.id, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), use])
   const nodeOf = (u: Row): Node => ({ type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }), maybe = quick ? await maybeStopped(ctx, uses.map(nodeOf)) : null
   const doubtful = maybe ? uses.filter((u) => maybe.has(nodeRef(nodeOf(u)))) : uses, lost = await allOutOfReach(ctx, doubtful.map(nodeOf)), known = doubtful.filter((u) => !lost.has(nodeRef(nodeOf(u)))), found = new Map<string | null, Awaited<ReturnType<typeof stoppedAll>>>()
   for (const env of new Set(known.map((u) => u['env_id'] as string | null))) found.set(env, await stoppedAll(ctx, known.filter((u) => u['env_id'] === env).map(nodeOf), env))
-  const why = quick ? new Map<string, string>() : await stoppedFor(ctx, [...found.values()].flatMap((by) => [...by].flatMap(([ref, state]) => (state === 'suspended' ? [parseNode(ref)] : []))))
+  const why = !reasons ? new Map<string, string>() : await stoppedFor(ctx, [...found.values()].flatMap((by) => [...by].flatMap(([ref, state]) => (state === 'suspended' ? [parseNode(ref)] : []))))
   const stopped = known.flatMap((u) => { const ref = nodeRef(nodeOf(u)), state = found.get(u['env_id'])!.get(ref); return state ? [{ ref, env_id: u['env_id'] as string | null, last_used_at: u['last_used_at'] as Date, state, message: state === 'suspended' && why.get(ref) || SAID[state] }] : [] })
   return { found: stopped, all: uses.length < most }
 }
@@ -112,7 +114,7 @@ const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed
 
 /** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `urgent`: nothing either unless a version they used was stopped. `heard`: what is said once, to be noted when it was. */
 async function attention(ctx: Ctx, { told, unsent, passed, platform }: Awaited<ReturnType<typeof lastTold>>, urgent = false) {
-  const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))]
+  const stopped = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))], settled = await allLookedAt(ctx, stopped), uses = stopped.filter((ref) => !settled.has(ref))      // they know, and have dealt with it
   if (urgent && !uses.length) return undefined
   const follow = await followFor(ctx)
   const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), waits = await waitingFor(ctx, MOST_APPROVALS, true), { proposals, questions } = waits, replies = waits.asked.filter((q) => q.replied_at && q.replied_at > since), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref)
