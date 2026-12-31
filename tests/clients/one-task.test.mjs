@@ -19,6 +19,7 @@ const w = await world(), service = await startTestService(w); after(() => servic
 await w.sql(`UPDATE orgs SET auto_suggest=true`)
 const SHOPS = [...'东南西北'].flatMap((a) => [...'山河湖桥林'].flatMap((b) => ['一', '二'].map((c) => `${a}${b}${c}店`)))
 for (const [n, shop] of SHOPS.entries()) await put(w, `menu${n}@1`, { title: `菜单板书写（${shop}）`, about: { task_kinds: ['menu_board'], languages: ['zh'], markets: [n % 2 ? 'SG' : 'TH'] } })
+await put(w, 'bill@1', { title: '账单核对', payload: { inputs: '账单和订单', steps: '先核对单号，再逐行核对数量和单价', outputs: '可以付款，或者哪一行不同' }, about: { task_kinds: ['bill_check'], languages: ['zh'], markets: ['demo'] } })
 const uses = async () => (await w.sql(`SELECT count(*)::int AS n FROM uses WHERE org_id='studio'`))[0].n
 /** Long enough for the sentence about one lookup, short enough for the few clients that hand on only the beginning. */
 const first = (text) => text.split('\n')[0]
@@ -37,11 +38,11 @@ async function direct({ auto = true, org = 'studio', user = 'lin' } = {}) {
   const hello = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'agent', version: '1' } })
   return counting(hello.instructions, JSON.stringify((await rpc('tools/list')).tools).length, (name, args) => rpc('tools/call', { name, arguments: args }))
 }
-async function companion(t, { auto = true, beside = false, choice = 'org:studio' } = {}) {
+async function companion(t, { auto = true, beside = false, choice = 'org:studio', answers = [] } = {}) {
   const home = tempDir(t), project = tempDir(t)
   if (beside) fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { a2a: { type: 'http', url: `${service.origin}/mcp` } } }))
   const s = openSession(t, { home, project, service, client: CLAUDE }); await s.signIn(async (url) => fetch(await service.consent(url, 'lin', choice, 'approve', auto ? { decision: 'lookup' } : {})))
-  await s.close(); const next = openSession(t, { home, project, service, client: CLAUDE })
+  await s.close(); const next = openSession(t, { home, project, service, client: CLAUDE, answers })
   const c = counting((await next.ready).result.instructions, JSON.stringify(await next.tools()).length, (name, args) => next.raw(name, args)); c.asked = next.asked; return c
 }
 
@@ -62,10 +63,13 @@ async function work(x, { ask, right, title, long }) {
   } else assert.equal(right, undefined, JSON.stringify(a))
   const mine = x.spent.slice(from); return { calls: mine.map(([op]) => op), sent: mine.reduce((n, c) => n + c[1], 0), got: mine.reduce((n, c) => n + c[2], 0) }
 }
-/** Who looks something up by itself, going by the first line of each. */
+/** Who looks something up by itself, going by the first line of each: what the texts say, not what an agent does. */
 const BY_ITSELF = /At the start of real work, not small talk, call suggest_assets once/, ELSE_HERE = /do it there, never here too\. Otherwise.*call suggest_assets here once/
 const looking = (d, c) => [d && BY_ITSELF.test(first(d.hello)) && d, c && (d ? ELSE_HERE.test(first(c.hello)) && !BY_ITSELF.test(first(d.hello)) : BY_ITSELF.test(first(c.hello))) && c].filter(Boolean)
 const CALLS = { 'nothing fits': ['suggest_assets'], 'one fits': ['suggest_assets', 'get_version', 'report_use'], 'too many': ['suggest_assets', 'get_version', 'report_use'], 'long work': ['suggest_assets', 'get_version', 'suggest_assets', 'report_use'] }
+
+/** Characters received, about a fifth above what it was when this was written, with short made-up methods: a sign that something was added to every answer. */
+const MOST = { 'nothing fits': 2_500, 'one fits': 4_100, 'too many': 4_900, 'long work': 5_900 }
 
 for (const [name, make] of Object.entries({
   'a direct connection': async () => [await direct(), null], 'the Companion': async (t) => [null, await companion(t)], 'both in one client': async (t) => [await direct(), await companion(t, { beside: true })],
@@ -75,10 +79,27 @@ for (const [name, make] of Object.entries({
   for (const [task, what] of Object.entries(TASKS)) {
     const before = await uses(), r = await work(who[0], what); t.diagnostic(`${task}: ${r.calls.length} calls (${r.calls.join(', ')}), ${r.sent} characters sent, ${r.got} received`)
     assert.deepEqual(r.calls, CALLS[task], task); assert.equal(await uses(), before + (what.right ? 1 : 0), task)
-    // About a fifth above what it was when this was written, with short made-up methods: a sign that something was added to every answer.
-    assert.ok(r.got < 6_000, `${task}: ${r.got}`)
+    assert.ok(r.got < MOST[task], `${task}: ${r.got}`)
   }
   assert.equal([d, c].filter(Boolean).reduce((n, x) => n + x.spent.length, 0), who[0].spent.length, 'the other one was not touched'); assert.deepEqual(c?.asked ?? [], [])
+})
+/**
+ * How often the person has to answer until something is kept: in the chat or on this computer, and on the page. `knows`: the agent used the method that is there, and so compares with it before it offers anything, as the rule says.
+ * Otherwise only the preview tells of it, after the person has said yes once.
+ */
+async function keep(x, { knows, adds }) {
+  const v = await x.call('get_version', { ref: 'bill@1' }), from = x.asked?.length ?? 0, text = { title: v.title, payload: adds ? { ...v.payload, steps: `${v.payload.steps}。超过一万的再打电话确认账号` } : v.payload, details: v.details, applicability: v.applicability }; let chat = 0, pages = 0
+  // In the chat where nothing asks on this computer: there the Companion shows the text itself.
+  const send = async (input) => { if (!x.asked) chat++; return x.call('prepare_share', { kind: 'skill', audience: 'org', ...input }) }, grown = { ...text, asset_id: 'bill', base_revision: 1 }
+  if (knows && !adds) return 0
+  let p = await send(knows ? grown : text)
+  if (!knows) { assert.equal(p.already_there?.ref, 'bill@1', JSON.stringify(p)); p = adds ? await send({ ...grown, base_revision: p.already_there.base_revision, replaces_intent_id: p.intent_id }) : (await x.call('cancel_share', { intent_id: p.intent_id }), null) }
+  if (p) { assert.equal(p.status, 'confirmation_required', JSON.stringify(p)); assert.equal(p.already_there, undefined); assert.equal(p.asset_id, 'bill'); pages++; await x.call('cancel_share', { intent_id: p.intent_id }) }
+  return chat + pages + (x.asked?.length ?? 0) - from
+}
+for (const [name, make] of Object.entries({ 'a direct connection': () => direct(), 'the Companion': (t) => companion(t, { answers: [true, true, true, true, true, true] }) })) test(`what is there already costs the person no question through ${name} when the agent used it, an addition is shown once, and where only the preview knows of it one question more`, async (t) => {
+  const x = await make(t), n = {}; for (const [what, how] of Object.entries({ 'nothing new': { knows: true }, 'an addition': { knows: true, adds: true }, 'nothing new, not looked at before': {}, 'an addition, not looked at before': { adds: true } })) { n[what] = await keep(x, how); t.diagnostic(`${what}: ${n[what]} answers of the person`) }
+  assert.deepEqual(Object.values(n), [0, 2, 1, 3])
 })
 test('with automatic lookup off, or without an organization, an ordinary task costs no call', async (t) => {
   const d = await direct({ auto: false }), c = await companion(t, { auto: false, beside: true }); assert.deepEqual(looking(d, c), []); assert.equal(d.hello, SERVICE.ask); assert.equal(c.hello, BESIDE.ask)
