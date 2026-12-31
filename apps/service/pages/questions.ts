@@ -139,7 +139,7 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
   /** Two rules that contradict each other: which one holds is decided here, with both in view. Until then nobody is given either. */
   function decideSides(res: Response, me: WebSession, id: string, v: ReportView, tried?: Tried): Html {
     const t = inLang(res), was = (n: string) => tried?.was(n) ?? '', { sides } = v
-    if (!sides?.some((x) => x.mine)) return html`<p>${t('这两份互相矛盾。留哪一份，由负责它的维护人或组织所有者决定。', 'These two contradict each other. Which one stays is decided by the maintainer who looks after it, or by an owner of the organization.')}</p>`
+    if (!sides?.some((x) => x.mine)) return html`<p>${t('这两份互相矛盾。留哪一份，要由两份都能看到的维护人或组织所有者决定。', 'These two contradict each other. Which one stays has to be decided by a maintainer who can see both, or by an owner of the organization.')}</p>`
     return html`<p>${t('这两份互相矛盾。你决定以前，同事两份都拿不到。', 'These two contradict each other. Until you decide, colleagues are given neither.')}</p>${sides.map((x) => html`<div class="preview"><p><a href="/do/version/${x.ref}/${v.place.id}">${said(x.title)}</a></p>${!!x.says && html`<p>${said(x.says)}</p>`}</div>`)}
       <form method="post" action="/do/report/${id}">${csrf(me)}${once()}<input type="hidden" name="org" value="${v.place.id}">${group(t('留哪一份？另一份会停用。', 'Which one stays? The other one is stopped.'), html`${sides.filter((x) => x.mine).map((x) => option('keep', x.ref, said(x.title), was('keep'), x.says ? said(x.says) : ''))}`, wrong(res, tried, 'keep'))}
         ${words('reason', t('为什么（一句话，用过另一份的同事会看到）', 'Why (one sentence, read by colleagues who used the other one)'), was('reason'), 500, wrong(res, tried, 'reason'))}${button('keep', t('就这样决定', 'Decide'))}</form>`
