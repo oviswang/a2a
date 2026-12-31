@@ -36,7 +36,7 @@ test('kind 1: one wrong method is one thing to look at for each piece of work, a
 test('kind 1: a doubt that turned out to be none is not told as a correction', async () => {
   const { h, one, says } = await wellMeant(); await says(); await h.mornings(1); await h.lin.yes('resume_held_version', { ref: one, reason: '又试了两台手机，没有糊' }); assert.doesNotMatch(JSON.stringify(await h.mornings(3)), /corrected/)
 })
-test('kind 1: while it is paused, whoever used it reads which method it is and why, and whoever is new to it is told not to do just that', { todo: 'the title is the bare id without a reason, whoever reported it is told of it as well, and the lookup of somebody new says nothing' }, async () => {
+test('kind 1: while it is paused, whoever used it reads which method it is and why, and whoever is new to it is told not to do just that', async () => {
   const { h, k, one, says } = await wellMeant(); await says(); const heard = await h.mornings(1), [line] = await h.yang.waits('stopped_use'), xin = await h.person('xin'), found = await xin.call('suggest_assets', { task_kind: k })
   assert.deepEqual([line!['title'], heard['zhou'], ['on_hold', 'stopped', 'notice'].some((f) => found[f])], ['竖屏样片怎么导出', undefined, true], one)
 })
@@ -65,7 +65,7 @@ test('kind 2, variant: it ends on a day that was known from the start. Nobody ge
   assert.equal(await yang.works(k, 'y1'), null); assert.ok((await zhou.call('my_affected_uses'))['uses'].every((u: Obj) => u['own_uses'].every((x: Obj) => !x['check'])), 'it was right then')
   const from = price(k, '平日加急另收 100 元'); from['payload'].valid_from = p['details'].valid_until; assert.equal((await amy.yes('prepare_share', from))['status'], 'in_use'); assert.equal((await yang.works(k, 'y2'))!.made, '平日加急另收 100 元'); await h.staysHere(k); h.told('E09-2 variant')
 })
-test('kind 2, variant: that it ran out is no alarm for whoever used it in time, and its keeper hears that it has to be renewed', { todo: 'whoever used it reads “must not be used any more” under a bare id, whoever answers for it hears nothing, and it cannot be renewed as its own next version' }, async () => {
+test('kind 2, variant: that it ran out is no alarm for whoever used it in time, and its keeper hears that it has to be renewed', async () => {
   const h = await house(), k = 'spring_fee', p = price(k, '春节档加急另收 200 元'); p['details'].valid_until = new Date(+h.w.clock + 2 * 86_400_000).toISOString(); const { ref } = await h.amy.yes('prepare_share', p); await h.zhou.works(k, 'z1'); const heard = await h.mornings(4); const next = await h.amy.raw('prepare_share', then(price(k, ''), ref, '平日加急另收 100 元')); assert.deepEqual([heard['zhou'], heard['amy']?.length, next['code']], [undefined, 1, undefined], JSON.stringify([heard, next['message']]))
 })
 
@@ -116,12 +116,12 @@ async function spread() {
   const h = await house(), k = 'costume_wash', p = way(k, '戏服沾了血浆怎么洗', COLD), { ref: one } = await h.lin.yes('prepare_share', p), made = await wronglyMade(h, one, COLD, [[h.zhou, k, 'z1'], [h.yang, k, 'y1']]), xin = await h.person('xin'); await xin.call('get_version', { ref: one }); await h.mei.yes('suspend_version', { ref: one, reason: 'wrong_content', why: FADES }); return { h, k, p, one, z: made[0]!, y: made[1]!, xin }
 }
 test('kind 5, the wrong one has been used: whoever used it is told at once, nobody new does it again, and the right one comes into force through others', async () => {
-  const { h, k, p, one, z, y, xin } = await spread(), { lin, mei, zhou, yang } = h, warned = async () => (await xin.call('suggest_assets', { task_kind: k }))['stopped'].items.map((x: Obj) => [x['why'], x['correction']]); assert.deepEqual(await warned(), [[FADES, 'none']]); assert.deepEqual(kinds(await h.mornings(2)), { yang: ['stopped_use'], zhou: ['stopped_use'] }, 'not whoever only read it')
+  const { h, k, p, one, z, y, xin } = await spread(), { lin, mei, zhou, yang } = h, warned = async () => (await xin.call('suggest_assets', { task_kind: k }))['stopped'].items.map((x: Obj) => [x['why'], x['correction']]); assert.deepEqual(await warned(), [[FADES, 'none']]); assert.deepEqual(kinds(await h.mornings(2)), { lin: ['own_version'], yang: ['stopped_use'], zhou: ['stopped_use'] }, 'whoever wrote it, and not whoever only read it')
   const sub = await lin.yes('prepare_share', then(p, one, DRY, FADES)); assert.equal(sub['status'], 'submitted', 'what somebody else ended takes somebody else'); assert.deepEqual(await warned(), [[FADES, 'waiting']]); await zhou.looksBack(z.use_id, 'cannot_tell'); assert.deepEqual([await finished(zhou, one), await finished(yang, one)], [[['z1', 'cannot_tell']], [['y1', null]]])
   await mei.decides(`/do/proposal/${sub['submission_id']}`, 'accept', { reason: '改对了' }); const two = one.replace('@1', '@2'); await h.checked(two, 'mei', 'amy'); const heard = await h.mornings(7); assert.equal(heard['zhou']?.length, 1, 'now there is something to compare with'); const m = (await xin.works(k, 'x1'))!; assert.deepEqual([m.ref, m.made], [two, DRY])
   await yang.looksBack(y.use_id, 'corrected'); assert.deepEqual([await yang.waits(), xin.passing], [[], []]); await h.staysHere(k); h.told('E09-5')
 })
-test('kind 5: whoever wrote it hears that somebody else ended it, and why', { todo: 'nothing in the list, the daily look or in passing; that a correction is needed reaches the one who can write it only by chance' }, async () => {
+test('kind 5: whoever wrote it hears that somebody else ended it, and why', async () => {
   const { h, k } = await spread(), { lin } = h; await h.zhou.yes('prepare_share', way('other_work', '别的事', '照旧')); h.w.advance(24 * 60); await lin.works('other_work', 'l1'); assert.ok((await hears(h, 7, 'lin')).length + (await lin.waits()).length + lin.passing.length > 0, k)
 })
 test('kind 5, variant: the same wrong method was carried into a second organization. Ending it here says nothing there, and changes nothing there', async () => {

@@ -127,7 +127,8 @@ async function admissible(ctx: Ctx, p: Proposal, lock = false): Promise<{ licens
     if (!base) return notFound()
     if (base['kind'] !== p.kind) return fail('CONFLICT', '类型与原有内容不同。请作为新内容提交。')
     if (base['revision'] !== p.base_revision) return fail('BASELINE_CONFLICT', '基线已有变化，请基于你能看到的最新版本重新预览。', { current: refOf(base) })
-    if (!base.access.can_read) return fail('PRECONDITION', '原版本目前不能使用，不能在它上面修改。')
+    // A fact that ran out on its known day is continued as its own next version, by whoever looks after it.
+    if (!base.access.can_read && !(base.access.reason === 'expired' && base['kind'] === 'knowledge' && base['scope'] === 'org' && await maintains(ctx, 'asset', p.asset_id))) return fail('PRECONDITION', '原版本目前不能使用，不能在它上面修改。')
     const mine = base['author_id'] === ctx.user.id
     if (!mine && !(await ctx.tx.one('SELECT can_modify FROM licenses WHERE org_id=$1 AND license_id=$2', [ctx.org.id, base['license_id']]))!['can_modify']) return fail('FORBIDDEN', '原版本的许可不允许修改。')
     if (base['scope'] !== 'org' && p.audience !== 'restricted' && p.audience !== base['scope'] && !await maintains(ctx, 'asset', p.asset_id) && !(await ctx.tx.one(`SELECT 1 FROM (SELECT app_org() AS org_id, $1::text AS asset_id, $2::int AS base_revision, $3::text AS submitter_id) s WHERE ${OWN_WORK}`, [p.asset_id, p.base_revision, ctx.user.id]))) return fail('FORBIDDEN', '原版本只限指定成员，不能由你扩大可见范围。')

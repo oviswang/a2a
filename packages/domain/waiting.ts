@@ -1,11 +1,13 @@
 /** What waits for a person in one organization. The page that lists it and the notice that counts it both ask here, so that nobody is told of something the page does not have. */
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
-import { daySql } from '#core/util.ts'
+import { daySql, plainTitle } from '#core/util.ts'
 import { accessParams, isKeeper, OTHERS_DECIDE, type Node } from './access.ts'
 import { questionsHere, type Listed } from './questions.ts'
 import { requestsHere, type Asked } from './requests.ts'
 import { WAITING, who } from './assets/proposals.ts'
+import { ITS_END, LAST_STOP } from './assets/stop.ts'
+import { UNTOLD } from './assets/stop-words.ts'
 import { mayApprove } from './capabilities/approve.ts'
 import { askedAbout, daysWaited, REMIND_AFTER_DAYS, TELL_AFTER_DAYS } from './capabilities/author.ts'
 import { nodeRef, unjudged } from './capabilities/graph.ts'
@@ -75,6 +77,18 @@ export const becameSince = (ctx: Ctx, since: Date): Promise<Row[]> => ctx.tx.row
 export interface Outcome { id: string; /** The version that came of it. */ ref: string | null; became: 'returned' | 'rejected' | 'approved' | 'taken_over' | 'proven'; stopped: boolean; title: string | null; kind: string; reason: string | null; sent: string }
 /** For how many days the page says what was decided, and for how many it keeps one that was sent back and so waits for the person. */
 export const DECIDED_DAYS = 7, RETURNED_DAYS = 30
+/**
+ * What ended without this person: a version they wrote that somebody else stopped, and a fact they look after whose known last day has passed. Only while nothing of it is in force and nobody has handed in or written a next one:
+ * they are the one who can put it right. Of a stop for a leak or for its rights nothing is said. `mark` only goes up with a later end.
+ */
+export interface Over { ref: string; title: string; how: 'stopped' | 'over'; why: string | null; mark: number }
+export const overHere = async (ctx: Ctx): Promise<Over[]> => (await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.title, CASE v.status WHEN 'suspended' THEN 'stopped' ELSE 'over' END AS how, z.why, coalesce(z.id,0)::int AS mark
+  FROM asset_versions v JOIN assets s ON s.org_id=v.org_id AND s.asset_id=v.asset_id LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision LEFT JOIN ${LAST_STOP} ON v.status='suspended'
+  WHERE v.org_id=app_org() AND v.verified_at IS NOT NULL AND v.scope='org' AND (v.status='suspended' AND v.author_id=$1 AND z.actor<>$1 AND z.reason<>ALL($2) AND z.at>$3
+      OR v.status='verified' AND v.kind='knowledge' AND coalesce(s.maintainer_id,v.author_id)=$1 AND ${ITS_END}<=$5 AND ${ITS_END}>$4)
+    AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision<>v.revision AND (n.status='verified' OR n.revision>v.revision AND n.status='candidate'))
+    AND NOT EXISTS (SELECT 1 FROM submissions p WHERE p.org_id=v.org_id AND p.asset_id=v.asset_id AND p.status='submitted') ORDER BY 1`,
+[ctx.user.id, UNTOLD, new Date(ctx.now.getTime() - RETURNED_DAYS * 86_400_000), new Date(ctx.now.getTime() - DECIDED_DAYS * 86_400_000), ctx.now])).map((r) => ({ ...r, title: plainTitle(r['title']) }) as Over)
 /** For the page: what was sent back stands first, unless the person took it back or sent the same thing again since. Then the rest of the last days, newest first. One that was only accepted is not here: it stands with what waits, or with what did not pass its check. */
 export async function becameHere(ctx: Ctx): Promise<Outcome[]> {
   const ago = (days: number) => new Date(ctx.now.getTime() - days * 86_400_000)

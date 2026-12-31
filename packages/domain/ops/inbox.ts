@@ -14,7 +14,7 @@ import { inLines, keyOfStop, nothingToSay, pastUses, stillOpen, unsure } from '.
 import { aboutStopped } from '../assets/stop.ts'
 import { requestsHere, saysNews } from '#domain/requests.ts'
 import { linesOf, offerOnce, toldByLook, toTell, type Waiting } from '#domain/reminders.ts'
-import { becameHere, reportsHere, waitingFor } from '#domain/waiting.ts'
+import { becameHere, overHere, reportsHere, waitingFor } from '#domain/waiting.ts'
 import { recheckAmong, type Correction, type State } from './learning.ts'
 
 type Group = 'decide' | 'act' | 'waiting'
@@ -124,6 +124,12 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
       act('recheck', u.use_id, u.task_alias, why, page(fixed)); keys.set(out.at(-1)!, `recheck:${u.use_id}/${answer}`); marks.set(`recheck:${u.use_id}/${answer}`, { mark: (fix ? 1 : 0) + (day ? 2 : 0), news: why })
     }
     if (unsure.length && !due.size && !open.length) { const day = unsure.flatMap((c) => c.looked_at!.look_again ?? []).sort()[0]; wait('recheck', u.use_id, u.task_alias, day ? `你说过还不能判断，定在 ${day} 再看` : '你说过还不能判断，先放在这里，不会催你', page(fixed)) }
+  }
+  // Where they used it themselves, the item above says already that it was stopped.
+  for (const x of await overHere(ctx)) if (!out.some((o) => o.kind === 'stopped_use' && o.ref === `asset:${x.ref}`)) {
+    const why = x.how === 'over' ? '你负责的这条内容到期了，同事现在查不到。还要用的话，请更新它' : '你写的这份内容被维护人停用了。可以改好以后再提交'
+    act('own_version', x.ref, x.title, why, `version/${x.ref}`); if (x.why) out.at(-1)!.wrong = x.why
+    marks.set(`own_version:${x.ref}`, { mark: x.mark, news: why })
   }
   const stuck = await unattended(ctx, w.own.flatMap((x) => (x.id ? [x.id] : [])))
   for (const x of w.own) wait(x.id ? 'own_proposal' : 'own_version', x.id ?? x.ref!, x.title, x.id ? stuck.has(x.id) ? '你提交的，但现在没有人能处理它。请告诉所有者' : '你提交的，等一位维护人处理' : '你的内容，等别人检查和批准', x.id ? `proposal/${x.id}` : `version/${x.ref}`)
