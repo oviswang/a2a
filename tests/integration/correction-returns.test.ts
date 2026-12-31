@@ -38,7 +38,7 @@ test('a corrected version comes back to whoever reported the problem and to thei
   // Three facts: there is a correction ...
   const said = await zhou.call('my_feedback_receipts'); assert.deepEqual([said.receipts[0].status, said.receipts[0].fixed, said.note], ['closed', fixed, APART])
   // ... the old work has not been looked at, and says so by itself.
-  const list = await zhou.call('my_affected_uses'), check = list.to_recheck[0].corrections[0].check; assert.match(check, /^check_[0-9a-f]{24}\.0$/); assert.equal(list.note, ONLY_RECORDED); assert.deepEqual(list.uses, [], 'the old version was not stopped')
+  const list = await zhou.call('my_affected_uses'), check = list.to_recheck[0].corrections[0].check; assert.match(check, /^check_[0-9a-f]{24}\.0v$/); assert.equal(list.note, ONLY_RECORDED); assert.deepEqual(list.uses, [], 'the old version was not stopped')
   assert.deepEqual(JSON.parse(JSON.stringify(list.to_recheck)), [{ use_id, ref: 'asset:cut@1', task_alias: '第七集', delivery: PIECE, used_at: '2026-12-24T08:00:00.000Z', corrections: [{ issue_id, check, target: 'asset:cut@1', changed: '双语分栏先看轨道，再比较起止', fixed, closed_at, looked_at: null }] }])
   // Nobody is told unasked: opening the organization and an ordinary lookup say nothing about it.
   const passing = await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true }); assert.equal(passing.attention, undefined)

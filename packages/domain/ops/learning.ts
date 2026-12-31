@@ -189,9 +189,9 @@ const refresh = (words: string) => fail('PRECONDITION', words, { reason: 'refres
 const YEAR = 366 * 86_400_000
 interface Look { use_id: string; result: string; note: string; checks?: string[]; look_again?: string }
 /**
- * What the person found in their own old work, about exactly the corrections that they chose and as those were when they were shown: each `check` ends in the number of answers it had then.
+ * What the person found in their own old work, about exactly the corrections that they chose and as those were when they were shown: each `check` ends in the number of answers it had then, and in whether there was a corrected version to use.
  * Without a choice, as from an older client, only where nothing else can be meant: one correction ever, still without an answer that settles it.
- * Said word for word before, it is noted already: nothing is written, and it never moves on to a later correction.
+ * Word for word the last answer, with the choice as it was before that one: sent again after a lost reply, so nothing is written, and it never moves on to a later correction. With the choice as it is now they looked again, and the same words are a new answer.
  */
 async function lookedAgain(ctx: Ctx, { use_id, result, note, checks, look_again }: Look) {
   // Two agents of one person wait for each other here, so that the second one sees what the first one answered.
@@ -205,12 +205,14 @@ async function lookedAgain(ctx: Ctx, { use_id, result, note, checks, look_again 
   const { found, state } = await recheckAmong(ctx, 1, use_id), all = found[0]?.corrections ?? [], of = (c: Correction): State => state.get(c.check)!
   if (!all.length) return fail('PRECONDITION', '现在没有为这次使用列出要重看的修订，所以没有记录。这不说明它没有受影响。')
   const same = (c: Correction) => c.looked_at?.result === result && c.looked_at.note === note && (c.looked_at.look_again ?? undefined) === look_again
-  const name = (check: string) => check.slice(0, check.indexOf('.'))
-  const chosen = checks ? checks.map((x) => all.find((c) => c.check === x || name(c.check) === name(x) && same(c)) ?? refresh(MOVED)) : all
+  const name = (check: string) => check.slice(0, check.indexOf('.')), answers = (check: string) => parseInt(check.slice(check.indexOf('.') + 1), 10)
+  const chosen = checks ? checks.map((x) => all.find((c) => c.check === x || name(c.check) === name(x) && answers(x) < answers(c.check) && same(c)) ?? refresh(MOVED)) : all
   // A day that they named is not dropped by a client that does not know of it.
-  if (!checks && (all.length > 1 || of(all[0]!).ever > 1 || !same(all[0]!) && (all[0]!.looked_at ? all[0]!.looked_at.result !== 'cannot_tell' || !!all[0]!.looked_at.look_again && result === 'cannot_tell' : false))) return refresh(CHOOSE)
+  if (!checks && (all.length > 1 || of(all[0]!).ever > 1 || all[0]!.reopened || !same(all[0]!) && (all[0]!.looked_at ? all[0]!.looked_at.result !== 'cannot_tell' || !!all[0]!.looked_at.look_again && result === 'cannot_tell' : false))) return refresh(CHOOSE)
+  // An older client cannot say which it is: the same words again are new only once it was time to look again.
+  const noted = (c: Correction) => same(c) && !(checks ? checks.includes(c.check) : c.looked_at!.due)
   const answer = newId('answer'), left = all.filter((c) => !c.looked_at && !chosen.includes(c)).length
-  for (const c of new Set(chosen)) if (!same(c)) await ctx.tx.run('INSERT INTO use_rechecks(org_id,use_id,issue_id,closed_at,closing,answer_id,result,note,look_again,fix_usable,at) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [use_id, c.issue_id, c.closed_at, of(c).closing, answer, result, note, look_again ?? null, !!c.fixed?.verified, ctx.now])
+  for (const c of new Set(chosen)) if (!noted(c)) await ctx.tx.run('INSERT INTO use_rechecks(org_id,use_id,issue_id,closed_at,closing,answer_id,result,note,look_again,fix_usable,at) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [use_id, c.issue_id, c.closed_at, of(c).closing, answer, result, note, look_again ?? null, c.fixed?.verified ? (checks ? true : null) : false, ctx.now])
   return { use_id, result, answered: [...new Set(chosen.map((c) => c.issue_id))], ...(look_again ? { look_again } : {}), ...(left ? { still_open: left } : {}), message: '已记下。这是你本人的说明，不作为证据，也没有改动或重新交付任何内容。' }
 }
 const LOOK_AGAIN = 'look_again 只和 cannot_tell 一起用：写本人说的那一天（明天或更晚、一年以内，如 2027-01-05），本人说不再看了就写 never。本人没有说就不填。'
@@ -220,8 +222,8 @@ const recordFollowUp = defineOp({
   description: 'Record how a closed issue went after its watch ended, so that it leaves the reminders of list_due_reviews. For the member named as follow_up_by, the maintainer or an owner. held: it was used and the problem did not come back. not_observed: there was too little use to tell; do not call that held. recurred opens the issue again at once, also before the watch ends; report the new failure itself with record_learning_event. With use_id instead of issue_id: what the person found when they looked again at their own old work that my_affected_uses lists under to_recheck, only after they did: no_impact, corrected or cannot_tell. Put into checks only those they looked at; several only if they said so of each. Only they can read it. It is their own word and no evidence, and it changes and delivers nothing. Show the person the exact words of note, and what each check is about, first, and send it only after a yes.',
   scope: 'org', write: true, orgLearning: (i) => i['use_id'] !== undefined,
   input: object({ issue_id: { ...slug, description: 'For a follow-up. Give this or use_id.' }, use_id: { ...slug, description: 'For old work, from to_recheck. Give this or issue_id.' }, result: { enum: [...FOLLOWED, ...LOOKED], description: 'held, not_observed or recurred with issue_id; no_impact, corrected or cannot_tell with use_id.' }, note: { type: 'string', minLength: 4, maxLength: 500, description: 'What was looked at' },
-    checks: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true, items: { type: 'string', pattern: '^check_[0-9a-f]{24}\\.[0-9]{1,6}$' }, description: 'With use_id: check of each correction that this is about, as my_affected_uses gave it. The others stay open.' },
-    look_again: { type: 'string', pattern: '^(never|[0-9]{4}-[0-9]{2}-[0-9]{2})$', description: 'Only with cannot_tell, and only if the person said it: the day to remind them once, or never. Never make one up.' } }, ['result', 'note']),
+    checks: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true, items: { type: 'string', pattern: '^check_[0-9a-f]{24}\\.[0-9]{1,6}[fvr]?$' }, description: 'With use_id: check of each correction that this is about, as my_affected_uses gave it. The others stay open.' },
+    look_again: { type: 'string', pattern: '^(never|[0-9]{4}-[0-9]{2}-[0-9]{2})$', description: 'Only with cannot_tell, and only if the person said it: the day on which their recurring look reminds them once, or never. Never make one up.' } }, ['result', 'note']),
   handler: async (ctx: Ctx, i: { issue_id?: string; use_id?: string; result: string; note: string; checks?: string[]; look_again?: string }) => {
     const of = i.use_id === undefined ? FOLLOWED : LOOKED
     if ((i.use_id === undefined) === (i.issue_id === undefined) || !of.includes(i.result) || i.use_id === undefined && (i.checks || i.look_again)) return fail('INVALID', '回访用 issue_id，结果是 held、not_observed 或 recurred；重看旧工作用 use_id，结果是 no_impact、corrected 或 cannot_tell。两种只能选一种。')
@@ -262,9 +264,9 @@ const reportSourceChange = defineOp({
 const RECENT_DAYS = 180, MOST_USES = 50, MOST_LOOKED = 500
 /** Their last word about one correction. `due`: they could not tell, and now is the time to look again. */
 interface Looked { result: string; note: string | null; at: Date; look_again?: string; due?: true; scope_unsure?: true }
-export interface Correction { issue_id: string; check: string; target: string; changed: string; fixed: Pick<Fixed, 'ref' | 'verified' | 'recommended'> | null; closed_at: Date; looked_at: Looked | null }
-/** What is only for the service itself, by `check`. `closing`: which closing of the issue this is, counted. `ever`: how many corrections there have been for this use, also those of issues that were opened again since. `answer`: which answer their last word was part of. */
-export interface State { closing: number; ever: number; answer: string | null; day: boolean }
+export interface Correction { issue_id: string; check: string; target: string; changed: string; fixed: Pick<Fixed, 'ref' | 'verified' | 'recommended'> | null; closed_at: Date; looked_at: Looked | null; /** Not in force now. Only of what they could not tell: that is still not known. */ reopened?: true }
+/** What is only for the service itself, by `check`. `closing`: which closing of the issue this is, counted. `ever`: how many corrections could concern this use, also those of issues that were opened again since, and `place`: which of them this is, by time. `answer`: which answer their last word about the issue was part of, also when it was about a closing before this one; then nothing is kept in `looked_at`. `day`, `fix`: why it is time to look again. */
+export interface State { closing: number; ever: number; place: number; answer: string | null; day: boolean; fix: boolean }
 /**
  * This person's own recorded uses of a version, or of something that needs one, in which a reported problem was dealt with since: what changed, and whether they have looked at that work again.
  * A corrected version they may not read counts as none, in what is said and in what is listed. Those not looked at come first, then those they could not tell about.
@@ -272,31 +274,36 @@ export interface State { closing: number; ever: number; answer: string | null; d
  */
 export async function recheckAmong(ctx: Ctx, most: number, use: string | null = null) {
   const since = new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000)
-  // A use older than that is listed only for what they wanted to look at again on a later day.
+  // A use older than that is listed only for what they could not tell: time does not settle it.
   const rows = await ctx.tx.rows(`WITH RECURSIVE mine AS MATERIALIZED (SELECT *, ref_type||':'||ref_id||'@'||ref_rev AS ref FROM uses u WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND ($5::text IS NULL OR use_id=$5)
-        AND (created_at>$4 OR EXISTS (SELECT 1 FROM use_rechecks r WHERE r.org_id=app_org() AND r.use_id=u.use_id AND r.look_again>$6 AND r.look_again<>'never'))),
+        AND (created_at>$4 OR EXISTS (SELECT 1 FROM use_rechecks r WHERE r.org_id=app_org() AND r.use_id=u.use_id AND r.result='cannot_tell'))),
       need(ref,t,i,r) AS (SELECT DISTINCT ref, ref_type, ref_id, ref_rev FROM mine UNION SELECT n.ref, l.dst_type, l.dst_id, l.dst_rev FROM need n JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required'),
       ended AS MATERIALIZED (SELECT i.*, n.ref, (SELECT count(*)::int FROM issue_closings x WHERE x.org_id=app_org() AND x.issue_id=i.issue_id)+(i.status='closed')::int AS closing FROM need n JOIN issues i ON i.org_id=app_org() AND i.target_type=n.t AND i.target_id=n.i AND i.target_rev=n.r AND i.issue_type<>'conflict'),
-      closed AS MATERIALIZED (SELECT * FROM ended WHERE status='closed' AND closed_at IS NOT NULL),
-      seen AS MATERIALIZED (SELECT node_type||':'||node_id||'@'||revision AS ref FROM visible_targets($1,$2,$3) WHERE EXISTS (SELECT 1 FROM closed WHERE fixed_ref IS NOT NULL))
-    SELECT u.use_id, u.ref, u.task_alias, u.project, u.delivery_id, u.delivery_revision, u.created_at, u.repeat_of, (SELECT sum(e.closing)::int FROM ended e WHERE e.ref=u.ref AND (u.env_id IS NULL OR e.env_id IN ('*',u.env_id))) AS ever,
-      jsonb_agg(jsonb_build_object('issue_id',c.issue_id,'closing',c.closing,'target',c.target_type||':'||c.target_id||'@'||c.target_rev,'changed',c.resolution,'fixed',s.ref,'closed_at',c.closed_at,'answers',coalesce(k.answers,0),
-        'looked_at',CASE WHEN k.id IS NOT NULL THEN jsonb_build_object('result',k.result,'note',k.note,'at',k.at,'look_again',k.look_again,'fix_usable',k.fix_usable,'answer',coalesce(k.answer_id,k.id::text),
+      done AS MATERIALIZED (SELECT ref, env_id, issue_id, closing, closed_at, fixed_ref FROM ended WHERE status='closed' AND closed_at IS NOT NULL UNION ALL
+        SELECT e.ref, e.env_id, x.issue_id, row_number() OVER (PARTITION BY e.ref, x.issue_id ORDER BY x.id), x.closed_at, x.fixed_ref FROM ended e JOIN issue_closings x ON x.org_id=app_org() AND x.issue_id=e.issue_id),
+      seen AS MATERIALIZED (SELECT node_type||':'||node_id||'@'||revision AS ref FROM visible_targets($1,$2,$3) WHERE EXISTS (SELECT 1 FROM done WHERE fixed_ref IS NOT NULL))
+    SELECT u.use_id, u.ref, u.task_alias, u.project, u.delivery_id, u.delivery_revision, u.created_at, u.repeat_of,
+      (SELECT jsonb_agg(d.closed_at) FROM done d WHERE d.ref=u.ref AND (u.env_id IS NULL OR d.env_id IN ('*',u.env_id)) AND (u.created_at<=d.closed_at OR EXISTS (SELECT 1 FROM seen WHERE seen.ref=d.fixed_ref)
+        OR EXISTS (SELECT 1 FROM use_rechecks r WHERE r.org_id=app_org() AND r.use_id=u.use_id AND r.issue_id=d.issue_id AND coalesce(r.closing=d.closing,r.closed_at=d.closed_at)))) AS ever,
+      jsonb_agg(jsonb_build_object('issue_id',c.issue_id,'closing',c.closing,'reopened',c.status<>'closed','target',c.target_type||':'||c.target_id||'@'||c.target_rev,'changed',c.resolution,'fixed',s.ref,'closed_at',c.closed_at,'answers',coalesce(k.answers,0),'current',k.now,
+        'last',CASE WHEN k.id IS NOT NULL THEN jsonb_build_object('result',k.result,'note',k.note,'at',k.at,'look_again',k.look_again,'fix_usable',k.fix_usable,'answer',coalesce(k.answer_id,k.id::text),
           'unsure',k.closing IS NULL AND EXISTS (SELECT 1 FROM use_rechecks o WHERE o.org_id=app_org() AND o.use_id=u.use_id AND o.issue_id<>k.issue_id AND o.closing IS NULL AND o.at=k.at AND o.result=k.result AND o.note IS NOT DISTINCT FROM k.note)) END) ORDER BY c.closed_at DESC, c.issue_id) AS corrections
-    FROM mine u JOIN closed c ON c.ref=u.ref AND (u.env_id IS NULL OR c.env_id IN ('*',u.env_id)) LEFT JOIN seen s ON s.ref=c.fixed_ref
-    LEFT JOIN LATERAL (SELECT r.*, count(*) OVER () AS answers FROM use_rechecks r WHERE r.org_id=app_org() AND r.use_id=u.use_id AND r.issue_id=c.issue_id AND (r.closing=c.closing OR r.closing IS NULL AND r.closed_at=c.closed_at) ORDER BY r.id DESC LIMIT 1) k ON true
-    WHERE (u.created_at<=c.closed_at OR s.ref IS NOT NULL) AND (u.created_at>$4 OR k.look_again>$6 AND k.look_again<>'never')
-    GROUP BY 1,2,3,4,5,6,7,8,u.env_id ORDER BY bool_or(k.id IS NULL) DESC, coalesce(bool_or(k.result='cannot_tell' AND k.look_again IS DISTINCT FROM 'never'),false) DESC, u.created_at DESC, u.use_id LIMIT ${most}`, [...accessParams(ctx), since, use, dayAt(since)])
+    FROM mine u JOIN ended c ON c.ref=u.ref AND c.closed_at IS NOT NULL AND (u.env_id IS NULL OR c.env_id IN ('*',u.env_id)) LEFT JOIN seen s ON s.ref=c.fixed_ref
+    LEFT JOIN LATERAL (SELECT r.*, n.now, count(*) FILTER (WHERE n.now) OVER () AS answers FROM use_rechecks r, LATERAL (SELECT coalesce(r.closing=c.closing,r.closed_at=c.closed_at) AS now) n
+      WHERE r.org_id=app_org() AND r.use_id=u.use_id AND r.issue_id=c.issue_id ORDER BY n.now DESC, r.id DESC LIMIT 1) k ON true
+    WHERE CASE WHEN c.status='closed' THEN (u.created_at<=c.closed_at OR s.ref IS NOT NULL) AND (u.created_at>$4 OR k.result='cannot_tell') ELSE k.now AND k.result='cannot_tell' END
+    GROUP BY 1,2,3,4,5,6,7,8,u.env_id ORDER BY bool_or(k.now IS NOT TRUE) DESC, coalesce(bool_or(k.result='cannot_tell' AND k.look_again IS DISTINCT FROM 'never'),false) DESC, u.created_at DESC, u.use_id LIMIT ${most}`, [...accessParams(ctx), since, use])
   const lost = new Map<string, boolean>(), fixes = new Map<string, Pick<Fixed, 'ref' | 'verified' | 'recommended'>>(), state = new Map<string, State>(), today = dayAt(ctx.now)
   for (const ref of new Set(rows.map((u) => u['ref'] as string))) lost.set(ref, await outOfReach(ctx, parseTarget(ref)))
   const known = rows.filter((u) => !lost.get(u['ref']))          // also when a part it needs is lost
   for (const ref of new Set(known.flatMap((u) => u['corrections'].map((c: Row) => c['fixed'] as string | null)))) if (ref) { const fix = await fixedVersion(ctx, ref); if (fix) fixes.set(ref, plainly(fix)) }
   const correction = (u: Row, c: Row): Correction => {
-    const k = c['looked_at'] as Row | null, fixed = fixes.get(c['fixed']) ?? null, open = k?.['result'] === 'cannot_tell' && k['look_again'] !== 'never', day = open && !!k['look_again'] && k['look_again'] <= today, due = day || open && k['fix_usable'] === false && !!fixed?.verified
-    // Bound to the person, this membership, the use, the issue and its closing by number; the end counts the answers so far. No secret: whoever sends it has to be allowed all the same.
-    const check = `check_${digestOf([ctx.org.id, ctx.user.id, ctx.org.membershipEpoch, u['use_id'], c['issue_id'], c['closing']]).slice(0, 24)}.${c['answers']}`
-    state.set(check, { closing: c['closing'], ever: u['ever'], answer: k?.['answer'] ?? null, day })
-    return { issue_id: c['issue_id'], check, target: c['target'], changed: c['changed'], fixed, closed_at: new Date(c['closed_at']),
+    const last = c['last'] as Row | null, k = c['current'] ? last : null, reopened = c['reopened'] as boolean, fixed = reopened ? null : fixes.get(c['fixed']) ?? null, open = last?.['result'] === 'cannot_tell' && last['look_again'] !== 'never'
+    const day = open && !!last['look_again'] && last['look_again'] <= today, fix = open && !!k && k['fix_usable'] === false && !!fixed?.verified, due = day || fix, ever = (u['ever'] as string[] | null ?? []).map((t) => +new Date(t)), closed_at = new Date(c['closed_at'])
+    // Bound to the person, this membership, the use, the issue and its closing by number. The end counts the answers so far and says how it stands: a corrected version named (f) or usable (v), or opened again (r). No secret: whoever sends it has to be allowed all the same.
+    const check = `check_${digestOf([ctx.org.id, ctx.user.id, ctx.org.membershipEpoch, u['use_id'], c['issue_id'], c['closing']]).slice(0, 24)}.${c['answers']}${reopened ? 'r' : fixed?.verified ? 'v' : fixed ? 'f' : ''}`
+    state.set(check, { closing: c['closing'], ever: ever.length, place: ever.filter((t) => t <= +closed_at).length, answer: last?.['answer'] ?? null, day, fix })
+    return { ...(reopened ? { reopened } : {}), issue_id: c['issue_id'], check, target: c['target'], changed: c['changed'], fixed, closed_at,
       looked_at: k && { result: k['result'], note: k['note'], at: new Date(k['at']), ...(k['look_again'] ? { look_again: k['look_again'] } : {}), ...(due ? { due } : {}), ...(k['unsure'] ? { scope_unsure: true } : {}) } }
   }
   const found = known.map((u) => ({ use_id: u['use_id'] as string, ref: u['ref'] as string, task_alias: u['task_alias'] as string, delivery: u['delivery_id'] ? { project: u['project'], delivery_id: u['delivery_id'], revision: u['delivery_revision'] } : null, used_at: u['created_at'] as Date, ...(u['repeat_of'] ? { possible_repeat_of: u['repeat_of'] as string } : {}),
@@ -306,7 +313,7 @@ export async function recheckAmong(ctx: Ctx, most: number, use: string | null = 
 /** What they could not tell yet, those to look at now first. Whatever they will not look at again is only counted: it is still not known. */
 function undecidedOf(found: Awaited<ReturnType<typeof recheckAmong>>['found']) {
   const open = found.flatMap((u) => u.corrections.flatMap((c) => (c.looked_at?.result === 'cannot_tell' ? [{ u, c, k: c.looked_at }] : []))), wait = open.filter((x) => x.k.look_again !== 'never')
-  const items = [...wait.filter((x) => x.k.due), ...wait.filter((x) => !x.k.due)].slice(0, MOST_USES).map(({ u, c, k }) => ({ use_id: u.use_id, check: c.check, issue_id: c.issue_id, task_alias: u.task_alias, changed: c.changed, note: k.note, said_at: k.at, ...(k.look_again ? { look_again: k.look_again } : {}), due: !!k.due }))
+  const items = [...wait.filter((x) => x.k.due), ...wait.filter((x) => !x.k.due)].slice(0, MOST_USES).map(({ u, c, k }) => ({ use_id: u.use_id, check: c.check, issue_id: c.issue_id, task_alias: u.task_alias, changed: c.changed, note: k.note, said_at: k.at, ...(k.look_again ? { look_again: k.look_again } : {}), due: !!k.due, ...(c.reopened ? { reopened: c.reopened } : {}) }))
   return open.length ? { undecided: { total: open.length, not_again: open.length - wait.length, items } } : {}
 }
 
@@ -323,7 +330,9 @@ const myAffectedUses = defineOp({
   handler: async (ctx: Ctx) => {
     const uses = await told(ctx, await stoppedUses(ctx)); if (ctx.env.orgLearning === 'off') return { uses }
     const { found } = await recheckAmong(ctx, MOST_LOOKED)
-    return { uses, to_recheck: found.slice(0, MOST_USES), ...undecidedOf(found), note: '这里只有登记过的使用。没有登记的，不能说明没有受影响。列出来的，也可能不用做什么。' }
+    // What was opened again is no correction now. It is only still not known.
+    const corrected = found.map((u) => ({ ...u, corrections: u.corrections.filter((c) => !c.reopened) })).filter((u) => u.corrections.length)
+    return { uses, to_recheck: corrected.slice(0, MOST_USES), ...undecidedOf(found), note: '这里只有登记过的使用。没有登记的，不能说明没有受影响。列出来的，也可能不用做什么。' }
   },
 })
 

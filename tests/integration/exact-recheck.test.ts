@@ -8,6 +8,8 @@ import { newId } from '#core/util.ts'
 import { rejects, world, type Session, type World } from '../harness.ts'
 import { migrate } from '../../scripts/migrate.ts'
 import { startTestService } from '#service/testing.ts'
+import { tell } from '#service/answers.ts'
+import { inboxSchemas } from '#domain/schemas/inbox.ts'
 import { ways } from '../ways.ts'
 import { put } from './assets-fixtures.ts'
 
@@ -128,7 +130,7 @@ test('cannot tell, and then the corrected version can be used: told once; a day 
   await say(zhou, use_id, 'cannot_tell', '想等新版一起比', more); w.advance(DAY); assert.deepEqual(await look(zhou), [])
   await w.sql(`UPDATE asset_versions SET status='verified', verified_at=$1 WHERE asset_id='cut' AND revision=2`, [w.clock]); const told = await look(zhou); assert.deepEqual(told.map((x) => [x['ref'], /改正版/.test(x['why'])]), [[use_id, true]]); w.advance(DAY); assert.deepEqual(await look(zhou), [])
   await say(zhou, use_id, 'cannot_tell', '明年夏天才复播', { checks: [(await checks(zhou, use_id))[a]], look_again: '2027-08-01' }); w.advance(200 * DAY); const again = await at(w, 'zhou'); assert.deepEqual(await look(again), []); assert.equal((await list(again, use_id))['use_id'], use_id)
-  w.advance(20 * DAY); assert.equal((await look(again)).length, 1); w.advance(181 * DAY); assert.deepEqual((await (await at(w, 'zhou')).call('my_affected_uses')).to_recheck, [])
+  w.advance(20 * DAY); assert.equal((await look(again)).length, 1); w.advance(181 * DAY); const last = await at(w, 'zhou'); assert.deepEqual([await look(last), (await last.call('my_affected_uses')).undecided.total], [[], 1], 'told no more, and still not known')
 })
 
 test('a second correction is told although the first about the same use was told already', async () => {
@@ -172,4 +174,85 @@ test('leaving erases the day too; 058 cannot be taken back over such an answer, 
   await say(zhou, use_id, 'cannot_tell', '临走前的虚构说明', { checks: [(await checks(zhou, use_id))[a]], look_again: '2027-01-05' }); await zhou.confirmed('leave_org', { org_id: 'studio' })
   assert.deepEqual(await w.sql('SELECT result, note, look_again, closing FROM use_rechecks'), [{ result: 'cannot_tell', note: null, look_again: null, closing: 1 }]); await assert.rejects(migrate(w.url, 'down', await steps()), /exact corrections/)
   await w.sql('DELETE FROM use_rechecks'); await migrate(w.url, 'down', await steps()); await migrate(w.url, 'up')
+})
+
+// What the review of this part found.
+const approve = (w: World) => w.sql(`UPDATE asset_versions SET status='verified', verified_at=$1 WHERE asset_id='cut' AND revision=2`, [w.clock])
+async function candidate() { const s = await studio(); await put(s.w, 'cut@2', { title: '剪点检查', status: 'candidate' }); return { ...s, a: await fix(s.w, s.mei, 'false_alarm', '加入分轨判断', { fixed_ref: 'asset:cut@2' }) } }
+const undecided = async (s: Session): Promise<Obj | undefined> => (await s.call('my_affected_uses')).undecided
+
+test('looked at again and still the same words: with the choice as it is now that is a new answer, sent again after a lost reply it is not', async () => {
+  const { w, zhou, use_id, a } = await candidate(), now = async () => ({ checks: [(await checks(zhou, use_id))[a]] }), words = '缺少原始字幕'
+  await say(zhou, use_id, 'cannot_tell', words, await now()); await approve(w); assert.equal((await look(zhou)).length, 1); assert.equal((await undecided(zhou))!['items'][0].due, true)
+  w.advance(HOUR); const again = await now(); await say(zhou, use_id, 'cannot_tell', words, again); await say(zhou, use_id, 'cannot_tell', words, again)
+  assert.equal((await rows(w)).length, 2); assert.deepEqual((await undecided(zhou))!['items'].map((x: Obj) => [x['said_at'], x['due']]), [[w.clock, false]]); assert.deepEqual(await groups(zhou), ['waiting'], 'put to rest'); w.advance(DAY); assert.deepEqual(await look(zhou), [])
+})
+
+test('an older client that says the same about what is due again has looked again', async () => {
+  const { w, zhou, use_id } = await candidate(); await say(zhou, use_id, 'cannot_tell'); await say(zhou, use_id, 'cannot_tell'); assert.equal((await rows(w)).length, 1)
+  await approve(w); assert.deepEqual(await groups(zhou), ['act']); await say(zhou, use_id, 'cannot_tell'); assert.equal((await rows(w)).length, 2); assert.deepEqual(await groups(zhou), ['waiting'])
+})
+
+test('one of several that an older service noted together is certain once it is confirmed alone, also in the same words', async () => {
+  const { w, mei, zhou, use_id } = await studio(), a = await fix(w, mei, 'false_alarm', '加入分轨判断'), b = await fix(w, mei, 'missed', '加入行宽检查')
+  await w.sql(`INSERT INTO use_rechecks(org_id,use_id,issue_id,closed_at,result,note,at) SELECT 'studio',$1,issue_id,closed_at,'no_impact',$2,$3 FROM issues`, [use_id, NOTE, w.clock])
+  await say(zhou, use_id, 'no_impact', NOTE, { checks: [(await checks(zhou, use_id))[b]] }); const now = Object.fromEntries((await list(zhou, use_id))['corrections'].map((c: Obj) => [c['issue_id'], c['looked_at'].scope_unsure])); assert.deepEqual([now[a], now[b]], [true, undefined])
+})
+
+test('whether the corrected version could be used belongs to what was shown: approved, stopped or opened again since, the choice is no longer good', async () => {
+  const { w, mei, zhou, use_id, a } = await candidate(), now = async () => ({ checks: [(await checks(zhou, use_id))[a]] }), before = await now(); assert.equal((await list(zhou, use_id))['corrections'][0].fixed, null, 'not approved yet, so not shown')
+  w.advance(5); await approve(w); await refresh(say(zhou, use_id, 'cannot_tell', '想等新版一起比', before)); assert.deepEqual(await rows(w), [])
+  const usable = await now(); assert.equal(usable.checks[0]!.split('.')[0], before.checks[0]!.split('.')[0], 'still the same correction'); await say(zhou, use_id, 'cannot_tell', '想等新版一起比', usable)
+  assert.deepEqual((await w.sql('SELECT fix_usable FROM use_rechecks')).map((r) => r['fix_usable']), [true])
+  const last = await now(); await w.sql(`UPDATE asset_versions SET status='suspended' WHERE asset_id='cut' AND revision=2`); await refresh(say(zhou, use_id, 'corrected', TIGHT, last)); await refresh(say(zhou, use_id, 'cannot_tell', '想等新版一起比', last))
+  const stopped = await now(); await mei.call('record_follow_up', { issue_id: a, result: 'recurred', note: '第八集又出现了' }); await refresh(say(zhou, use_id, 'no_impact', TIGHT, stopped)); assert.equal((await rows(w)).length, 1)
+})
+
+test('the day that they named is told on that day, also after the corrected version was told, and the other way round', async () => {
+  for (const first of ['fix', 'day', 'both']) {
+    const { w, zhou, use_id, a } = await candidate(); await look(zhou); await say(zhou, use_id, 'cannot_tell', '等客户发原始字幕', { checks: [(await checks(zhou, use_id))[a]], look_again: '2026-12-28' })
+    const told: [string, boolean, boolean][] = []
+    for (let d = 1; d < 20; d++) { w.advance(DAY); if (d === { fix: 1, day: 8, both: 4 }[first]) await approve(w); for (const x of await look(zhou)) told.push([w.clock.toISOString().slice(0, 10), /定的日子/.test(x['why']), /改正版/.test(x['why'])]) }
+    assert.deepEqual(told, { fix: [['2026-12-25', false, true], ['2026-12-28', true, true]], day: [['2026-12-28', true, false], ['2027-01-01', true, true]], both: [['2026-12-28', true, true]] }[first])
+  }
+})
+
+test('opened again before the day: it stays on the list, says so, is told on the day, and can be answered', async () => {
+  const { w, mei, zhou, use_id } = await studio(), a = await fix(w, mei, 'false_alarm', '加入分轨判断'); await look(zhou)
+  await say(zhou, use_id, 'cannot_tell', '等客户发原始字幕', { checks: [(await checks(zhou, use_id))[a]], look_again: '2026-12-28' }); w.advance(DAY); await mei.call('record_follow_up', { issue_id: a, result: 'recurred', note: '第八集又出现了' })
+  const u = (await undecided(zhou))!; assert.deepEqual([u['total'], u['items'][0].reopened, u['items'][0].due, u['items'][0].changed], [1, true, false, '加入分轨判断']); assert.deepEqual((await zhou.call('my_affected_uses')).to_recheck, [], 'there is no correction now'); assert.deepEqual(await groups(zhou), ['waiting'])
+  const told: string[] = []; for (let d = 2; d < 15; d++) { w.advance(DAY); for (const x of await look(zhou)) told.push(`${w.clock.toISOString().slice(0, 10)} ${/重新打开/.test(x['why'])}`) } assert.deepEqual(told, ['2026-12-28 true'])
+  await refresh(say(zhou, use_id, 'cannot_tell')); await say(zhou, use_id, 'no_impact', '收到字幕，没有双语片段', { checks: [(await undecided(zhou))!['items'][0].check] }); assert.deepEqual([await undecided(zhou), await waits(zhou)], [undefined, []])
+  await close(w, mei, a, '先分轨再比较'); assert.deepEqual(await groups(zhou), ['act'], 'the next correction asks again')
+})
+
+test('opened and corrected again before the day: the new correction is told at once, and the day all the same unless it was answered', async () => {
+  for (const answered of [false, true]) {
+    const { w, mei, zhou, use_id } = await studio(), a = await fix(w, mei, 'false_alarm', '加入分轨判断'); await look(zhou); await say(zhou, use_id, 'cannot_tell', '等客户发原始字幕', { checks: [(await checks(zhou, use_id))[a]], look_again: '2026-12-28' })
+    w.advance(DAY); await mei.call('record_follow_up', { issue_id: a, result: 'recurred', note: '第八集又出现了' }); await close(w, mei, a, '先分轨再比较'); const [now] = await look(zhou); assert.match(now!['why'], /又有新的改正/)
+    if (answered) await say(zhou, use_id, 'no_impact', '用新办法比过了', { checks: [(await checks(zhou, use_id))[a]] })
+    const told: string[] = []; for (let d = 2; d < 15; d++) { w.advance(DAY); for (const x of await look(zhou)) told.push(`${w.clock.toISOString().slice(0, 10)} ${/定的日子/.test(x['why'])}`) } assert.deepEqual(told, answered ? [] : ['2026-12-28 true'])
+  }
+})
+
+test('what they put aside themselves is not said to be with somebody else, and the day is named', async () => {
+  const { w, mei, zhou, use_id } = await studio(), a = await fix(w, mei, 'false_alarm', '加入分轨判断'); await say(zhou, use_id, 'cannot_tell', NOTE, { checks: [(await checks(zhou, use_id))[a]], look_again: '2026-12-28' })
+  const [x] = await waits(zhou); assert.deepEqual([x!['group'], x!['why']], ['waiting', '你说过还不能判断，定在 2026-12-28 再看']); assert.match(tell(x!['why']) ?? '', /2026-12-28/); assert.match(JSON.stringify(inboxSchemas['list_waiting']!.output), /put aside by themselves/)
+})
+
+test('an older client is served where only one correction can concern the use, whatever was closed before it', async () => {
+  const { w, mei, zhou } = await studio(); await fix(w, mei, 'late', '加入迟到检查'); w.advance(HOUR); const use_id = await used(zhou); w.advance(1); const a = await fix(w, mei, 'false_alarm', '加入分轨判断')
+  assert.equal((await list(zhou, use_id))['corrections'].length, 1); assert.deepEqual((await say(zhou, use_id, 'no_impact')).answered, [a]); await mei.call('record_follow_up', { issue_id: a, result: 'recurred', note: '第八集又出现了' }); await close(w, mei, a, '先分轨再比较'); await refresh(say(zhou, use_id, 'no_impact'))
+})
+
+test('a later correction that was answered before the next look is no news about the one still open', async () => {
+  const { w, mei, zhou, use_id } = await studio(); await fix(w, mei, 'false_alarm', '加入分轨判断'); assert.equal((await look(zhou)).length, 1)
+  const b = await fix(w, mei, 'missed', '加入行宽检查'); await say(zhou, use_id, 'no_impact', TIGHT, { checks: [(await checks(zhou, use_id))[b]] }); w.advance(DAY); assert.deepEqual(await look(zhou), []); assert.deepEqual(await groups(zhou), ['act'])
+  await fix(w, mei, 'late', '加入迟到检查'); assert.deepEqual((await look(zhou)).map((x) => /又有新的改正/.test(x['why'])), [true])
+})
+
+test('what they could not tell is still not known after half a year, and the corrected version is told then too', async () => {
+  const { w, zhou, use_id, a } = await candidate(); await say(zhou, use_id, 'cannot_tell', NOTE, { checks: [(await checks(zhou, use_id))[a]] }); await look(zhou); w.advance(181 * DAY); const later = await at(w, 'zhou')
+  assert.deepEqual([(await undecided(later))?.['total'], await groups(later), await look(later)], [1, ['waiting'], []]); await approve(w); assert.equal((await look(later)).length, 1)
+  await say(later, use_id, 'cannot_tell', NOTE, { checks: [(await undecided(later))!['items'][0].check], look_again: 'never' }); w.advance(181 * DAY); const last = await at(w, 'zhou'); assert.deepEqual([await undecided(last), await waits(last)], [{ total: 1, not_again: 1, items: [] }, []])
 })

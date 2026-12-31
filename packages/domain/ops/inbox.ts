@@ -68,12 +68,17 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
   }
   const again = ctx.env.orgLearning === 'off' ? { found: [], all: true, state: new Map<string, State>() } : await recheckAmong(ctx, MOST)
   for (const u of again.found) {
-    const open = u.corrections.filter((c) => !c.looked_at), unsure = u.corrections.filter((c) => c.looked_at?.result === 'cannot_tell' && c.looked_at.look_again !== 'never'), due = unsure.filter((c) => c.looked_at!.due), of = (c: Correction): State => again.state.get(c.check)!
-    // Each new correction of the same work is news. The first one has mark 0, as it always had.
-    if (open.length) { act('recheck', u.use_id, u.task_alias, '你用过的方法后来改正了，可以看看以前的工作要不要重做', ''); marks.set(`recheck:${u.use_id}`, { mark: of(open[0]!).ever - 1, news: '你用过的方法又有新的改正，可以看看以前的工作要不要重做' }) }
-    // Told once for each time that they said so, whichever comes first: a key of its own.
-    for (const c of new Map(due.map((c) => [of(c).answer!, c])).values()) { act('recheck', u.use_id, u.task_alias, of(c).day ? '你上次说还不能判断，现在到了你定的日子，可以再看一次' : '你上次说还不能判断，现在有了可以用的改正版，可以再看一次', ''); keys.set(out.at(-1)!, `recheck:${u.use_id}/${of(c).answer}`) }
-    if (unsure.length && !due.length && !open.length) wait('recheck', u.use_id, u.task_alias, '你说过还不能判断，先放在这里，不会催你', '')
+    const open = u.corrections.filter((c) => !c.looked_at), unsure = u.corrections.filter((c) => c.looked_at?.result === 'cannot_tell' && c.looked_at.look_again !== 'never'), of = (c: Correction): State => again.state.get(c.check)!, due = new Map<string, Correction[]>()
+    // Also what they said of a closing before this one, as long as they said nothing of this one.
+    for (const c of [...open, ...unsure]) if (of(c).day || of(c).fix) due.set(of(c).answer!, [...due.get(of(c).answer!) ?? [], c])
+    // Each new correction of the same work is news, as long as it is not answered. The first one has mark 0, as it always had.
+    if (open.length) { act('recheck', u.use_id, u.task_alias, '你用过的方法后来改正了，可以看看以前的工作要不要重做', ''); marks.set(`recheck:${u.use_id}`, { mark: of(open[0]!).place - 1, news: '你用过的方法又有新的改正，可以看看以前的工作要不要重做' }) }
+    // Told once for the day and once for the version, for each time that they said so: a key of its own, and a mark that goes up with either.
+    for (const [answer, cs] of due) {
+      const day = cs.some((c) => of(c).day), fix = cs.some((c) => of(c).fix), why = day && fix ? '你上次说还不能判断，现在到了你定的日子，也有了可以用的改正版，可以再看一次' : fix ? '你上次说还不能判断，现在有了可以用的改正版，可以再看一次' : cs.every((c) => c.reopened) ? '你上次说还不能判断，现在到了你定的日子。这个问题后来又重新打开，还没有新的改正' : '你上次说还不能判断，现在到了你定的日子，可以再看一次'
+      act('recheck', u.use_id, u.task_alias, why, ''); keys.set(out.at(-1)!, `recheck:${u.use_id}/${answer}`); marks.set(`recheck:${u.use_id}/${answer}`, { mark: (fix ? 1 : 0) + (day ? 2 : 0), news: why })
+    }
+    if (unsure.length && !due.size && !open.length) { const day = unsure.flatMap((c) => c.looked_at!.look_again ?? []).sort()[0]; wait('recheck', u.use_id, u.task_alias, day ? `你说过还不能判断，定在 ${day} 再看` : '你说过还不能判断，先放在这里，不会催你', '') }
   }
   const stuck = await unattended(ctx, w.own.flatMap((x) => (x.id ? [x.id] : [])))
   for (const x of w.own) wait(x.id ? 'own_proposal' : 'own_version', x.id ?? x.ref!, x.title, x.id ? stuck.has(x.id) ? '你提交的，但现在没有人能处理它。请告诉所有者' : '你提交的，等一位维护人处理' : '你的内容，等别人检查和批准', x.id ? `proposal/${x.id}` : `version/${x.ref}`)
