@@ -1,11 +1,11 @@
 /** What is said when a version stops. It needs no other part of the service, so any part can start from it. */
 /** Of these nobody but a maintainer learns more than that it was stopped, and no correction takes their place at once. */
 export const UNTOLD = ['leaked_content', 'rights_problem']
-export const WHY = { type: 'string', minLength: 2, maxLength: 200, description: 'What is wrong or has changed, in one sentence for colleagues that the person saw first. No names.' }
+export const WHY = { type: 'string', minLength: 2, maxLength: 200, description: 'What is wrong or has changed, in one sentence to colleagues, seen by the person first. No names.' }
 
 /** Whether finished work made with it may need another look. Said by whoever stops it. */
 export type Past = 'look_again' | 'not_affected'
-export const PAST = { enum: ['look_again', 'not_affected'], description: 'Whether finished work may need another look. Default look_again when it was wrong: those who recorded a use can then go through it. not_affected if only title or wording changes; propose it then.' }
+export const PAST = { enum: ['look_again', 'not_affected'], description: 'For finished work. not_affected if only title or wording changes; propose it then.' }
 /** SQL: the same for a stop `z`. Where nothing was said, wrong content or a critical failure does concern it, and so does what its author took back with a word about what was wrong. Null: nobody said so. */
 export const PAST_WORK = `coalesce(z.past_work, CASE WHEN z.reason IN ('wrong_content','critical_failure') OR z.reason='taken_back' AND z.why IS NOT NULL THEN 'look_again' END)`
 /** As the person reads it before their yes. */
