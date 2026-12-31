@@ -244,6 +244,23 @@ test('going back from 056: the handbook\'s two commands work for that owner, and
   await assert.rejects(migrate(u.toString(), 'down', later), /that one matter/); assert.equal((await query(all, `SELECT count(*)::int AS n FROM question_events WHERE this_matter_only`))[0].n, 1)
 })
 
+test('057: what docs/deploy.md has for the way back ends the previews of requests and erases what somebody asked who left meanwhile, and requests stop the way down', async () => {
+  const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app, a2a_desk TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
+  u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close(); const later = (await query(all, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '057').length
+  await migrate(u.toString(), 'down', later); await migrate(u.toString(), 'up')
+  await query(all, `INSERT INTO connections(id,user_id,client_id,client_kind,mode) VALUES ('c','user_mei','x','other','session')`)
+  await query(all, `INSERT INTO confirmations(id,org_id,user_id,connection_id,connection_epoch,action,payload,preview,digest,status,expires_at) SELECT id,'studio','user_mei','c',1,action,payload::jsonb,'{}','d',status,now()+interval '1 day' FROM (VALUES ('a','ask_colleague','{}','pending'),('b','send_reply','{"to":"request"}','confirmed'),('c','send_reply','{"to":"question"}','pending'),('d','leave_question','{}','pending')) x(id,action,payload,status)`)
+  await query(all, `INSERT INTO requests(org_id,request_id,asker_id,asker_since,to_id,to_since,text,created_at) SELECT 'studio',r,a.user_id,a.joined_at,t.user_id,t.joined_at,'words',now() FROM (VALUES ('r1','user_lin','user_mei'),('r2','user_mei','user_lin')) x(r,a,t) JOIN memberships a ON a.org_id='studio' AND a.user_id=x.a JOIN memberships t ON t.org_id='studio' AND t.user_id=x.t`)
+  await query(all, `UPDATE memberships SET status='left', ended_at=now() WHERE org_id='studio' AND user_id='user_lin'`)
+  const run = async (what: string): Promise<number | null> => { const sql = new RegExp(`\`\`\`sql\\n-- ${what}\\n([^\`]+)\`\`\``).exec(readFileSync(at('docs/deploy.md'), 'utf8'))![1]!, c = new pg.Client({ connectionString: u.toString() }); await c.connect(); try { return (await c.query(sql) as unknown as pg.QueryResult[]).find((r) => r.command === 'UPDATE')!.rowCount } finally { await c.end() } }
+  assert.equal(await run('end previews of requests to one colleague'), 2); assert.deepEqual((await query(all, `SELECT id FROM confirmations WHERE status='cancelled' AND payload IS NULL ORDER BY id`)).map((r) => r.id), ['a', 'b'])
+  assert.equal(await run('erase what somebody asked who has left meanwhile'), 1); assert.deepEqual(await query(all, 'SELECT request_id, status, text FROM requests ORDER BY request_id'), [{ request_id: 'r1', status: 'withdrawn', text: null }, { request_id: 'r2', status: 'waiting', text: 'words' }])
+  assert.deepEqual(await query(all, `SELECT DISTINCT relforcerowsecurity AS f FROM pg_class WHERE relname IN ('confirmations','requests','memberships')`), [{ f: true }])
+  await assert.rejects(migrate(u.toString(), 'down', later), /members have asked colleagues here/); assert.equal((await query(all, 'SELECT count(*)::int AS n FROM requests'))[0].n, 2)
+})
+
 test('before an upgrade from 022 the operator can list what will be stopped by the rules on purposes and start dates, and exactly that is', async () => {
   const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '023').length
   await migrate(url, 'down', later)
