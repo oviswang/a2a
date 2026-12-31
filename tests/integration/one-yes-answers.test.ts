@@ -109,3 +109,11 @@ test('another agent of the same person cannot use the preview', async () => {
   const lin = await someone()
   const k = kind(), id = await leaves(lin, k, '换一个连接会怎样？'), p = await amy.call('prepare_share', { ...price(k, '另收 80 元'), ...to(id) }); await amy.approve(p.intent_id); await assert.rejects((await on('amy')).call('commit_share', { intent_id: p.intent_id })); assert.equal((await row(id))['status'], 'waiting')
 })
+test('while learning is switched off nothing is answered this way, before the preview and after it, and plain sharing goes on', async () => {
+  const lin = await someone(), k = kind(), id = await leaves(lin, k, '关掉以后呢？'), p = await amy.call('prepare_share', { ...price(k, '另收 80 元'), ...to(id) }), was = await versions(); await amy.approve(p.intent_id).catch(() => null)
+  w.env.orgLearning = 'off'
+  try {
+    await rejects(amy.call('commit_share', { intent_id: p.intent_id }), 'UNAVAILABLE'); assert.equal(await versions(), was); assert.equal((await row(id))['status'], 'waiting')
+    await rejects(amy.call('prepare_share', { ...price(k, '另收 80 元'), ...to(id) }), 'UNAVAILABLE'); assert.equal((await submit(amy, price(k, '另收 80 元'))).open_questions, undefined)
+  } finally { w.env.orgLearning = 'on' }
+})

@@ -172,8 +172,11 @@ async function subject(ctx: Ctx, i: Handle, coming?: Coming): Promise<{ q: Row; 
   if (other && q['case_id'] === other['case_id']) fail('CONFLICT', '这两个问题已经在一起处理。')
   // Whoever asked and whatever is behind the reference: the same words, or a refusal would tell something about either.
   const method = coming ? { ref: '', title: coming.title } : i.ref ? await sharedMethod(ctx, i.ref, true) ?? fail('PRECONDITION', '只能用整个组织都能看到、现在可以使用的已批准版本来答复。') : null
-  const holds = coming?.holds ?? (method && (await holdsOf(ctx, [method.ref])).get(method.ref)) ?? {}, short = method && ['already_answered', 'other_name'].includes(i.outcome!) ? [...new Set(all.flatMap((r) => lacks(holds, asksOf(r))))] : []
-  if (short.length) fail('PRECONDITION', `${short.join('')}请换一个适用的方法，或先提出修订，批准以后再答复。`)
+  const holds = coming?.holds ?? (method && (await holdsOf(ctx, [method.ref])).get(method.ref)) ?? {}, counts = method && ['already_answered', 'other_name'].includes(i.outcome!)
+  const missing = (k: 'language' | 'market'): string => (counts ? [...new Set(all.map(asksOf).filter((a) => lacks(holds, a).includes(k)).map((a) => a[k]!))].join('、') : ''), language = missing('language'), market = missing('market')
+  if (language && market) fail('PRECONDITION', `问题问的是语言 ${language}、市场 ${market}，这个方法不适用。请换一个适用的方法，或先提出修订，批准以后再答复。`)
+  if (language) fail('PRECONDITION', `问题问的是语言 ${language}，这个方法不适用。请换一个适用的方法，或先提出修订，批准以后再答复。`)
+  if (market) fail('PRECONDITION', `问题问的是市场 ${market}，这个方法不适用。请换一个适用的方法，或先提出修订，批准以后再答复。`)
   return { q, other, all, method, also: i.name ? await leadsTo(ctx, i.name, i.ref!) : [], limits: method ? limitsFor(holds, all.map(asksOf)) : [] }
 }
 /** What whoever asked wrote themselves, of each of these questions. */

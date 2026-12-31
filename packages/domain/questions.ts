@@ -45,9 +45,9 @@ export interface Holds { languages?: string[]; markets?: string[] }
 interface Asks { language: string | null; market: string | null }
 const only = (xs: string[] | undefined): string[] => (Array.isArray(xs) && !xs.includes('*') ? xs : [])
 /** What was named with a question and the method does not hold for, in words. A method for a region does not hold for the whole language. */
-export const lacks = (h: Holds, q: Asks): string[] => [
-  ...(q.language && only(h.languages).length && !only(h.languages).some((x) => languageCovers(x, q.language!)) ? [`问题问的是语言 ${q.language}，这个方法不适用。`] : []),
-  ...(q.market && only(h.markets).length && !only(h.markets).some((x) => x.trim().toLowerCase() === q.market!.trim().toLowerCase()) ? [`问题问的是市场 ${q.market}，这个方法不适用。`] : []),
+export const lacks = (h: Holds, q: Asks): ('language' | 'market')[] => [
+  ...(q.language && only(h.languages).length && !only(h.languages).some((x) => languageCovers(x, q.language!)) ? ['language' as const] : []),
+  ...(q.market && only(h.markets).length && !only(h.markets).some((x) => x.trim().toLowerCase() === q.market!.trim().toLowerCase()) ? ['market' as const] : []),
 ]
 /** What nobody named and the method is limited in: whoever reads the answer has to know. */
 export const limitsFor = (h: Holds, qs: Asks[]): string[] => [

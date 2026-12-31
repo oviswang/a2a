@@ -5,6 +5,8 @@ import { put, submit } from './assets-fixtures.ts'
 import { rejects, type Session } from '../harness.ts'
 import { takeStep, viewQuestion } from '#domain/act.ts'
 import { newId } from '#core/util.ts'
+import { startTestService } from '#service/testing.ts'
+import { main, readerOf } from './every-page.kit.ts'
 import { about, next, office, price, type Obj } from './office.kit.ts'
 
 const { w, on, amy, mei, desk, someone, leaves, adds, answer, receipt, row, answers, heard, finds } = await office()
@@ -82,4 +84,16 @@ test('an answer that did not help opens it again, and the same request twice clo
   const lin = await someone()
   const { id, ref } = await asked(lin); w.advance(1); await receipt(lin, id); await adds(lin, id, '周末也是这个价吗？'); assert.equal((await row(id))['status'], 'waiting'); const v = (await row(id))['version'], d = await desk(amy), p = await d.call('handle_question', { question_id: id, version: v, action: 'answer', outcome: 'already_answered', ref })
   await amy.approve(p.intent_id); const again = { intentId: p.intent_id, idempotencyKey: 'once-more' }; await d.call('handle_question', {}, again); await d.call('handle_question', {}, again); assert.equal((await answers(id)).length, 2); await rejects(answer(amy, id, v, { outcome: 'already_answered', ref }), 'CONFLICT')
+})
+test('both pages say it in either language: a decision for one matter, and the one to use now', async () => {
+  const lin = await someone(), s = await startTestService(w)
+  try {
+    for (const [lang, once, now, then] of [['zh', '只适用于这件事，不是组织规定。', '打开现在有效的方法', '当时的答复'], ['en', 'It is only for this matter and no rule of the organization.', 'Open the method that holds now', 'The answer of then']] as const) {
+      const read = readerOf(s, lang), keeper = await read('amy'), own = await read(lin.user.slice(5)), id = await leaves(lin, kind(), '这次能晚一天交吗？', { language: 'zh', market: 'SG' }), at = `/do/question/${id}`
+      const form = await keeper.open(at); assert.match(main(form), />SG</); const hidden = Object.fromEntries([...main(form).split('<div class="way-once">')[1]!.split('</form>')[0]!.matchAll(/name="([^"]+)" value="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]))
+      const check = await keeper.submit(form, { ...hidden, text: 'OK 88', step: 'answer' }), done = await keeper.submit(check, { step: 'confirm' }); assert.ok(main(done).includes('OK 88')); assert.equal((await row(id))['settled'], true)
+      assert.equal((await heard(lin)).length, 1); w.advance(1); const mine = main(await own.open(at)); assert.ok(mine.includes(once), mine); assert.ok(mine.includes('OK 88')); assert.deepEqual(await heard(lin), [])
+      const a = await asked(lin); w.advance(1); const two = await submit(amy, next(a.p, a.ref, '95 元')), page = main(await own.open(`/do/question/${a.id}`)); assert.ok(page.includes(`<a class="button" href="/do/version/${two.ref}/studio">${now}</a>`), page); assert.ok(page.includes(then)); for (const q of [id, a.id]) await lin.call('withdraw_question', { question_id: q })
+    }
+  } finally { await s.close() }
 })
