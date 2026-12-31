@@ -10,7 +10,7 @@ const offer = (s: Session, title: string) => submit(s, share('skill', { title, e
 
 test('the first question brings the offer, once and never again, whichever agent asks', async () => {
   const w = await world(), mei = await on(w, 'mei'), other = await on(w, 'mei'), first = await ask(mei)
-  assert.match(first['offer'].ask, /每个工作日早上.*没事我不出声/); assert.match(first['offer'].task, /scheduled:true[^]*failed or was cut off[^]*just_told[^]*cursor[^]*quiet is true, end without any message[^]*approve, answer, send and change nothing/); assert.match(first['offer'].how, /^Only if you yourself can set up a recurring task[^]*once[^]*Only after a yes[^]*do not mention it again/)
+  assert.match(first['offer'].ask, /每个工作日早上.*没事我不出声/); assert.match(first['offer'].task, /scheduled:true[^]*a call fails, call again and do as just_told says[^]*quiet is true, end without any message[^]*approve, answer, send and change nothing/); assert.match(first['offer'].how, /^Only if you yourself can set up a recurring task[^]*once[^]*Only after a yes[^]*do not mention it again/)
   for (const s of [mei, other]) assert.equal((await ask(s))['offer'], undefined)
   assert.ok((await ask(await on(w, 'zhou')))['offer'], 'each person is asked for themselves')
 })

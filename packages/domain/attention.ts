@@ -11,6 +11,8 @@ import { NODES, capabilitiesOf, capabilityOf, nodeParams, nodeRef, parseNode } f
 import { noteHeard, unheard, type Heard } from './capabilities/outcome.ts'
 import { SAID, stoppedAll } from './capabilities/state.ts'
 import { orphans } from './keepers.ts'
+import { lastDue, toldByLook } from './reminders.ts'
+import { requestsHere } from './requests.ts'
 import { becameSince, DECIDED_DAYS, waitingFor } from './waiting.ts'
 
 const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
@@ -100,22 +102,28 @@ const CHECKED: Record<Heard, (n: number) => string> = { failed: (n) => `${n} 条
 const HOUR = 3_600_000, QUIET_HOURS = 20
 /** For somebody who was never told anything here: what was decided longer ago is no news. */
 const FIRST_DAYS = DECIDED_DAYS
-/** When they were told last, how many texts of their own ended since without being handed in, how many things they looked after an owner has given to somebody else since, and how many of what they told the A2A.FUN team from here has got an answer: that somebody works on it is none. */
-const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed: number; platform: number }> => {
+/** When they were told last, how many texts of their own ended since without being handed in, how many things they looked after an owner has given to somebody else since, and how many of what they told the A2A.FUN team from here has got an answer: that somebody works on it is none. `between`: a colleague asked something of them, or they of one, at any time. */
+const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed: number; platform: number; between: boolean }> => {
   const r = (await ctx.tx.one(`WITH t AS (SELECT max(told_at) AS at FROM attention_told WHERE org_id=app_org() AND user_id=$1)
-    SELECT t.at, (SELECT count(*)::int ${LAPSED} AND c.org_id=app_org() AND (t.at IS NULL OR c.expires_at>t.at)) AS unsent,
+    SELECT t.at, EXISTS (SELECT 1 FROM requests q WHERE q.org_id=app_org() AND $1 IN (q.asker_id, q.to_id)) AS between, (SELECT count(*)::int ${LAPSED} AND c.org_id=app_org() AND (t.at IS NULL OR c.expires_at>t.at)) AS unsent,
       (SELECT count(DISTINCT l.object_ref)::int FROM audit_log l WHERE l.org_id=app_org() AND l.action='maintainer.assigned' AND l.detail->>'from'=$1 AND l.detail->>'to'<>$1 AND l.actor<>$1 AND l.at>coalesce(t.at, now()-interval '${FIRST_DAYS} days')) AS passed,
       (SELECT count(*)::int FROM platform_reports r CROSS JOIN LATERAL (SELECT e.what, e.at FROM platform_report_events e WHERE e.report_id=r.report_id ORDER BY e.id DESC LIMIT 1) l
         WHERE r.user_id=$1 AND r.from_org=app_org() AND r.withdrawn_at IS NULL AND l.what IN ('more_needed','declined','released') AND l.at>coalesce(t.at, $3::timestamptz-interval '${FIRST_DAYS} days')) AS platform FROM t`, lapsedParams(ctx.user.id, ctx.now)))!
-  return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'], passed: r['passed'], platform: r['platform'] }
+  return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'], passed: r['passed'], platform: r['platform'], between: r['between'] }
 }
 
-/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `urgent`: nothing either unless a version they used was stopped. `heard`: what is said once, to be noted when it was. */
-async function attention(ctx: Ctx, { told, unsent, passed, platform }: Awaited<ReturnType<typeof lastTold>>, urgent = false) {
+/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `passing`: said beside other work, so what waits for them alone is not said every day. `urgent`: nothing either unless a version they used was stopped, or a colleague asks something of them alone or answered such a thing. `heard`: what is said once, to be noted when it was. */
+async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false) {
   const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))]
-  if (urgent && !uses.length) return undefined
+  const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), asked = between ? await requestsHere(ctx) : { received: [], sent: [] }
+  // What the recurring look told is told. So is what was said here. It is only read where there is something it may have told.
+  let look: Awaited<ReturnType<typeof toldByLook>> | undefined; if (asked.received.length || asked.sent.length) look = await toldByLook(ctx)
+  const heardOf = (key: string, mark: number): boolean => (look?.get(key)?.mark ?? -1) >= mark
+  const requests = passing ? asked.received.filter((r) => lastDue(r, ctx.now, look?.get(`request:${r.id}`)) > (told?.getTime() ?? 0)) : asked.received, back = asked.sent.filter((r) => r.news && r.since > since && !heardOf(`own_request:${r.id}`, r.mark))
+  if (urgent && !uses.length && !requests.length && !back.length) return undefined
   const follow = await followFor(ctx)
-  const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), waits = await waitingFor(ctx, MOST_APPROVALS, true), { proposals, questions } = waits, requests = waits.requests, back = waits.sent.filter((r) => r.news), replies = waits.asked.filter((q) => q.replied_at && q.replied_at > since), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref)
+  const waits = await waitingFor(ctx, MOST_APPROVALS, true, asked), { proposals, questions } = waits, fresh = waits.asked.filter((q) => q.replied_at && q.replied_at > since && !(q.status === 'answered' && q.read)); if (fresh.length) look ??= await toldByLook(ctx)
+  const replies = fresh.filter((q) => !(q.status === 'answered' && heardOf(`own_answer:${q.id}`, q.replied_at!.getTime()))), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref)
   const long = waits.checks.filter((x) => x.waited), settle = waits.undecided.filter((x) => x.open).map((x) => x.ref), heard = await unheard(ctx, [...waits.failed, ...waits.own].flatMap((x) => (x.ref && x.told ? [{ ref: x.ref, told: x.told }] : [])))
   // The last thing that happened to each: what its check came to is later than that it was accepted.
   const news = (await becameSince(ctx, since)).map((r) => ({ id: r['id'] as string, at: r['at'] as Date, became: (['approved', 'taken_over', 'proven'].includes(r['became']) && r['stopped'] ? 'accepted' : r['became']) as string, ref: (r['ref'] ?? r['id']) as string })).filter((r) => !heard.some((h) => h.ref === r.ref)), ended = news.length + heard.length, longest = Math.max(0, ...long.map((x) => x.waited!))
@@ -161,14 +169,14 @@ const HOW = "Mention this once, in one sentence, after the person's work is done
 /**
  * The same, next to the answer of an ordinary lookup, once in 20 hours for each person and organization. Call it last: until the transaction ends, other sessions of this person
  * wait for it. `fits`: whether there is room for it. If not, nothing is used up and the next answer may say it.
- * `urgent`: the client asked by itself and found nothing, so it only speaks up when a version this person used was stopped. The rest waits in the same way.
+ * `urgent`: the client asked by itself and found nothing, so it only speaks up when a version this person used was stopped, or for what a colleague asks of them alone. The rest waits in the same way.
  */
 export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = () => true, urgent = false): Promise<{ attention?: News & { how: string } }> {
   if (!ctx.connection.id) return {}                          // one of our own pages reads for the person, who sees there what waits: that must not use it up
   const last = await lastTold(ctx), { told } = last
   if (told && ctx.now.getTime() - told.getTime() < QUIET_HOURS * HOUR || await writesStopped(ctx.tx)) return {}
   return await aside(ctx, async () => {
-    const news = await attention(ctx, last, urgent), out = news && { attention: { ...news.said, how: HOW } }
+    const news = await attention(ctx, last, true, urgent), out = news && { attention: { ...news.said, how: HOW } }
     if (!out || !fits(out) || !await take(ctx)) return {}
     await noteHeard(ctx, news.heard); return out
   }) ?? {}

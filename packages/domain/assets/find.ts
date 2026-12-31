@@ -139,7 +139,7 @@ export async function similar(ctx: Ctx, query: string, limit = 5): Promise<{ ref
 }
 
 /** Said of a version that is in force and that somebody answers for: a rule that is asked about again every time is none. Never of what is new or only tried, nor of what only informs, and not where a newer version, or what replaced it, should be looked at first. It opens nothing. */
-const SETTLED = 'What this version settles is settled: within its limits do it that way without asking again. Ask only about what it leaves open, an exception it names or a confirmation it demands, and then whom it names for that, otherwise its maintainer (see maintainer). It allows nothing new, and what the person says stands above it.'
+const SETTLED = 'Settled: within its limits do it this way without asking again. What it leaves open, an exception it names or a confirmation it demands: ask whom it names for that, otherwise its maintainer.'
 const SETTLES: ReadonlySet<string> = new Set(['knowledge', 'skill', 'workflow', 'judgment', 'decision'])
 /** To whoever asked, in the same words whether nothing is there or something they may not see. */
 const NOTHING = '当前没有找到你可以使用的方法。'
@@ -339,9 +339,9 @@ const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_ON_HOLD = 2, MAX_NAMES = 20, MAX_NEAR 
 interface Suggest { task_kind: string; language?: string; market?: string; env_id?: string; purpose?: string; budget_tokens?: number; in_progress_ref?: string; explicit?: boolean }
 const suggest = defineOp<Suggest, unknown>({
   name: 'suggest_assets', title: '推荐适合当前任务的版本', scope: 'org', write: false, lookup: (i) => (i['explicit'] === true ? LOOKUP.asked : LOOKUP.alone),
-  description: 'Call once at the start of a real piece of work, not for small talk, to see whether the organization has an approved method. By yourself only while the person and the organization have automatic lookup on; if it is refused or not answered, do not bring it up. Otherwise only when the person asks, with explicit:true. Send only a short task category such as subtitle_check, and the language if known; never conversation text. Best card first: read one that fits with get_version, follow it within its limits, and say in one sentence which method of which organization you use. Only if none fits, call once more: with the name in known_task_kinds or too_wide that is exactly this work, or after cards another name for it; with not_matched the listed value that is true here, or without the condition if it does not matter. Still nothing: carry on without a word. omitted names more that fits. With titles, do as its how says. narrow_by has a how too. An in_progress_ref stays unless blocked is true.',
+  description: 'Call once at the start of a real piece of work, not for small talk, to see whether the organization has an approved method. By yourself only while the person and the organization have automatic lookup on; if it is refused or not answered, do not bring it up. Otherwise only when the person asks, with explicit:true. Send only a short task category such as subtitle_check, and the language if known; never conversation text. Best card first: read one that fits with get_version, follow it within its limits, and say in one sentence which method of which organization you use. Only if none fits, call once more: with the name in known_task_kinds or too_wide that is exactly this work, or after cards another name for it; with not_matched the listed value that is true here, or without the condition if it does not matter. Still nothing: carry on without a word. omitted names more that fits. With titles, do as its how says. narrow_by too. An in_progress_ref stays unless blocked is true.',
   input: input({
-    task_kind: text(80, { description: 'Short code for the kind of work, e.g. subtitle_check.' }), language: text(40, { description: 'Language of the material as a code such as zh or en, not a name.' }), market: text(40, { description: 'Leave out unless the person named one.' }),
+    task_kind: text(80, { description: 'Short code for the kind of work, e.g. subtitle_check.' }), language: text(40, { description: 'Language of the material as a code such as zh or en, not a name.' }), market: text(40, { description: 'Only if the person named one, or narrow_by lists it and the work shows it.' }),
     env_id: text(100, { description: 'Only the id of an environment registered here. Never make one up.' }), purpose: text(80, { description: 'License purpose needed, e.g. internal_production. Leave out unless the person named one.' }),
     budget_tokens: { type: 'integer', minimum: 1, maximum: BUDGET }, in_progress_ref: REF, explicit: { type: 'boolean', description: 'true only when the person asked for suggestions now.' },
   }, ['task_kind']),
@@ -454,7 +454,7 @@ const suggest = defineOp<Suggest, unknown>({
     // settled it: then nothing is to be chosen. One that only informs, or that holds for a language or market that nobody named, settles nothing. Worked out here, but it gets its room last: it never takes the place of a card, of news or of a title that is filed here.
     const inQuestion = new Set(of.map(refOf)), spokenTo = spokenIn(i), settled = chosen.some((v) => inQuestion.has(refOf(v)) && !limitedTo(v, i, spokenTo).length), onCard = cards.some((c) => inQuestion.has(c['ref']))
     const more = many ?? (cards.length && cards.length + omitted.length > MAX_CARDS && of.length > MAX_CARDS ? { task_kinds: (await narrower(ctx, of, tasks)).names, of } : null)
-    const apart = more && !stays && !settled ? await narrowBy(ctx, more, i, known, tasks, { onCard, evenNone: !!many && !onCard }) : null, sizeOf = (narrow_by: Obj): number => estimateHigh(JSON.stringify({ narrow_by }))
+    const apart = more && !stays && !settled ? await narrowBy(ctx, more, i, known, tasks, { onCard, evenNone: !!many && !onCard, wide: !!wide }) : null, sizeOf = (narrow_by: Obj): number => estimateHigh(JSON.stringify({ narrow_by }))
     const frame = { org: ctx.org.name, cards: [], budget_tokens: BUDGET, reduced_by_budget: false, ...(omitted.length ? { omitted } : {}), ...(wide ? { too_wide: wide } : {}), ...(current ? { in_progress: current } : {}) }
     // A list takes what room there is, so what this person has to hear is told first. Otherwise it comes last, and never in place of a card.
     let beyond = lists && i.budget_tokens === undefined ? LIST - BUDGET - estimateHigh(JSON.stringify(frame)) : 0
@@ -630,9 +630,10 @@ const MOST_COMPARED = 500, MOST_VALUES = 60
 /** So much the values in the short form may take: twenty codes of two letters, or fewer longer ones. */
 const SHORT_VALUES = 50
 const FIELDS: Record<string, string> = { language: 'language', market: 'market', env_id: 'environment', task_kind: 'narrower kind of work' }
-const tellsApart = (onCard: boolean, short: string[]): string => `${onCard ? 'If the limits of the card do not fit this work, call' : 'This tells them apart, first what leaves least. Before you choose one of them, call'} once more with each of these that you know to be true for this work, in the field of the same name; a language or market that is not listed counts as well.${short.length ? ` Not every ${short.map((x) => FIELDS[x]).join(' or ')} is listed.` : ''} Take it from the work, never guess; ask the person that one question only if you cannot know it.`
+/** One order for all that stands in the answer: a title that is plainly this work is read, and only without one there is another call. `kinds`: narrower names help too and stand in too_wide. */
+const tellsApart = (onCard: boolean, short: string[], kinds: boolean): string => `${onCard ? 'If no card fits this work within its limits' : 'If one named here is plainly this work, read it. If not'}, call once more: one call, with what you know to be true for this work in each of these fields${kinds ? ', and the name in too_wide that is exactly it' : ''}. A language or market that is not listed counts as well.${short.length ? ` Not every ${short.map((x) => FIELDS[x]).join(' or ')} is listed.` : ''} Take it from the work, never guess; ask the person that one question only if you cannot know it.`
 /** The same where every word costs the title of a method: `others`: what else tells them apart, without its values. */
-const tellsShortly = (onCard: boolean, others: string[], more: boolean): string => `${onCard ? 'If the limits of the card do not fit this work, call' : 'This tells them apart. Call'} once more with what is true for this work${more ? ' (not all are listed)' : ''}${others.length ? `; ${others.map((x) => FIELDS[x]).join(' or ')} helps too` : ''}. Never guess; ask the person only if you cannot know it.`
+const tellsShortly = (onCard: boolean, others: string[], more: boolean): string => `${onCard ? 'If no card fits this work within its limits' : 'If no title is plainly it'}, call once more with what is true for this work${more ? ' (not all are listed)' : ''}${others.length ? `; ${others.map((x) => FIELDS[x]).join(' or ')} helps too` : ''}. Never guess; ask the person only if you cannot know it.`
 const notApart = (asked: boolean, kinds: boolean): string => `${kinds ? 'No language, market or environment tells these apart, and a name in too_wide helps only if it is exactly this work' : 'No language, market, environment or narrower kind of work tells these apart'}. What is missing is the exact work: choose by title; if none is plainly it, ${asked ? 'call search_assets with a few exact words for it' : 'call once more with a more exact short name for it'}.`
 const notShortly = (asked: boolean): string => `No language, market or environment tells these apart. If no title is plainly this work, ${asked ? 'call search_assets with a few exact words for it' : 'call once more with a more exact short name for it'}.`
 /** What occurs, the commonest first. */
@@ -641,9 +642,9 @@ const commonest = (xs: string[]): string[] => { const n = new Map<string, number
  * Which of the conditions that an agent may name really tells apart what fits under one name, with the values to choose from, the commonest first; first the condition that leaves least. Worked out by what
  * the further call would leave of these: at most half of them, or so few that they may get cards. One exception among many tells nothing, nor does what all of them share, nor what was given already.
  * `short`: the same for where titles of these would give way to it: only the condition that leaves least with its values, the others by name.
- * Only from methods that this person may use as they stand, and only codes. Nothing is chosen here. `onCard`: one of these has a card. `evenNone`: that nothing tells them apart is said as well, instead of null.
+ * Only from methods that this person may use as they stand, and only codes. Nothing is chosen here. `wide`: their narrower names are said beside it. `onCard`: one of these has a card. `evenNone`: that nothing tells them apart is said as well, instead of null.
  */
-async function narrowBy(ctx: Ctx, { of, task_kinds }: TooWide, i: Suggest, known: ReturnType<typeof states>, tasks: string[], { onCard, evenNone }: { onCard: boolean; evenNone: boolean }): Promise<{ full: Obj; short: Obj } | null> {
+async function narrowBy(ctx: Ctx, { of, task_kinds }: TooWide, i: Suggest, known: ReturnType<typeof states>, tasks: string[], { onCard, evenNone, wide }: { onCard: boolean; evenNone: boolean; wide: boolean }): Promise<{ full: Obj; short: Obj } | null> {
   const all = of.length, helps = (n: number): boolean => n > 0 && n < all && n <= Math.max(all / 2, all > MAX_CARDS + MAX_OMITTED ? MAX_CARDS + MAX_OMITTED : MAX_CARDS), found: { name: string; values: string[]; leaves: number; short: boolean }[] = []
   /** `left`: what each value leaves, and for how many of the methods it speaks. `there`: how many values there are, also those that are no codes or were not looked at. */
   const add = (name: string, values: string[], left: { n: number; weight: number }[], there = values.length): void => {
@@ -676,11 +677,13 @@ async function narrowBy(ctx: Ctx, { of, task_kinds }: TooWide, i: Suggest, known
     }
     const named = left.filter((x) => CODE.test(x.env)); add('env_id', named.map((x) => x.env), named, named.length + envs.length - there.length)
   }
-  const asked = i.explicit === true, [first, ...others] = found.sort((a, b) => a.leaves - b.leaves)
+  const asked = i.explicit === true, first = found.sort((a, b) => a.leaves - b.leaves)[0]
   if (!first) return evenNone ? { full: { how: notApart(asked, task_kinds.length > 0) }, short: { how: notShortly(asked) } } : null
-  const few = [...first.values]; while (few.length > 1 && estimateHigh(JSON.stringify(few)) > SHORT_VALUES) few.pop()
-  return { full: { ...Object.fromEntries(found.map((x) => [x.name, x.values])), how: tellsApart(onCard, found.filter((x) => x.short).map((x) => x.name)) },
-    short: { [first.name]: few, how: tellsShortly(onCard, others.map((x) => x.name), first.short || few.length < first.values.length) } }
+  // The narrower names stand in too_wide already, and what to do with them in the description: they are not said twice.
+  const twice = wide && found.some((x) => x.name === 'task_kind' && x.values.length === task_kinds.length), said = twice ? found.filter((x) => x.name !== 'task_kind') : found, lead = said[0]; if (!lead) return null
+  const few = [...lead.values]; while (few.length > 1 && estimateHigh(JSON.stringify(few)) > SHORT_VALUES) few.pop()
+  return { full: { ...Object.fromEntries(said.map((x) => [x.name, x.values])), how: tellsApart(onCard, said.filter((x) => x.short).map((x) => x.name), !!twice) },
+    short: { [lead.name]: few, how: tellsShortly(onCard, found.filter((x) => x !== lead).map((x) => x.name), lead.short || few.length < lead.values.length) } }
 }
 /** Which part of its words the shorter name has to share with the other one. */
 const ALIKE = 0.25

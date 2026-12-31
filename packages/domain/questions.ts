@@ -2,7 +2,7 @@
  * Questions that people leave when there is no method to say something about. Who asked is used for three things only: their own answer, taking it back,
  * and not letting a keeper deal with their own question. No answer to a keeper may hold it, nor let them find it out.
  */
-import { ENDED_NOW } from '#core/execute.ts'
+import { endOpen } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
@@ -73,13 +73,9 @@ export async function forget(ctx: Ctx, ids: string[]): Promise<void> {
   const { tx, org, user } = ctx
   await tx.run('UPDATE question_events SET text=NULL WHERE org_id=app_org() AND question_id=ANY($1) AND text IS NOT NULL', [ids])
   await tx.run('UPDATE questions SET language=NULL, market=NULL WHERE org_id=app_org() AND question_id=ANY($1)', [ids])
-  // Whoever asked may have an addition open and a keeper an answer, or a rule that answers it, and all of them quote it. Previews are visible to their own person only. One that is being used right now is skipped: its question has changed, so it is refused.
+  // Whoever asked may have an addition open and a keeper an answer, or a rule that answers it, and all of them quote it.
   const keepers = await tx.rows(`SELECT m.user_id FROM memberships m WHERE m.org_id=app_org() AND (m.user_id=$1 OR ${KEEPS(`'maintainers'`)} OR m.user_id IN (SELECT asker_id FROM questions WHERE org_id=app_org() AND question_id=ANY($2)))`, [user.id, ids])
-  for (const k of keepers) {
-    await tx.setScope({ user: k['user_id'], org: org.id })
-    await tx.run(`${ENDED_NOW(4)} WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND action IN ('leave_question','handle_question','commit_share') AND status IN ('pending','confirmed')
-      AND (payload->>'question_id'=ANY($3) OR payload->>'with_question_id'=ANY($3) OR jsonb_exists_any(payload->'seen',$3) OR jsonb_exists_any(payload->'answers'->'seen',$3)) FOR UPDATE SKIP LOCKED)`, [k['user_id'], org.id, ids, ctx.now])
-  }
+  await endOpen(ctx, keepers.map((k) => k['user_id']), `action IN ('leave_question','handle_question','commit_share') AND (payload->>'question_id'=ANY($3) OR payload->>'with_question_id'=ANY($3) OR jsonb_exists_any(payload->'seen',$3) OR jsonb_exists_any(payload->'answers'->'seen',$3))`, ids)
   await tx.setScope({ user: user.id, org: org.id, email: user.email })
 }
 /** Takes back questions of one person, all of them or this one, with every word in them. The row stays without any, so that nobody can ask more by taking back. */
@@ -107,9 +103,9 @@ export const NOT_YET = '修订已提出，还没有批准。'
 export const BEGINS = `coalesce((SELECT e.text FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.action IN ('asked','added') AND e.text IS NOT NULL ORDER BY e.id LIMIT 1),q.task_kind)`
 const begins = (text: string): string => ([...text].length > 80 ? `${[...text].slice(0, 79).join('')}…` : text)
 /** What is taken back with somebody who leaves, as they themselves are shown it. */
-export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, ${BEGINS} AS text, q.created_at FROM questions q WHERE ${SEES} AND ${OWN} UNION ALL SELECT r.request_id, r.text, r.created_at FROM requests r WHERE r.org_id=app_org() AND r.asker_id=$1 AND r.status<>'withdrawn' ORDER BY created_at, question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: begins(q['text']) }))
+export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, ${BEGINS} AS text FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at, q.question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: begins(q['text']) }))
 
-export interface Listed { id: string; text: string; task_kind: string; day: string; status: string; replied_at: Date | null }
+export interface Listed { id: string; text: string; task_kind: string; day: string; status: string; replied_at: Date | null; /** Whether they read that reply. */ read: boolean }
 /** How many answers this person may still have an agent record for them from a conversation today, over all of their connections. One answer to several questions is one. */
 export const ANSWERS_A_DAY = 20
 export const answersLeftInChat = async (ctx: Ctx): Promise<number> => ANSWERS_A_DAY - (await ctx.tx.one(`SELECT count(DISTINCT (at,text,outcome,ref))::int AS n FROM question_events WHERE org_id=app_org() AND actor_id=$1 AND by_chat AND at>$2`, [ctx.user.id, new Date(ctx.now.getTime() - 24 * 3_600_000)]))!['n']
@@ -121,8 +117,8 @@ const REPLIED = `(SELECT max(e.at) FROM question_events e WHERE e.org_id=q.org_i
  * without a method. What is dealt with together stands there once. `own`: one's own, newest first, with the time of the last reply. While ORG_LEARNING is off nothing waits, but all of it can be found.
  */
 export async function questionsHere(ctx: Ctx): Promise<{ open: Listed[]; later: Listed[]; own: Listed[] }> {
-  const rows = await ctx.tx.rows(`SELECT q.question_id, q.case_id, q.task_kind, q.status, ${OWN} AS mine, ${DAY} AS day, ${HELD_BY} AS held_by, ${BEGINS} AS text, CASE WHEN ${OWN} THEN ${REPLIED} END AS replied_at FROM questions q WHERE ${SEES} AND (${OWN} OR NOT q.settled AND ${NOT_OWN}) ORDER BY day, q.question_id`, seesParams(ctx))
-  const listed = (q: Row): Listed => ({ id: q['question_id'], text: begins(q['text']), task_kind: q['task_kind'], day: q['day'], status: stateOf(q), replied_at: ctx.env.orgLearning === 'off' ? null : q['replied_at'] }), others = rows.filter((q) => !q['mine'])
+  const rows = await ctx.tx.rows(`SELECT q.question_id, q.case_id, q.task_kind, q.status, ${OWN} AS mine, ${DAY} AS day, ${HELD_BY} AS held_by, ${BEGINS} AS text, CASE WHEN ${OWN} THEN ${REPLIED} END AS replied_at, q.asker_read_at FROM questions q WHERE ${SEES} AND (${OWN} OR NOT q.settled AND ${NOT_OWN}) ORDER BY day, q.question_id`, seesParams(ctx))
+  const listed = (q: Row): Listed => ({ id: q['question_id'], text: begins(q['text']), task_kind: q['task_kind'], day: q['day'], status: stateOf(q), replied_at: ctx.env.orgLearning === 'off' ? null : q['replied_at'], read: !!q['asker_read_at'] && q['asker_read_at'] > q['replied_at'] }), others = rows.filter((q) => !q['mine'])
   const now = (q: Row): boolean => ctx.env.orgLearning !== 'off' && ['waiting', 'being_looked_at'].includes(q['status']) && (!q['held_by'] || q['held_by'] === ctx.user.id)
   const firsts = [...new Set(others.map((q) => q['case_id']))].map((id) => { const g = others.filter((q) => q['case_id'] === id); return g.find(now) ?? g[0]! })
   return { open: firsts.filter(now).map(listed), later: firsts.filter((q) => !now(q)).map(listed), own: rows.filter((q) => q['mine']).reverse().map(listed) }

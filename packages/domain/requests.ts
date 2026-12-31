@@ -2,19 +2,19 @@
  * What one member asks of one colleague: a promise that only this person can make, or something that only they have. It is for the two of them and for one matter. Nobody else reads it,
  * owners included, no search finds it, and an answer to it is no rule. Whoever leaves has nothing to do with it any more, also after coming back.
  */
-import { ENDED_NOW } from '#core/execute.ts'
+import { endOpen } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { writesStopped } from '#core/stop.ts'
-import { dayAt, sameName, SEND_REPLY } from '#core/util.ts'
+import { brief, dayAt, sameName, SEND_REPLY } from '#core/util.ts'
 
 export type Answered = 'agreed' | 'declined' | 'answered' | 'other_person'
 export const OPEN = 5, A_DAY = 10, TO_ONE = 3, ANSWERS_A_DAY = 20
 /** `overdue`: not answered by the date. `gone`: whoever was asked has left, so no answer can come any more. Both only for whoever asked. */
 export type Status = 'waiting' | 'overdue' | 'gone' | Answered
 /** One request as one of the two may read it. `mark` goes up with everything that is news to whoever asked. */
-export interface Asked { id: string; mine: boolean; with: string; /** The other one of the two. */ peer: string; text: string; task_kind: string | null; status: Status; version: number; by: Date | null; asked: Date; answer: string | null; name: string | null; by_agent: boolean; left: boolean; mark: number; news: boolean }
+export interface Asked { id: string; mine: boolean; with: string; /** The other one of the two. */ peer: string; text: string; task_kind: string | null; status: Status; version: number; by: Date | null; asked: Date; answer: string | null; name: string | null; by_agent: boolean; left: boolean; mark: number; news: boolean; /** Since when it stands as it does. */ since: Date }
 
 /** Whoever asked is a member since then, or it would have been taken back. Whoever was asked may have left meanwhile, or left and come back. */
 const FROM = `requests r JOIN memberships a ON a.org_id=r.org_id AND a.user_id=r.asker_id JOIN memberships t ON t.org_id=r.org_id AND t.user_id=r.to_id LEFT JOIN memberships o ON o.org_id=r.org_id AND o.user_id=r.other_id`
@@ -24,10 +24,14 @@ const SEES = `r.org_id=app_org() AND r.status<>'withdrawn' AND ${ASKER} AND (r.a
 const asRead = (r: Row, ctx: Ctx): Asked => {
   const mine = r['asker_id'] === ctx.user.id, waiting = r['status'] === 'waiting', left = !r['there'], late = waiting && r['answer_by'] && r['answer_by'] <= ctx.now
   const status: Status = waiting && left ? 'gone' : late ? 'overdue' : r['status'], mark = r['version'] * 4 + (left ? 2 : late ? 1 : 0)
-  return { id: r['request_id'], mine, with: mine ? r['to_alias'] : r['asker_alias'], peer: mine ? r['to_id'] : r['asker_id'], text: r['text'], task_kind: r['task_kind'], status, version: r['version'], by: r['answer_by'], asked: r['created_at'], answer: r['answer'], name: r['other_alias'], by_agent: r['by_chat'], left: mine && left, mark, news: mine && status !== 'waiting' && mark > r['asker_heard'] }
+  return { id: r['request_id'], mine, with: mine ? r['to_alias'] : r['asker_alias'], peer: mine ? r['to_id'] : r['asker_id'], text: r['text'], task_kind: r['task_kind'], status, version: r['version'], by: r['answer_by'], asked: r['created_at'], answer: r['answer'], name: r['other_alias'], by_agent: r['by_chat'], left: mine && left, mark, news: mine && status !== 'waiting' && mark > r['asker_heard'], since: left ? r['gone_at'] : late ? r['answer_by'] : r['answered_at'] ?? r['created_at'] }
 }
 /** The newest first: all of this person's, or this one. */
-export const requestsOf = async (ctx: Ctx, id: string | null = null): Promise<Asked[]> => (await ctx.tx.rows(`SELECT r.*, a.alias AS asker_alias, t.alias AS to_alias, o.alias AS other_alias, ${THERE} AS there FROM ${FROM} WHERE ${SEES} AND ($2::text IS NULL OR r.request_id=$2) ORDER BY r.created_at DESC, r.request_id`, [ctx.user.id, id])).map((r) => asRead(r, ctx))
+export const requestsOf = async (ctx: Ctx, id: string | null = null): Promise<Asked[]> => (await ctx.tx.rows(`SELECT r.*, a.alias AS asker_alias, t.alias AS to_alias, o.alias AS other_alias, ${THERE} AS there, CASE WHEN t.status='active' THEN t.joined_at ELSE t.ended_at END AS gone_at FROM ${FROM} WHERE ${SEES} AND ($2::text IS NULL OR r.request_id=$2) ORDER BY r.created_at DESC, r.request_id`, [ctx.user.id, id])).map((r) => asRead(r, ctx))
+/** For somebody who leaves: what they asked goes with them, what they answered stays with whoever asked. */
+export async function whenLeaving(ctx: Ctx): Promise<{ asked: { id: string; text: string }[]; answered: number }> {
+  const all = (await requestsOf(ctx)).reverse(); return { asked: all.filter((r) => r.mine).map((r) => ({ id: r.id, text: brief(r.text) })), answered: all.filter((r) => !r.mine && !isOpen(r)).length }
+}
 /** For the lists. `received`: theirs to answer. `sent`: their own, as long as they wait or have news. While organization learning is off nobody could answer, so nobody is asked to. */
 export async function requestsHere(ctx: Ctx): Promise<{ received: Asked[]; sent: Asked[] }> {
   const off = ctx.env.orgLearning === 'off', all = await requestsOf(ctx)
@@ -37,10 +41,10 @@ export async function requestsHere(ctx: Ctx): Promise<{ received: Asked[]; sent:
 const ANSWERS: Record<Answered, (who: string, name: string) => string> = { agreed: (w) => `${w} 同意了`, declined: (w) => `${w} 没有同意`, answered: (w) => `${w} 答复了`, other_person: (w, n) => `${w} 说应该找 ${n}` }
 const NOT_PASSED = '没有转给对方，要不要去问由你决定。', THEIR_OWN = '这是本人的答复，只对这件事有效，不是组织规定。'
 /** What there is to hear, in a few words. */
-export const saysNews = (r: Asked): string => (!r.mine ? `${r.with} 请你决定` : r.status === 'waiting' ? `等 ${r.with} 答复` : r.status === 'gone' ? `${r.with} 已经不在组织里，不会再答复` : r.status === 'overdue' ? `说好的时间到了，${r.with} 还没有答复`
+export const saysNews = (r: Asked): string => (!r.mine ? r.status === 'overdue' ? `${r.with} 请你决定。说好的时间已经过了，仍然可以答复` : `${r.with} 请你决定` : r.status === 'waiting' ? `等 ${r.with} 答复` : r.status === 'gone' ? `${r.with} 已经不在组织里，不会再答复` : r.status === 'overdue' ? `说好的时间到了，${r.with} 还没有答复`
   : r.left ? `${r.with} 已经不在组织里，之前的答复请先确认还算不算数` : r.version > 2 ? `${r.with} 改了答复，请看现在的` : ANSWERS[r.status](r.with, r.name ?? ''))
 /** The same for whoever looks it up, with what follows from it. */
-export const saysAll = (r: Asked): string => (!r.mine ? (r.status === 'waiting' || r.status === 'overdue' ? `${r.with} 请你决定。只有本人能答复。` : `你已经答复 ${r.with}。想法变了可以改，对方会再收到一次。`)
+export const saysAll = (r: Asked): string => (!r.mine ? (r.status === 'overdue' ? `${r.with} 请你决定。说好的时间已经过了，仍然可以答复。只有本人能答复。` : r.status === 'waiting' ? `${r.with} 请你决定。只有本人能答复。` : `你已经答复 ${r.with}。想法变了可以改，对方会再收到一次。`)
   : r.status === 'waiting' ? `已经发给 ${r.with}，还没有答复。` : r.status === 'overdue' ? `说好的时间到了，${r.with} 还没有答复。可以继续等，也可以撤回。` : r.status === 'gone' ? `${r.with} 已经不在组织里，不会再答复。`
   : r.left ? `${r.with} 已经不在组织里，之前的答复请先确认还算不算数。` : r.status === 'other_person' ? `${ANSWERS.other_person(r.with, r.name ?? '')}。${NOT_PASSED}` : `${ANSWERS[r.status as Answered](r.with, '')}。${THEIR_OWN}`)
 
@@ -105,11 +109,7 @@ export async function takeBackRequests(ctx: Ctx, asker: string, id: string | nul
   await inOrder(ctx)
   const { tx, org, user } = ctx, gone = await tx.rows(`UPDATE requests SET status='withdrawn', text=NULL, answer=NULL, other_id=NULL, task_kind=NULL, version=version+1 WHERE org_id=app_org() AND asker_id=$1 AND status<>'withdrawn' AND ($2::text IS NULL OR request_id=$2) RETURNING request_id, to_id`, [asker, id]), ids = gone.map((r) => r['request_id'] as string)
   for (const one of ids) await note(ctx, one, 'withdrawn')
-  // Previews are visible to their own person only. One that is being used right now is skipped: its request has changed, so it is refused.
-  for (const to of new Set(gone.map((r) => r['to_id'] as string))) {
-    await tx.setScope({ user: to, org: org.id })
-    await tx.run(`${ENDED_NOW(4)} WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND status IN ('pending','confirmed') AND (action='${SEND_REPLY}' AND payload->>'to'='request' AND payload->>'id'=ANY($3) OR action='answer_request' AND payload->>'request_id'=ANY($3)) FOR UPDATE SKIP LOCKED)`, [to, org.id, ids, ctx.now])
-  }
+  await endOpen(ctx, [...new Set(gone.map((r) => r['to_id'] as string))], `action='${SEND_REPLY}' AND payload->>'to'='request' AND payload->>'id'=ANY($3) OR action='answer_request' AND payload->>'request_id'=ANY($3)`, ids)
   if (gone.length) await tx.setScope({ user: user.id, org: org.id, email: user.email })
   return ids
 }

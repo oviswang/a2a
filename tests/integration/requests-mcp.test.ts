@@ -119,3 +119,10 @@ test('the consent after an answer names requests and is the one for them; the on
   await zhou.web.submit(page, { change: 'asks_on' }); const [c] = await w.sql(`SELECT chat_asks_at, chat_steps_at FROM connections WHERE user_id='user_zhou'`); assert.ok(c!['chat_asks_at']); assert.equal(c!['chat_steps_at'], null)
   assert.match(main(await zhou.open('/connections')), /答复同事请你决定的事/); const q = await zhou.call('send_reply', { ...i, version: 2, outcome: 'declined' }); assert.equal(q['status'], 'yes_in_chat'); assert.equal((await zhou.call('send_reply', { ...i, version: 2, outcome: 'declined', digest: q['digest'], person_said_yes: true }))['status'], 'sent')
 })
+
+test('the page that sends a request asks yes or not now, says each fact once, and after a no says that nothing was sent', async () => {
+  const p = await yang.call('ask_colleague', { to: 'lin', text: '你能答应周五借出三脚架吗？' }), page = await yang.open(p['confirm_url']), told = main(page)
+  assert.match(told, />发出</); assert.match(told, />先不发</); assert.doesNotMatch(told, /拒绝/)
+  for (const fact of [/只有你/g, /对方会看到你的名字/g, /不答复/g, /撤回/g]) assert.equal(told.match(fact)?.length, 1, String(fact)); assert.match(told, /所有者和维护人也看不到/)
+  const before = await requests(), no = main(await yang.web.submit(page, { decision: 'deny' })); assert.match(no, /没有发出/); assert.doesNotMatch(no, /拒绝/); assert.equal(await requests(), before)
+})
