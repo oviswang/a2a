@@ -168,7 +168,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
     if (base['status'] !== 'verified' || !mayStop(ctx, base)) { const { stops_base: _, ...rest } = p; p = rest }
   }
   // The agent alone must not keep a way of working from colleagues for days.
-  if (p.review_first && await usedFirst(ctx, { ...p, review_first: undefined }, { ready: true, copy: false, runs: false })) aside += '这一份设了 review_first，要等维护人批准，同事才能用。只有本人要求先审批，或者它是价格、合同、对客户的承诺、公司规定时才这样。不是的话，去掉 review_first 重新预览。'
+  if (p.review_first && await usedFirst(ctx, { ...p, review_first: undefined }, { ready: true, copy: false, runs: false })) aside += '这一份设了 review_first，要等维护人批准，同事才能用。只有本人要求先审批，或者它是价格、合同、对客户的承诺、公司规定时才这样。一位成员说“以后大家都这么做”，不算公司规定。不是的话，去掉 review_first 重新预览。'
   if (p.source_ref && p.source_ref.includes('@') && !(await refReadable(ctx, p.source_ref))) problems.push({ field: 'source_ref', rule: 'ref_unavailable' })
   // Nobody could accept it like that, so nobody is asked to confirm it. Any other flaw is sent and marked: some of them only a maintainer can clear up.
   if (problems.some(isMissing)) return fail('INVALID', INCOMPLETE, { missing: problems, fields: fieldGuide(p.kind) })
@@ -282,9 +282,9 @@ const prepare = defineOp<Prepare, unknown>({
   name: 'prepare_share', title: '预览要共享的内容', scope: 'org', write: true, explains: onlyAsks,
   description: 'Use only after the person said yes to sending one piece of experience, which they saw, to the organization. You may offer that once, at the end of work that solved a problem likely to come back. Before you write, call it once with the kind alone, which needs no yes: it names every field, gives an example and stores nothing. Write a short general method without names, paths, secrets or conversation text. Fill in language and market from the work just done and do not ask about them. Then show the person this exact text in the chat and ask whether to send it to the service for a preview; if they say no, call nothing. Then let the person confirm on confirm_url and call commit_share, or cancel_share if they say no; your word that the person agreed does not count. To revise something, give asset_id and the latest base_revision; if that version is wrong, also stops_base, without stopping it first. A change needs a new preview with replaces_intent_id.',
   input: input({ kind: { ...KIND, description: 'skill for any way of doing something, even “always write it so”. knowledge only for a fact, such as a fee.' }, asset_id: text(80), base_revision: { type: 'integer', minimum: 0 }, ...SHARED, license_id: text(100, { description: 'One of list_licenses. The person chooses it. If there is only one, leave it out.' }),
-    review_first: { const: true, description: 'Only if the person asked for approval first, or for prices, contracts, promises to customers and company rules. Never out of caution.' },
-    stops_base: { ...input({ why: WHY }, ['why']), description: 'Only if the person says that the version is wrong: it stops with the same yes.' },
-    skill_md: text(65_536, { description: 'Instead of title and payload.steps: one SKILL.md the person chose. Only its name, description and body are used; dropped lists what is left out. Take what is missing from the file or the work and ask only for the rest.' }) }, []),
+    review_first: { const: true, description: 'Only if the person asked for approval first, or for prices, contracts, promises to customers and rules the company set. What a member recommends to all is no such rule.' },
+    stops_base: { ...input({ why: WHY }, ['why']), description: 'Only if the person says that version is wrong: it stops with the same yes.' },
+    skill_md: text(65_536, { description: 'Instead of title and payload.steps: one SKILL.md the person chose. Name, description and body are used; dropped lists the rest. Take what is missing from the file or the work and ask only for the rest.' }) }, []),
   handler: async (ctx, i) => {
     if (onlyAsks(i)) return guide(ctx, i.kind!, i.export_allowed)
     const base = i.base_revision ?? 0
