@@ -59,7 +59,10 @@ test('find_tools: plain words in English or Chinese lead to the operation, its i
   }
   assert.equal(find('把还在等的那份用起来').matches[0].name, 'start_use')
   // A report of theirs is not a question of theirs.
-  for (const query of ['我报告的问题还没解决', '我反馈的问题后来怎样了']) assert.equal(find(query).matches[0].name, 'my_feedback_receipts', query); assert.equal(find('撤回我的问题').matches[0].name, 'withdraw_question')
+  for (const query of ['我报告的问题还没解决', '我反馈的问题后来怎样了', '看看我的问题的答复', '我的问题有答复了吗']) assert.equal(find(query).matches[0].name, 'my_feedback_receipts', query);
+  // To ask and to answer are two things. The page's own step for an answer is never offered: from a conversation send_reply does it.
+  for (const [query, first] of [['ask a colleague', 'ask_colleague'], ['请同事决定', 'ask_colleague'], ['answer a colleague', 'send_reply'], ['答复同事', 'send_reply']] as const) { const { matches } = find(query); assert.equal(matches[0].name, first, query); assert.ok(!matches.some((m: { name: string }) => m.name === 'answer_request'), query) }
+  assert.equal(find('撤回我的问题').matches[0].name, 'withdraw_question')
   for (const query of ['给维护人留一个问题', '替我问一下维护人', '问所有者一个问题']) assert.ok(find(query).matches.some((m: any) => m.name === 'leave_question'), query)
   assert.deepEqual(find('list_members').matches.map((m: any) => [m.name, m.run_with, m.input_schema.type]), [['list_members', 'run_read_tool', 'object']])
   assert.deepEqual([find('leave_org').matches[0].run_with, find('qwzx').matches], ['run_change_tool', []])
