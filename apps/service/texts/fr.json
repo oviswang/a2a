@@ -2255,7 +2255,7 @@
  "Content was leaked": "Des contenus ont fuité",
  "After your yes, colleagues can use it at once. It is marked as “new, not yet verified”. It becomes “proven” only when two colleagues used it and said that it worked. If somebody says that it is wrong, it is held automatically. Do not keep official things such as prices, contracts and company rules in this way. Have a maintainer approve them first.": "Après votre confirmation, vos collègues pourront l’utiliser aussitôt. Elle est marquée comme « nouvelle, pas encore éprouvée ». Elle ne devient « éprouvée » que lorsque deux collègues l’ont utilisée et disent qu’elle a fonctionné. Si quelqu’un dit qu’elle est fausse, elle est suspendue automatiquement. Ne gardez pas de cette façon des éléments officiels comme des prix, des contrats ou des règles de l’entreprise. Faites-les d’abord approuver par un responsable.",
  "Everybody in the organization": "Toute l’organisation",
- "Stop a version for good": "Arrêter immédiatement une version",
+ "Stop a version at once": "Arrêter immédiatement une version",
  "Pause, resume, rekey or revoke a business connection": "Mettre en pause, reprendre, changer la clé ou révoquer une connexion métier",
  "Mark a sample as contaminated": "Marquer un échantillon comme contaminé",
  "A new method that nobody has verified, for reference only. After using it, tell A2A whether it worked this time.": "Une nouvelle méthode que personne n’a encore éprouvée, à titre de référence seulement. Après l’avoir utilisée, dites à A2A si elle a fonctionné cette fois.",

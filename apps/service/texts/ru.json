@@ -2277,7 +2277,7 @@
  "Content was leaked": "Произошла утечка содержимого",
  "After your yes, colleagues can use it at once. It is marked as “new, not yet verified”. It becomes “proven” only when two colleagues used it and said that it worked. If somebody says that it is wrong, it is held automatically. Do not keep official things such as prices, contracts and company rules in this way. Have a maintainer approve them first.": "После вашего подтверждения коллеги сразу смогут им пользоваться. Он отмечен как «новый, ещё не проверен на деле». «Проверенным на деле» он станет, только когда два коллеги применят его и скажут, что он сработал. Если кто-то скажет, что он неверный, он будет приостановлен автоматически. Не сохраняйте так официальные вещи: цены, договоры и правила компании. Сначала их должен утвердить ответственный.",
  "Everybody in the organization": "Все в организации",
- "Stop a version for good": "Немедленно остановить версию",
+ "Stop a version at once": "Немедленно остановить версию",
  "Pause, resume, rekey or revoke a business connection": "Приостановить, возобновить, отозвать деловое подключение или сменить его ключ",
  "Mark a sample as contaminated": "Отметить образец как загрязнённый",
  "A new method that nobody has verified, for reference only. After using it, tell A2A whether it worked this time.": "Новый метод, который ещё никто не проверил на деле, только для справки. После применения скажите A2A, сработал ли он на этот раз.",
