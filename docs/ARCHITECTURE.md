@@ -268,7 +268,7 @@ the person's own pages (/do) ───────────── browser ses
   There is no box: two buttons connect, the first one with automatic lookup, and only pressing that one agrees to it.
   It counts only for the same person, the same client registration and the same organization, since the
   person last joined it, and only while the last thing they said was yes: switching lookup off, disconnecting, or connecting
-  again with the other button ends it. A connection that merely expired does not, nor one that the same client replaced.
+  again with the other button ends it, in every earlier connection of that client that can act in the organization. A connection that merely expired does not, nor one that the same client replaced.
 - A client that connects again gets one connection in place of the one it had: `takeOver` ends the person's active connection
   of the same registration and the same mode, whatever its organization, and the page says so before. It runs when the client
   fetches its tokens, not when the person agrees: a sign-in finished in a forgotten tab reaches nobody and must end nothing.

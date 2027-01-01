@@ -87,6 +87,14 @@ test('what this client has in another organization stays, and so does everything
   for (const [first, then] of [['org:guild', 'org:studio'], ['org:studio', 'none'], ['session', 'none']] as const) { const b = await signed('lin'), id = await s.register('Claude Code', REDIRECT), one = await (await asks(b, 'lin', id, 'a2a a2a:session')).answer({ choice: first, chat: 'yes' }); await (await asks(b, 'lin', id, 'a2a a2a:session')).answer({ choice: then }); assert.deepEqual(await held(one.id), ALL, `${first}, ${then}`) }
 })
 
+test('connecting without automatic lookup ends it in every earlier connection of this client that can act there, and nowhere else', async () => {
+  const both = 'a2a a2a:session', looks = async (id: string): Promise<boolean> => !!(await w.sql('SELECT auto_lookup_at FROM connections WHERE id=$1', [id]))[0]!['auto_lookup_at']
+  for (const [first, then, still] of [['session', 'org:studio', false], ['org:studio', 'session', false], ['org:studio', 'org:studio', false], ['org:guild', 'org:studio', true], ['session', 'none', true]] as const) {
+    const b = await signed('lin'), id = await s.register('Claude Code', REDIRECT), one = await (await asks(b, 'lin', id, both)).answer({ choice: first, decision: 'lookup' }); assert.equal(await looks(one.id), true)
+    const two = await (await asks(b, 'lin', id, both)).answer({ choice: then }); assert.deepEqual([await looks(one.id), await looks(two.id)], [still, false], `${first}, ${then}`)
+  }
+})
+
 test('a choice that could not be carried out comes back with the box as it was left', async () => {
   const b = await signed('lin'), { page } = await asks(b, 'lin', await s.register('Some Agent', REDIRECT))
   assert.doesNotMatch(box(await b.submit(page, { decision: 'approve' })), / checked/); assert.match(box(await b.submit(page, { decision: 'approve', chat: 'yes' })), / checked/)

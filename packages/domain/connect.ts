@@ -48,6 +48,9 @@ export const viewChoices = (env: Env, userId: string, clientId: string, local = 
   return { email: ctx.user.email, orgs, invitations, earlier, last, shared, unsaid: all.filter((c) => c['client_id'] !== clientId && !c['agent']).map((c) => c['called'] as string | null), mayCreate: await mayCreate(ctx).then(() => true, (e: unknown) => { if (e instanceof AppError) return false; throw e }) }
 })
 
+/** The active connections of this client that can act in this organization, or in any if `org` is null: one that chooses per session can act in all of them. */
+const thatCanAct = async (ctx: Ctx, clientId: string, org: string | null, only: string): Promise<string[]> => (await ctx.tx.rows(`SELECT id FROM connections WHERE user_id=$1 AND client_id=$2 AND (mode='session' OR $3::text IS NULL OR bound_org=$3) AND status='active' AND ${only} ORDER BY id`, [ctx.user.id, clientId, org])).map((c) => c['id'])
+
 /**
  * Turns one approved authorization into one connection, and first joins or creates the organization it is for. All of it happens or
  * none, so after a refusal the person can choose again. Returns false when this authorization was already answered.
@@ -63,13 +66,13 @@ export function openConnection(env: Env, userId: string, a: { uid: string; clien
     await ctx.tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes,auto_lookup_at,agent,${CHAT.join(',')}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,$12,$12)`,
       [connection.id, userId, a.clientId, a.grantId, connection.clientKind, connection.mode, org, m?.['epoch'] ?? null, a.scopes, connection.autoLookupAt, a.agent ?? null, chat])
     if (connection.autoLookupAt) await noteLookup(ctx, connection.id, true)
-    else if (org !== null && (await agreedBefore(ctx, a.clientId)).has(org)) {      // asked again, and this time the answer was no: at once, whether or not anybody collects this sign-in
-      for (const c of await ctx.tx.rows(`SELECT id FROM connections WHERE user_id=$1 AND client_id=$2 AND bound_org=$3 AND auto_lookup_at IS NOT NULL AND status='active' ORDER BY id`, [userId, a.clientId, org])) await stopLookup(ctx, c['id'])
-      await noteLookup(ctx, connection.id, false)
+    else if (choice.kind !== 'none') {      // asked again, and this time the answer was no: at once, whether or not anybody collects this sign-in, in every earlier connection of the same client that can act there
+      const before = org !== null && (await agreedBefore(ctx, a.clientId)).has(org)
+      for (const id of await thatCanAct(ctx, a.clientId, org, 'auto_lookup_at IS NOT NULL')) await stopLookup(ctx, id)
+      if (before) await noteLookup(ctx, connection.id, false)
     }
     if (chat) await noteChat(ctx, connection.id, 'connection.chat_on')
-    // Without the tick every earlier connection of the same client that can act there stops taking a yes as well, at once, for the same reason. One that chooses per session can act anywhere, and so can this one if it does.
-    else if (choice.kind !== 'none') for (const c of await ctx.tx.rows(`SELECT id FROM connections WHERE user_id=$1 AND client_id=$2 AND (mode='session' OR $3::text IS NULL OR bound_org=$3) AND status='active' AND coalesce(${CHAT.join(',')}) IS NOT NULL ORDER BY id`, [userId, a.clientId, org])) await agreeInChat(ctx, c['id'], false, CHAT, 'connection.chat_off')
+    else if (choice.kind !== 'none') for (const id of await thatCanAct(ctx, a.clientId, org, `coalesce(${CHAT.join(',')}) IS NOT NULL`)) await agreeInChat(ctx, id, false, CHAT, 'connection.chat_off')      // without the tick, for the same reason
     return true
   })
 }
