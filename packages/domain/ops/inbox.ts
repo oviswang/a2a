@@ -18,7 +18,7 @@ import { accessParams } from '../access.ts'
 import { inLines, keyOfStop, nothingToSay, pastUses, stillOpen, stopsToTell, unsure } from '../assets/past-work.ts'
 import { notSaid } from '../capabilities/outcome.ts'
 import { aboutStopped } from '../assets/stop.ts'
-import { requestsHere, saysNews } from '#domain/requests.ts'
+import { lookAt, requestsHere, saysNews } from '#domain/requests.ts'
 import { linesOf, offerOnce, toldByLook, toTell, type Waiting } from '#domain/reminders.ts'
 import { becameHere, overHere, reportsHere, waitingFor } from '#domain/waiting.ts'
 import { recheckAmong, type Correction, type State } from './learning.ts'
@@ -208,6 +208,8 @@ const listWaiting = defineOp<{ view?: 'all' | 'decisions'; limit?: number; curso
     await noteStops(ctx, items.slice(from, from + limit))
     // Not while there are more pages: they go on from what stood here.
     const back = !at && items.length <= limit ? new Set(items.filter((x) => x.why === BACK).map((x) => x.ref)) : new Set(); if (back.size) await noteTold(ctx, (await holdsAgain(ctx)).filter((x) => back.has(x.ref)))
+    // The same for what a colleague answered: it stood here in their words, so there is nothing left to look up.
+    if (!at && items.length <= limit) for (const x of items) if (x.kind === 'own_request' && x.answer_text) await lookAt(ctx, x.ref)
     const open = await previews(ctx), n = open.length, whole = view === 'all' && !at && items.length <= limit
     return { org: ctx.org.name, view, complete: found.complete, total: found.complete ? items.length : null, counts: found.complete ? Object.fromEntries(ORDER.map((g) => [g, items.filter((x) => x.group === g).length])) : null,
       ...await withChat(ctx, items.slice(from, from + limit)), has_more: items.length > from + limit, next_cursor: items.length > from + limit ? writeCursor(ctx, query, [from + limit, before(from + limit)]) : null,

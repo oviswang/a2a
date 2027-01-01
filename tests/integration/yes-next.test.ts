@@ -24,7 +24,7 @@ test('a correction in the list says how to say no as well as yes', async () => {
 test('an answer of a colleague stands in the list, and beside other work no address is given where a word is enough', async () => {
   await fresh(); const asked = await yes(lin, 'ask_colleague', { to: 'zhou', text: '样片 C 你能周五交吗？' }), id = asked['request_id'], r = (await zhou.call('send_reply', { to: 'request', id }))['request']; await yes(zhou, 'send_reply', { to: 'request', id, version: r.version, outcome: 'answered', text: '周四就能交' })
   w.advance(24 * 60); const news = (await suggest(lin))['attention']; assert.ok(news, 'nothing was said'); noPage(news); assert.match(JSON.stringify(news), /my_feedback_receipts/)
-  const x = await item(lin, id); assert.equal(x['answer_text'], '周四就能交'); await not(); w.advance(24 * 60)
+  const x = await item(lin, id); assert.equal(x['answer_text'], '周四就能交'); assert.equal(await item(lin, id), undefined, 'told twice'); await not(); w.advance(24 * 60)
 })
 test('two rules that contradict: whoever proposes one reads the other, and is told how to change that one instead', async () => {
   await fresh(); const { old, p } = await against(), x = await lin.call('prepare_share', p); assert.deepEqual((x['differs_from'] as Obj[]).map((d) => [d['ref'], d['text']]), [[old, '加急费 50 元']]); assert.match(x['next'], /differs_from/)

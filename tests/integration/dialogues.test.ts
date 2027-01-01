@@ -1,6 +1,6 @@
 /**
- * Six situations from daily work, each played between separate people with a client each, over the real MCP path: something wrong is replaced, a price changes from today, a colleague says that the old one is wrong,
- * two rules contradict, a question to a colleague, and an answer that changed. With the one agreement, given at the sign-in by the box that is ticked there, nobody opens a page. Without it the old way goes on.
+ * Seven situations from daily work, each played between separate people with a client each, over the real MCP path: something wrong is replaced, a price changes from today, a colleague says that the old one is wrong,
+ * two rules contradict, a question to a colleague, an answer that changed, and a price from a later day that is called off. With the one agreement, given at the sign-in by the box that is ticked there, nobody opens a page. Without it the old way goes on.
  * SCRIPT-DRIVEN: what each person and agent decides stands here. DIALOGUES_OUT=<file> writes down what the service really said, in the Chinese of its texts; an agent gets the same in English and speaks the person's language.
  */
 import test, { after } from 'node:test'
@@ -38,13 +38,13 @@ async function person(user: string, chat: boolean) {
     if (!r.isError) assert.deepEqual(validate(closed(schema(o.output) as Obj), c['data']), [], name)
     return c
   }
-  const call = async (name: string, args: Obj = {}, note = ''): Promise<Obj> => { const c = await raw(name, args); assert.ok('data' in c, `${name}: ${JSON.stringify(c)}`); tells(user, name, args, note); if (c['data'].old_and_new) asked = c['data']; return c['data'] }
+  const call = async (name: string, args: Obj = {}, note = ''): Promise<Obj> => { const c = await raw(name, args); assert.ok('data' in c, `${name}: ${JSON.stringify(c)}`); tells(user, name, args, note); if (c['data'].old_and_new || c['data'].differs_from) asked = c['data']; return c['data'] }
   /** One press on the page behind an address, and what opening it costs. */
   const presses = async (url: string, step?: string, fields: Obj = {}) => { count.pages++; const page = await web.open(url.replace(s.origin, '')); return step ? press(web, page, step, fields) : page.text.includes('name="step" value="yes"') ? press(web, page, 'yes') : web.submit(page, { decision: 'approve' }) }
   return { user, raw, call, presses, find: async (query: string): Promise<Obj[]> => ((await client.callTool({ name: 'find_tools', arguments: { query } })).structuredContent as Obj)['data'].matches }
 }
 type Person = Awaited<ReturnType<typeof person>>
-const SHOWN = ['status', 'attention', 'old_and_new', 'preview', 'items', 'in_chat_how', 'notice', 'message', 'starts', 'stopped', 'restored', 'past_work', 'request', 'requests', 'next', 'next_step', 'suspended'], STILL = ['intent_id', 'digest', 'confirm_url', 'page_url']
+const SHOWN = ['status', 'attention', 'old_and_new', 'differs_from', 'preview', 'items', 'in_chat_how', 'notice', 'message', 'starts', 'stopped', 'restored', 'past_work', 'request', 'requests', 'next', 'next_step', 'suspended'], STILL = ['intent_id', 'digest', 'confirm_url', 'page_url']
 /** What the person is told from it, as it came back: only what an agent passes on or acts by. Of a sheet to agree to, what is said to the person. */
 function tells(user: string, name: string, args: Obj, note: string): void {
   const pick = (x: Obj): Obj => Object.fromEntries(SHOWN.filter((k) => x[k] !== undefined).map((k) => [k, x[k]])), out = pick(said)
@@ -53,8 +53,7 @@ function tells(user: string, name: string, args: Obj, note: string): void {
   line(`\n**${user} 的智能体调用 \`${name}\`**${note ? `（${note}）` : ''}${Object.keys(given).length ? `，输入 \`${JSON.stringify(given)}\`` : ''}\n\n\`\`\`json\n${JSON.stringify(out, null, 2)}\n\`\`\``)
 }
 const says = (who: string, text: string): void => line(`\n> ${who}：${text}`)
-/** page_url of a preview is there for whoever asks for the page; no text leads to it. */
-const noAddress = (x: unknown): void => assert.ok(!/https?:\/\/[^"\s]*\/(?:confirm|do)\b/.test(JSON.stringify(x, (k, v) => (k === 'page_url' ? undefined : v))), `an address is put before the person: ${JSON.stringify(x).slice(0, 900)}`)
+const noAddress = (x: unknown): void => assert.ok(!/https?:\/\/[^"\s]*\/(?:confirm|do)\b/.test(JSON.stringify(x)), `an address is put before the person: ${JSON.stringify(x).slice(0, 900)}`)
 const about = (kind: string): Obj => ({ task_kinds: [kind], markets: ['*'], languages: ['*'] })
 const rule = (kind: string, title: string, statement: string): Obj => ({ ...share('knowledge', { title, export_allowed: false, origin: undefined, applicability: about(kind) }), payload: { ...share('knowledge')['payload'], scope: title }, details: { statement, source_basis: 'own_word' } })
 const changed = (p: Obj, ref: string, statement: string, why: string, past_work?: string): Obj => { const [asset_id, rev] = ref.split('@'); return { ...p, asset_id, base_revision: Number(rev), details: { ...p['details'], statement }, stops_base: { why, ...(past_work ? { past_work } : {}) } } }
@@ -100,13 +99,13 @@ plays('三、同事说旧的不对', 5, async () => {
   says('amy', '什么事？'); const list = await waits(amy), item = (list['items'] as Obj[]).find((x) => x['ref'] === sent['submission_id'])!; noAddress(item); const [choice] = item['in_chat'].choices
   says('amy', '对，是改了。用新的。'); const out = await amy.call(item['in_chat'].run, { ...choice.input, digest: choice.digest, person_said_yes: true }, '本人同意以后'); noAddress(out); assert.equal(out['stopped'], one); assert.deepEqual(await before(() => holds(yang, 'night_rate')), [out['ref']])
 })
-plays('四、两条规定互相矛盾', 2, async () => {
-  // As it comes about: one was approved long ago, and somebody took in another that says something else.
-  const p = rule('retake_limit', '补拍次数', '每条片子最多补拍 2 次'), { a, b } = await before(async () => {
-    const a = await put(w, 'retake-old@1', { kind: 'knowledge', title: p['title'], payload: p['payload'], details: p['details'], about: p['applicability'] }), sent = await agree(lin, 'prepare_share', { ...p, title: '补拍次数（新）', details: { statement: '每条片子最多补拍 3 次', source_basis: 'own_word' } }, '')
-    const { ref } = await (await w.session('amy', 'claude_code', 'studio')).call('resolve_submission', { submission_id: sent['submission_id'], expected_version: 1, decision: 'accept', reason: '先收下' }); return { a, b: ref as string } })
-  says('mei', '有什么要我决定的吗？'); const list = await waits(mei), item = (list['items'] as Obj[]).find((x) => x['in_chat']?.choices.some((c: Obj) => c['input'].keep_ref === b))!; noAddress(item); const choice = item['in_chat'].choices.find((c: Obj) => c['input'].keep_ref === b)
-  says('mei', '留 3 次的那条。'); const out = await mei.call(item['in_chat'].run, { ...choice.input, digest: choice.digest, person_said_yes: true }, '本人选定以后'); noAddress(out); assert.deepEqual(out['suspended'], [a]); assert.deepEqual(await before(() => holds(lin, 'retake_limit')), [b])
+plays('四、两条规定互相矛盾', 6, async () => {
+  const p = rule('retake_limit', '补拍次数', '每条片子最多补拍 2 次'), a = await keeps(amy, p)
+  says('lin', '补拍规矩我记得是最多 3 次，留给大家。')
+  const sent = await agree(lin, 'prepare_share', { ...p, title: '补拍次数（新）', details: { statement: '每条片子最多补拍 3 次', source_basis: 'own_word' } }, '知道现在写的是 2 次，还是交给负责人定。'); assert.equal(sent['status'], 'submitted'); assert.match(JSON.stringify(asked['differs_from']), /2 次/); assert.deepEqual(await before(() => holds(yang, 'retake_limit')), [a])
+  says('amy', '有什么要我决定的吗？'); const list = await waits(amy), item = (list['items'] as Obj[]).find((x) => x['ref'] === sent['submission_id'])!; noAddress(item); assert.deepEqual([item['duty'], item['in_chat'].if_no.run], ['yours', 'send_reply']); const [choice] = item['in_chat'].choices
+  says('amy', '用 3 次的那条。'); const out = await amy.call(item['in_chat'].run, { ...choice.input, digest: choice.digest, person_said_yes: true }, '本人选定以后'); noAddress(out); assert.equal(out['stopped'], a); assert.deepEqual(await before(() => holds(yang, 'retake_limit')), [out['ref']])
+  says('amy', '不对，选错了，还是 2 次。'); const back = await agree(amy, 'suspend_version', { ref: out['ref'], reason: 'wrong_content', why: '选错了，仍然是 2 次', go_back_to: a }, '对。', 'x'); assert.equal(back['restored'], a); assert.deepEqual(await before(() => holds(yang, 'retake_limit')), [a])
 })
 let request = ''
 plays('五、问同事一件事', 7, async () => {
@@ -116,10 +115,15 @@ plays('五、问同事一件事', 7, async () => {
   says('yang', '能，周五中午交。'); const out = await agree(yang, 'send_reply', { to: 'request', id: request, version: r.version, outcome: 'agreed', text: '能，周五中午交。' }, '发出去。'); assert.equal(out['status'], 'sent')
   says('lin', 'yang 答复了吗？'); const back = await lin.call('my_feedback_receipts'); assert.ok(JSON.stringify(back).includes('能，周五中午交。'))
 })
-plays('六、答复变了', 5, async () => {
+plays('六、答复变了', 4, async () => {
   says('yang', '样片 C 周五交不了，告诉 lin 改到下周一。'); const { request: r } = await yang.call('send_reply', { to: 'request', id: request })
   await agree(yang, 'send_reply', { to: 'request', id: request, version: r.version, outcome: 'declined', text: '周五交不了，改到下周一。' }, '对。')
-  line('\nlin 问有什么新情况：'); const list = await waits(lin), item = (list['items'] as Obj[]).find((x) => x['ref'] === request)!; assert.match(item['why'], /changed the answer/); const back = await lin.call('my_feedback_receipts'); assert.ok(JSON.stringify(back).includes('改到下周一'))
+  line('\nlin 问有什么新情况：'); const list = await waits(lin), item = (list['items'] as Obj[]).find((x) => x['ref'] === request)!; assert.match(item['why'], /changed the answer/); assert.match(item['answer_text'], /改到下周一/)
+})
+plays('七、说好的涨价取消了', 4, async () => {
+  const p = rule('ship_fee', '运费', '每单运费 8 元'), one = await keeps(amy, p), day = new Date(w.env.now().getTime() + 14 * 24 * 3_600_000).toISOString().slice(0, 10), { stops_base: _, ...later } = changed(p, one, '每单运费 12 元', '')
+  says('amy', `运费从 ${day} 起涨到 12 元。`); const out = await agree(amy, 'prepare_share', { ...later, payload: { ...p['payload'], valid_from: `${day}T00:00:00+08:00` } }, '对。'); assert.ok(out['starts']); assert.deepEqual(await before(() => holds(lin, 'ship_fee')), [one])
+  says('amy', '不涨了。'); const back = await agree(amy, 'suspend_version', { ref: out['ref'], reason: 'wrong_content', why: '不涨了', go_back_to: one }, '对，取消。', 'x'); assert.equal(back['restored'], one); assert.equal(back['past_work'], undefined); assert.deepEqual(await before(() => holds(lin, 'ship_fee')), [one])
 })
 
 test('the same without the agreement: each takes the page as before, and nothing happens without it', async () => {
