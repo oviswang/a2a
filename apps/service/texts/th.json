@@ -2137,7 +2137,6 @@
  "Please check: close the organization": "โปรดตรวจดู: ปิดองค์กร",
  "Yes, close it": "ใช่ ปิดองค์กร",
  "You agreed to automatic lookup on {1}. If you choose “Connect only, ask when needed” this time, it is switched off.": "คุณตกลงให้ค้นหาอัตโนมัติไว้เมื่อ {1} หากครั้งนี้เลือก “เชื่อมต่ออย่างเดียว จะถามเองเมื่อต้องใช้” การค้นหานี้จะปิด",
- "Shall your agent look up methods by itself while you work? An owner must allow it too. Switch it off any time on My connections.": "จะให้ AI Agent ค้นหาวิธีทำงานขององค์กรโดยอัตโนมัติระหว่างที่คุณทำงานไหม โดยเจ้าขององค์กรต้องอนุญาตด้วย คุณปิดได้ทุกเมื่อที่หน้า “การเชื่อมต่อของฉัน”",
  "Connect with automatic lookup": "เชื่อมต่อและค้นหาอัตโนมัติ",
  "Connect only, ask when needed": "เชื่อมต่ออย่างเดียว จะถามเองเมื่อต้องใช้",
  "Choose how long the content shall be kept.": "ให้เลือกว่าจะเก็บเนื้อหาไว้นานเท่าไร",

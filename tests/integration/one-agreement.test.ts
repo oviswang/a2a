@@ -40,6 +40,8 @@ test('the page that connects asks once, with a box that is ticked and says what 
   assert.match(it, /name="chat" value="yes" checked/); assert.match(it, /小事在对话里说“好”就行/); assert.match(it, COVERS)
   // Where no organization is chosen there is nothing to agree to, so it goes out of sight with the question about looking things up.
   assert.match(it, /^<label class="option lookup">/); assert.ok(main(page).indexOf(it) < main(page).indexOf('value="lookup"'), 'above both buttons')
+  // What both send and do not send is said in one line each; that either can be switched off, once below them and above the buttons.
+  const below = main(page).slice(main(page).indexOf(it) + it.length, main(page).indexOf('value="lookup"')); assert.match(below, /只发送工作类别等几项简短信息，不发送对话、文件和代码。[\s\S]*<details>[\s\S]*会发送：[\s\S]*不会发送：[\s\S]*<\/details>\s*<p>两样都可以随时在“我的连接”关闭。<\/p>/); assert.equal(below.split('随时').length, 2)
   // What stands under “What it can do” stays true for somebody who leaves the tick.
   assert.doesNotMatch(main(page), /只有你在安全页面点确认后才会执行/); assert.match(main(page), /只有你同意后才会执行：在安全页面点确认；小事如果你在下面同意，也可以在对话里说“好”/)
   await b.open('/language/en'); const en = box((await asks(b, 'lin', await s.register('Some Agent', REDIRECT))).page); assert.match(en, /My yes in the chat is enough for small things/); assert.match(en, /Contracts, invitations, rights, exports and deletion stay on a page/)

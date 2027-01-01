@@ -2181,7 +2181,6 @@
  "Please check: close the organization": "Vérifiez : fermer l’organisation",
  "Yes, close it": "Oui, fermer",
  "You agreed to automatic lookup on {1}. If you choose “Connect only, ask when needed” this time, it is switched off.": "Vous avez accepté la recherche automatique le {1}. Si vous choisissez cette fois « Connecter seulement, je demanderai au besoin », elle sera désactivée.",
- "Shall your agent look up methods by itself while you work? An owner must allow it too. Switch it off any time on My connections.": "Votre agent doit-il chercher lui-même des méthodes pendant que vous travaillez ? Un propriétaire doit aussi le permettre. Vous pouvez désactiver cette recherche à tout moment sur la page « Mes connexions ».",
  "Connect with automatic lookup": "Connecter avec la recherche automatique",
  "Connect only, ask when needed": "Connecter seulement, je demanderai au besoin",
  "Choose how long the content shall be kept.": "Choisissez combien de temps conserver le contenu.",

@@ -2159,7 +2159,6 @@
  "Please check: close the organization": "Lütfen kontrol edin: kurumun kapatılması",
  "Yes, close it": "Evet, kapat",
  "You agreed to automatic lookup on {1}. If you choose “Connect only, ask when needed” this time, it is switched off.": "Otomatik aramaya {1} tarihinde izin verdiniz. Bu kez “Yalnızca bağlan, gerekince sorarım” seçeneğini seçerseniz kapatılır.",
- "Shall your agent look up methods by itself while you work? An owner must allow it too. Switch it off any time on My connections.": "Siz çalışırken ajanınız yöntemleri kendisi arasın mı? Bir sahibin de buna izin vermesi gerekir. İstediğiniz zaman “Bağlantılarım” sayfasında kapatabilirsiniz.",
  "Connect with automatic lookup": "Otomatik aramayla bağlan",
  "Connect only, ask when needed": "Yalnızca bağlan, gerekince sorarım",
  "Choose how long the content shall be kept.": "İçeriğin ne kadar süre saklanacağını seçin.",
