@@ -22,7 +22,7 @@ import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
 import { differences, standsNow } from './assets/find.ts'
 import { firstUseOf, type FirstUse } from './assets/first-use.ts'
 import { sidesOf, type Side } from './assets/conflicts.ts'
-import { wayBackFrom } from './assets/stop.ts'
+import { startsLater, wayBackFrom } from './assets/stop.ts'
 import { donePrepared, MENTIONED, type PreparedApproval } from './assets/prepared.ts'
 import { stepsOf, type Prepared, type PreparedStep } from '#ops/prepare.ts'
 import { mayStart } from './assets/start.ts'
@@ -349,7 +349,7 @@ export const viewPeople = (env: Env, userId: string, orgId?: string): Promise<Pe
 
 /** `chosen`: who gets to read it once it is accepted, and who was asked to decide, where only some people may see it. `standing`: whoever has access to all versions and so gets this one too, by name for somebody who decides on access, else only that there is somebody. */
 /** `became`: how the version that came of it stands now, null while there is none or when this person may not see it. `usable` is false only for an approved one. `nobody`: it is their own, and nobody has it on their list. */
-export interface ProposalView { place: Place; proposal: Obj; became: Awaited<ReturnType<typeof standsNow>> | null; digest: string; chosen: { readers: string[]; standing: string[]; unnamed: boolean; reviewer: string | null } | null; own: boolean; decides: boolean; nobody: boolean; alone: boolean; owner: boolean; /** Their press puts it in use without anybody's approval. */ start: 'first' | 'confirm' | false; /** They sent it back themselves, and can still take that back. */ undo: boolean }
+export interface ProposalView { place: Place; proposal: Obj; became: Awaited<ReturnType<typeof standsNow>> | null; digest: string; chosen: { readers: string[]; standing: string[]; unnamed: boolean; reviewer: string | null } | null; own: boolean; decides: boolean; nobody: boolean; alone: boolean; owner: boolean; /** Their press puts it in use without anybody's approval. */ start: 'first' | 'confirm' | false; /** A fact that holds only from a later day. */ later: boolean; /** They sent it back themselves, and can still take that back. */ undo: boolean }
 async function chosenFor(c: Ctx, p: Obj): Promise<ProposalView['chosen']> {
   if (p['audience'] !== 'restricted' || !p['content']) return null
   const ids = p['content']['reader_ids'] as string[], names = new Map((await c.tx.rows(`SELECT user_id, alias FROM memberships WHERE org_id=app_org() AND status='active'
@@ -370,7 +370,7 @@ export const viewProposal = (env: Env, userId: string, id: string): Promise<Prop
       const why = await shut(c); if (why) return fail('UNAVAILABLE', why)
       const proposal = await read(c, 'get_submission', { submission_id: id })
       const became = proposal['result_ref'] ? await unless(['NOT_FOUND'], standsNow(c, proposal['result_ref'])) ?? null : null, checked = became?.status === 'candidate' && at.own && (await toldAuthor(c, [{ type: 'asset', ...parseRef(proposal['result_ref'])! }])).values().next().value
-      return { place, owner, proposal, became: checked && CHECKED.has(checked.status) ? { ...became!, status: checked.left ? 'check_so_far' : `check_${checked.status}` } : became, digest: digestOf(['resolve_submission', c.org.id, proposal]), chosen: await chosenFor(c, proposal), start: proposal['status'] === 'submitted' && await mayStart(c, { submission: id }), undo: await mayUndo(c, id), ...at, alone: !await otherKeepers(c) }
+      return { place, owner, proposal, became: checked && CHECKED.has(checked.status) ? { ...became!, status: checked.left ? 'check_so_far' : `check_${checked.status}` } : became, digest: digestOf(['resolve_submission', c.org.id, proposal]), chosen: await chosenFor(c, proposal), start: proposal['status'] === 'submitted' && await mayStart(c, { submission: id }), later: !!proposal['content']?.payload && startsLater(c, proposal['kind'], proposal['content'].payload), undo: await mayUndo(c, id), ...at, alone: !await otherKeepers(c) }
     })
     if (found) return found
   }

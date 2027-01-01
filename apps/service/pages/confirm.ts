@@ -212,7 +212,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   /** One that works at once, to be read at a glance: what colleagues get to read stands open, and what holds for every such method is folded. */
   const method = (res: Response, c: Confirmation): Html => {
     const lang = tagOf(res), t = inLang(res), { main, technical } = inParts(c.action, forPage(c.action, c.preview, lang)), org = strong(c.org ?? '', lang)
-    const swaps = !!c.preview?.['stops_now'], full = ['payload', 'details'], open = ['title', 'why_stopped', 'past_work', 'change', ...(swaps ? [] : full)]
+    const swaps = !!c.preview?.['stops_now'], full = ['payload', 'details'], open = ['title', 'why_stopped', 'why_wrong', 'until_then', 'past_work', 'change', ...(swaps ? [] : full)]
     const [text, about] = [true, false].map((want) => Object.fromEntries(Object.entries(main as Row).filter(([k, v]) => k !== 'answers' && !(swaps && full.includes(k)) && want === (open.includes(k) || k === 'diff' && typeof v !== 'string'))))
     const all = swaps && Object.fromEntries(Object.entries(main as Row).filter(([k]) => full.includes(k)))
     const told = confirms(c) ? swaps ? t(z`确认后，旧的马上停用，${org}的同事马上改用新的。他们会看到：由负责人本人确认，没有第二个人检查过。`, e`After your yes the old one stops at once, and colleagues in ${org} use the new one. They see that whoever looks after it confirmed it and that no second person checked it.`) : t(z`确认后马上生效。${org}的同事会看到：由负责人本人确认，没有第二个人检查过。`, e`After your yes it is in force at once. Colleagues in ${org} see that whoever looks after it confirmed it and that no second person checked it.`) : null

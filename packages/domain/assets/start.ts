@@ -14,7 +14,7 @@ import { confirmedAs } from './confirmed.ts'
 import { keeperConfirms, startUse, usedFirst } from './first-use.ts'
 import { input, REF } from './common.ts'
 import { readiness } from './share.ts'
-import { stopVersion } from './stop.ts'
+import { startsLater, stopVersion } from './stop.ts'
 
 /** The proposal, if it is of a kind that is used first, nobody was asked by name to look at it and this person may decide on it. `confirmed`: they look after it and answer for it, also where it changes what is in use. */
 async function proposed(ctx: Ctx, id: string, lock = false): Promise<{ s: Row; confirmed: boolean } | null> {
@@ -60,7 +60,7 @@ const start = defineOp<{ ref?: string; submission_id?: string }, unknown>({
     await lockGraph(ctx)
     if (i.submission_id) { const x = await proposed(ctx, i.submission_id, true) ?? no(); ({ confirmed } = x); own = x.s['submitter_id'] === ctx.user.id; ref = formatRef(x.s['asset_id'], (await startUse(ctx, x.s, confirmed))['result_revision'])
       // The colleague who sent it said that the one before is wrong. Whoever looks after both read that and takes it on, so those who worked with it hear of it, as when the keeper corrects it alone.
-      const why = x.s['content'].stops_base, was = why && confirmed && isKeeper(ctx) && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [x.s['asset_id'], x.s['base_revision']])
+      const why = x.s['content'].stops_base, was = why && !startsLater(ctx, x.s['kind'], x.s['content'].payload) && confirmed && isKeeper(ctx) && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [x.s['asset_id'], x.s['base_revision']])
       if (was) await stopVersion(ctx, x.s['asset_id'], x.s['base_revision'], 'wrong_content', { ...why, swapped: true })
     } else {
       const at = parseRef(i.ref!) ?? notFound()

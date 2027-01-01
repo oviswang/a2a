@@ -18,12 +18,12 @@ export interface DefaultInput {
   approves?: string[]
 }
 const ACTION = { promote: '设为推荐', suspend: '暂停推荐', rollback: '回退到旧版', retire: '停用' } as const
-interface Part { title: string; ref: string; 作者: string; 维护人?: string }
+interface Part { title: string; ref: string; 作者: string; 维护人?: string; [end: string]: Json | undefined }
 /**
  * What would be approved along with it, with who wrote and who maintains each. Approving a part this way asks for no less than approving it by itself:
  * the person may decide on it and wrote none of it.
  */
-async function approvedWith(ctx: Ctx, { candidates, blockers, notices }: Evaluation): Promise<Part[]> {
+async function approvedWith(ctx: Ctx, i: DefaultInput, { candidates, blockers, notices }: Evaluation): Promise<Part[]> {
   const written = await authorsBy(ctx.tx, candidates), out: Part[] = []
   for (const n of candidates) {
     const v = await assetVersion(ctx, n.id, n.revision, 'can_see'), ref = bare(n)
@@ -31,7 +31,7 @@ async function approvedWith(ctx: Ctx, { candidates, blockers, notices }: Evaluat
     else if (!await mayDecide(ctx, n.id, v['author_id'], v['scope'])) blockers.push({ status: 'unverified', code: 'part_not_yours', text: `必要资料 ${ref} 不由你维护，不能在这里一起批准。请先由它的维护人或组织所有者单独批准它。` })
     for (const text of await opening(ctx, v)) if (!notices.includes(text)) notices.unshift(text)
     const keeper = (await ctx.tx.one(`SELECT m.alias FROM assets s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.maintainer_id AND m.status='active' WHERE s.org_id=app_org() AND s.asset_id=$1`, [n.id]))?.['alias'] as string | undefined
-    out.push({ title: v['title'], ref, 作者: v['author_alias'], ...(keeper ? { 维护人: keeper } : {}), ...await ends(ctx, n) })
+    out.push({ title: v['title'], ref, 作者: v['author_alias'], ...(keeper ? { 维护人: keeper } : {}), ...await ends(ctx, n, i) })
   }
   return out.sort((a, b) => (a.ref < b.ref ? -1 : 1))
 }
@@ -74,7 +74,7 @@ async function plan(ctx: Ctx, i: DefaultInput): Promise<Step> {
   const had = (last?.['due'] ?? null) as Date | null, until = asked ?? had, over = !!had && had <= ctx.now
   if (over && !asked) evaluation.blockers.push({ status: 'unverified', code: 'revalidation_due', text: '已到复验日期。请重新独立复验，并写明新的复验日期。' })
   else if (had && (over || asked! > had) && !evaluation.passes.some((p) => p.holdout && p.created_at > last!['at'])) evaluation.blockers.push({ status: 'unverified', code: 'new_review_needed', text: '延后复验日期前，需要在这个环境里重新独立复验。' })
-  const parts = await approvedWith(ctx, evaluation)
+  const parts = await approvedWith(ctx, i, evaluation)
   if (i.action === 'promote' && evaluation.blockers.length) return fail('NOT_READY', '还不能设为推荐。', { reasons: evaluation.blockers.map(({ code, text }) => ({ code, text })) })
   return { parts, current, target, delivery, evaluation, until }
 }
@@ -96,7 +96,7 @@ export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm
     preview['适用条件'] = evaluation.covered as unknown as Json
     preview['仍需复验'] = evaluation.needsReview as unknown as Json
     // Who wrote a part is for somebody who approves it now. While it cannot be approved, they may still have to judge it.
-    preview['同时批准的资料'] = parts.map(({ title, ref, ...who }) => ({ title, ref, ...(evaluation.blockers.length ? {} : who) }))
+    preview['同时批准的资料'] = parts.map(({ title, ref, ...who }) => ({ title, ref, ...(evaluation.blockers.length ? {} : who) })) as Json
     if (!evaluation.blockers.length) i.approves = evaluation.nodes.map(nodeRef)
     const notes = [...(evaluation.blockers.length ? ['旧版本现在也不可用。确认后只会暂停推荐，不会回退。', ...evaluation.blockers.map((b) => b.text)] : []), ...evaluation.notices]
     if (notes.length) preview['注意'] = notes
@@ -144,11 +144,11 @@ export async function applyDefault(ctx: Ctx, i: DefaultInput) {
   // An independent pass of the capability covers its unapproved required parts: the reviewer had to be
   // able to read every one of them, wrote none of them, and any objection to a single part blocks above.
   for (const n of evaluation.candidates) await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=now() WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='candidate'`, [n.id, n.revision])
-  for (const n of evaluation.candidates) await endWrongBefore(ctx, n.id, n.revision)
+  const stopped: string[] = []; for (const n of evaluation.candidates) { const old = await endWrongBefore(ctx, n.id, n.revision); if (old) stopped.push(old) }
   await setAdaptation(ctx, at, to, 'verified')
   await ctx.tx.run(`UPDATE capabilities c SET maintainer_id=$2 WHERE org_id=app_org() AND capability_id=$1 AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=c.org_id AND m.user_id=c.maintainer_id AND m.status='active')`, [at.capability_id, ctx.user.id])
   await record(ctx, at, i.action as 'promote' | 'rollback', current?.['capability_revision'] ?? null, to, generation, i.reason, { reviews: evaluation.passes.map((p) => p.review_id), approved, ...(until ? { revalidate_at: until.toISOString() } : {}) })
-  return { ...at, revision: to, status: 'active', generation, revalidate_at: until?.toISOString() ?? null, approved, ...(i.action === 'rollback' ? { rolled_back: true } : {}), applies_to: evaluation.covered, needs_review: evaluation.needsReview }
+  return { ...at, revision: to, status: 'active', generation, revalidate_at: until?.toISOString() ?? null, approved, ...(stopped.length ? { stopped } : {}), ...(i.action === 'rollback' ? { rolled_back: true } : {}), applies_to: evaluation.covered, needs_review: evaluation.needsReview }
 }
 
 /** Makes a quarantine raised elsewhere at this moment wait for us and then win, instead of being overwritten. */

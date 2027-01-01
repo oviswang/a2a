@@ -43,16 +43,23 @@ export async function stopVersion(ctx: Ctx, id: string, revision: number, reason
   await settleDoubt(ctx, id, revision)
   await ctx.audit('version.suspended', ref, { reason })
 }
+/** A fact that holds only from a later day takes the place of the one before on that day by itself, so that one goes on until then. */
+export const startsLater = (ctx: Ctx, kind: string, payload: Row): boolean => kind === 'knowledge' && Date.parse(String(payload['valid_from'])) > +ctx.now
+export interface Wrong { base: number; why: string; past_work?: Past; /** It goes on all the same: the new one holds only from a later day, or somebody who reads the old one may not read the new one. */ keeps: 'later' | 'narrower' | null }
 /** What the proposal behind this version said of the one before: that it is wrong, and why. Only while that one is still in force. */
-export async function wrongBefore(ctx: Ctx, id: string, revision: number): Promise<{ base: number; why: string; past_work?: Past } | undefined> {
-  const s = await ctx.tx.one(`SELECT s.base_revision AS base, s.content->'stops_base' AS said FROM submissions s JOIN asset_versions b ON b.org_id=s.org_id AND b.asset_id=s.asset_id AND b.revision=s.base_revision AND b.status='verified'
-    WHERE s.org_id=app_org() AND s.asset_id=$1 AND s.result_revision=$2 AND s.status='accepted' AND s.content->'stops_base' IS NOT NULL`, [id, revision])
-  return s && { base: s['base'], ...s['said'] }
+export async function wrongBefore(ctx: Ctx, id: string, revision: number): Promise<Wrong | undefined> {
+  const s = await ctx.tx.one(`SELECT s.base_revision AS base, s.content->'stops_base' AS said, CASE WHEN n.kind='knowledge' AND as_start(n.payload->>'valid_from')>$3 THEN 'later'
+      WHEN n.scope<>'org' AND (n.scope<>b.scope OR EXISTS (SELECT 1 FROM grants g JOIN memberships m ON m.org_id=g.org_id AND m.user_id=g.user_id AND m.status='active' WHERE g.org_id=b.org_id AND g.asset_id=b.asset_id AND g.revision=b.revision AND g.status='active' AND 'read'=ANY(g.actions) AND (g.valid_until IS NULL OR g.valid_until>$3)
+        AND NOT EXISTS (SELECT 1 FROM grants h WHERE h.org_id=g.org_id AND h.asset_id=g.asset_id AND h.user_id=g.user_id AND h.status='active' AND 'read'=ANY(h.actions) AND (h.revision IS NULL OR h.revision=n.revision) AND (h.valid_until IS NULL OR h.valid_until>$3)))) THEN 'narrower' END AS keeps
+    FROM submissions s JOIN asset_versions b ON b.org_id=s.org_id AND b.asset_id=s.asset_id AND b.revision=s.base_revision AND b.status='verified' JOIN asset_versions n ON n.org_id=s.org_id AND n.asset_id=s.asset_id AND n.revision=s.result_revision
+    WHERE s.org_id=app_org() AND s.asset_id=$1 AND s.result_revision=$2 AND s.status='accepted' AND s.content->'stops_base' IS NOT NULL`, [id, revision, ctx.now])
+  return s && { base: s['base'], ...s['said'], keeps: s['keeps'] }
 }
 /** Whoever approves this version read that and takes it on, so the wrong one ends and those who worked with it hear of it, as when its keeper corrects it alone. */
-export async function endWrongBefore(ctx: Ctx, id: string, revision: number): Promise<void> {
-  const b = await wrongBefore(ctx, id, revision)
-  if (b && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [id, b.base])) await stopVersion(ctx, id, b.base, 'wrong_content', { why: b.why, past_work: b.past_work, swapped: true })
+export async function endWrongBefore(ctx: Ctx, id: string, revision: number): Promise<string | undefined> {
+  const b = await wrongBefore(ctx, id, revision), ends = b && !b.keeps && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [id, b.base])
+  if (ends) await stopVersion(ctx, id, b.base, 'wrong_content', { why: b.why, past_work: b.past_work, swapped: true })
+  return ends ? formatRef(id, b.base) : undefined
 }
 /** Whether the person wrote it and nobody else ever approved or confirmed it: what they put in use they may end. */
 export const ownOrdinary = (ctx: Ctx, v: Row): boolean => v['author_id'] === ctx.user.id && !!v['first_use_at'] && (!v['confirmed_by'] || v['confirmed_by'] === ctx.user.id)

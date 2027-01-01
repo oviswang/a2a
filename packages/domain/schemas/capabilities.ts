@@ -72,12 +72,12 @@ export const capabilitySchemas: Record<string, OpDoc> = {
     example: { input: { sample_digest: 'sha256:demo', reason: '样本答案出现在了群聊里。' }, data: { sample_digest: 'sha256:demo', voided_reviews: 2, versions: ['capability:subtitle-check@2'], message: '已登记。请换新样本，重新独立复验这些版本。' } },
   },
   approve_version: {
-    output: confirmable(obj({ ref, status: is('verified'), revalidate_at: revisit, message: str }, { next })),
+    output: confirmable(obj({ ref, status: is('verified'), revalidate_at: revisit, message: str }, { next, stopped: describe(ref, 'The version before, which was said to be wrong: it ended with this approval.') })),
     example: { input: { ref: 'decision@2', reason: '复验通过，来源清楚。', revalidate_at: '2027-06-01T00:00:00.000Z' }, data: { ref: 'decision@2', status: 'verified', revalidate_at: '2027-06-01T00:00:00.000Z', message: '已批准。可见范围内的同事现在能搜索和查看，推荐没有变化。' } },
   },
   set_default: {
     output: confirmable(obj(pointer, {
-      revalidate_at: describe(revisit, 'Only for promote and rollback: when it has to be reviewed again. null: no date was set.'), approved: describe(arr(ref), 'Required versions approved together with it.'), applies_to: conditions, needs_review: conditions,
+      revalidate_at: describe(revisit, 'Only for promote and rollback: when it has to be reviewed again. null: no date was set.'), approved: describe(arr(ref), 'Required versions approved together with it.'), stopped: describe(arr(ref), 'Earlier versions that were said to be wrong and ended with that.'), applies_to: conditions, needs_review: conditions,
       rolled_back: describe(bool, 'Only for rollback. false: the older version can no longer be used, and the recommendation is suspended.'), message: str, reasons })),
     example: { input: { ...POINTER, action: 'promote', to_revision: 2, expected_generation: 1, reason: '独立复验通过。', revalidate_at: '2027-06-01T00:00:00.000Z' }, data: { ...POINTER, revision: 2, status: 'active', generation: 2, revalidate_at: '2027-06-01T00:00:00.000Z', approved: ['skill@2'], applies_to: HOLDS, needs_review: NONE } },
   },

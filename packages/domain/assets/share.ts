@@ -24,7 +24,7 @@ import { answerBeside, answerWith, questionsAbout, questionsBefore, stillAnswers
 import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
 import { CONFIRMED, TAKEN_OVER } from './confirmed.ts'
 import { CHAT_YES_A_DAY, startUse, keeperConfirms, usedFirst } from './first-use.ts'
-import { lastStop, mayStop, oneLine, stopVersion } from './stop.ts'
+import { lastStop, mayStop, oneLine, startsLater, stopVersion } from './stop.ts'
 import { PAST, PAST_WORDS, pastOf, WHY, type Past } from './stop-words.ts'
 
 const ACTION = 'commit_share'
@@ -177,7 +177,8 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const { problems, unverified } = await readiness(ctx, p)
   // Whoever may not end it only proposes the change. It says so, and nobody is told that it was stopped.
   let aside = ''
-  if (p.stops_base && base) {
+  if (p.stops_base && base && startsLater(ctx, p.kind, content.payload)) { const { stops_base: _, ...rest } = p; p = rest; aside = '新的以后才生效，所以旧的一直用到那天，到时自动换成新的。你写的 stops_base 没有用上。旧的现在就不能再用的话，请另外用 suspend_version 停用。' }
+  else if (p.stops_base && base) {
     if (base['status'] === 'suspended') aside = (await lastStop(ctx, p.asset_id, p.base_revision))?.actor === ctx.user.id ? '' : '旧版本是别人停用的，所以这份更正要等维护人看过才能用。'
     else if (base['status'] !== 'verified' || !mayStop(ctx, base)) aside = '本人不能停用旧版本，所以它现在还在用。你写的理由会和更正一起给负责人看，由他决定。'
     if (base['status'] !== 'verified' || !mayStop(ctx, base)) { const { stops_base: why, ...rest } = p; p = base['status'] === 'verified' ? { ...rest, content: { ...rest.content, stops_base: why } } : rest }
@@ -195,7 +196,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const answered = p.answers && await answerBeside(ctx, p.answers, coming(p), first); if (answered) p = { ...p, answers: answered.answers }
   const alone = !first && await isAlone(ctx), onPage = confirmed || first && !!base?.['proven_at']
   const sheet: Obj = {
-    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(base!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!] } : p.content.stops_base ? { why_stopped: p.content.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.content.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
+    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(base!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!] } : p.content.stops_base ? { until_then: '负责人同意以前，旧的继续使用。同意以后，旧的就停用。', why_wrong: p.content.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.content.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : [...readers, ...(named ? standing : [])].map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     ...(confirmed ? { works_at_once: CONFIRMS } : first ? { works_at_once: '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。' } : {}),
@@ -317,7 +318,7 @@ const prepare = defineOp<Prepare, unknown>({
   description: 'Use only after the person said yes to sending one piece of experience, which they saw, to the organization. You may offer that once, at the end, after a correction colleagues need too or proven steps reused on purpose; never a one-time exception, one customer’s wish, somebody’s promise or anything private. Never offer what the method you used says already; what adds to it is a change of it: asset_id, latest base_revision, and stops_base if it was wrong. Before you write, call it once with the kind alone, which needs no yes: it names every field, gives an example and stores nothing. Write it short and general, without names, paths, secrets or conversation. Take language and market from the work just done and do not ask. Then show the person this exact text in the chat and ask whether to send it to the service for a preview; if they say no, call nothing. They confirm on confirm_url, you call commit_share, or cancel_share if they say no; your word that the person agreed does not count.',
   input: input({ kind: { ...KIND, description: 'skill for any way of working, even “always write it so”. knowledge only for a fact, such as a fee.' }, asset_id: text(80), base_revision: { type: 'integer', minimum: 0 }, ...SHARED, license_id: text(100, { description: 'From list_licenses, chosen by the person. Leave out if only one.' }),
     review_first: { enum: [true, 'rule'], description: '“rule” for prices and rules the company set, not a member’s advice. true only for contracts, promises to customers, or if the person wants another to approve.' },
-    stops_base: { ...input({ why: WHY, past_work: PAST }, ['why']), description: 'Only if it must not be followed any more, not for wording. It stops with the same yes.' },
+    stops_base: { ...input({ why: WHY, past_work: PAST }, ['why']), description: 'Only if it must not be followed any more, not for wording, nor if the new one starts on a later day. It stops with the same yes.' },
     skill_md: text(65_536, { description: 'Instead of title and payload.steps: one SKILL.md the person chose. dropped lists what is not used. Take what is missing from the file or work, ask only for the rest.' }) }, []),
   handler: async (ctx, i) => {
     if (onlyAsks(i)) return guide(ctx, i.kind!, i.export_allowed)
