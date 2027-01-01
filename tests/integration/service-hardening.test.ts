@@ -45,7 +45,7 @@ test('session mode is offered only to a client that calls back to this machine, 
   const mixed = await (await fetch(`${s.origin}/oauth/register`, { ...REGISTER, body: body([LOCAL, 'https://client.test/cb']) })).json() as { client_id: string }
   assert.doesNotMatch((await b.open(authorizeUrl(mixed.client_id, LOCAL))).text, /value="session"/)
   const local = await b.open(authorizeUrl(await s.register('Claude Code', LOCAL), LOCAL))
-  assert.match(local.text, /value="session"/); assert.doesNotMatch(local.text, /checked/); assert.match(local.text, /受限资料，并执行敏感操作/)
+  assert.match(local.text, /value="session"/); const ways = [...local.text.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0]); assert.ok(ways.length > 2 && ways.every((x) => /name="choice"/.test(x) && !/checked/.test(x)), ways.join()); assert.match(local.text, /受限资料，并执行敏感操作/)
   const c = await w.connect('zhou'), bind = await c.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })
   assert.match((await b.open(`/bind/${bind.binding_id}`)).text, /受限资料，并执行敏感操作/)
 })
