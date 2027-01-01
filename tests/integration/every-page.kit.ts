@@ -236,7 +236,8 @@ export async function previews(w: World, look: Ask): Promise<void> {
   await look(mei, 'import_commit', { import_id: file.import_id }, '<dt>Rows to import</dt><dd>1</dd>', '<dt>Rows of projects that are not approved</dt><dd>1</dd>')
   await look(mei, 'set_connector_state', { connector_id: c.id, action: 'revoke' }, 'it is revoked for good'); await look(mei, 'suspend_version', { ref: 'skill@1', reason: 'wrong_content' }, 'can no longer use it')
   await mei.call('register_experiment', EXPERIMENT); await register(mei, 'clip-one'); await look(mei, 'mark_contamination', { experiment_id: 'exp', opportunity_id: 'clip-one', reason: 'Heard of the other group' }, '<dt>Pilot task</dt>', 'which cannot be undone')
-  await look(mei, 'request_export', { scope: 'all' }, 'Everything that may be exported', '<dt>Skill</dt>', 'No data that can be calculated'); await look(mei, 'request_export', { scope: { kinds: ['knowledge', 'skill'], exclude: ['skill@1'] } }, '<dt>Knowledge</dt><dd>1</dd>', 'You chose to leave it out')
+  await look(mei, 'request_export', { scope: 'all' }, 'Everything that may be exported', '<dt>Skill</dt>', 'No data that can be calculated'); await look(mei, 'request_export', { scope: { kinds: ['knowledge', 'skill'], exclude: ['skill@1'] } }, '<dt>Knowledge</dt><dd>2</dd>', '<dt>Shared tables</dt><dd>1</dd>', 'You chose to leave it out')
+  await look(mei, 'erase_document', { ref: kept.ref }, '<dd>Suppliers</dd>', '<dt>Rows</dt><dd>3</dd>', 'Nothing brings it back.')
   // A question without a method: left, asked back with an addition, and answered.
   w.env.orgLearning = 'on'
   const asks = { task_kind: 'dubbing', text: 'Do we keep the text on screen?' }, everyone = '<dt>Who can see it</dt><dd>You and the maintainers and owners of this organization</dd>'

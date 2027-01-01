@@ -51,7 +51,7 @@ test('the text to pass on leads to this one invitation', async () => {
 test('one tap joins, connects nothing and switches nothing on; further taps change nothing', async () => {
   const { id } = await invite('ben', { permissions: ['maintainer'] }), b = await signed('ben'), page = await b.open(at(id)), text = main(page)
   assert.equal(page.status, 200)
-  for (const x of ['Demo studio', '<dd>mei</dd>', '<dd>mei@demo.invalid</dd>', '<dd>成员、维护人</dd>', '2026年12月27日 16:00（北京时间）', '加入后，你可以使用这个组织的方法。你的对话、文件和私人内容不会交给组织。']) assert.ok(text.includes(x), `${x}: ${text}`)
+  for (const x of ['Demo studio', '<dd>mei</dd>', '<dd>mei@demo.invalid</dd>', '<dd>成员、维护人</dd>', '2026年12月27日 16:00（北京时间）', '加入后，你可以使用这个组织的方法。你的对话、你没有选中的文件和私人内容不会交给组织。']) assert.ok(text.includes(x), `${x}: ${text}`)
   assert.deepEqual(await about('ben'), { memberships: 0, connections: 0, agreements: 0 }, 'looking joins nobody')
   const answers = await Promise.all([press(b, page, 'join'), press(b, page, 'join'), press(b, page, 'join')])
   for (const p of answers) { assert.equal(p.status, 200, main(p)); assert.match(main(p), /你已加入「Demo studio」。还差一步：让你平时用的智能体连接一次。/) }
@@ -197,7 +197,7 @@ test('the only organization is chosen already, and nothing is as soon as there i
 
 test('what is said about sharing is true: the chosen text goes to the service for a preview', async () => {
   const b = await signed('nia'), zh = main((await asks(b, 'nia', await s.register('Codex', REDIRECT))).page)
-  assert.ok(zh.includes('不会发送：对话、文件和代码。你决定分享时，选中的那段文字会先发到服务生成预览。你确认之前，其他成员看不到；不确认就清除。')); assert.doesNotMatch(zh, /仍然每次都由你先看过并确认/)
+  assert.ok(zh.includes('不会发送：对话、代码，以及你没有选中的文件。你决定分享时，选中的那段文字会先发到服务生成预览。你确认之前，其他成员看不到；不确认就清除。')); assert.doesNotMatch(zh, /仍然每次都由你先看过并确认/)
   await b.open('/language/en?next=/do'); assert.ok(main(await b.open('/connections')).includes('What is not sent: conversations, code and files you did not choose. When you decide to share something, the text you chose goes to the service for a preview. Other members see nothing of it until you confirm, and it is erased if you do not.'))
 })
 
