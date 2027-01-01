@@ -70,7 +70,7 @@ test('the page of a version that starts later says from which day, and what hold
 })
 test('a plan is called off with one button, and what holds today goes on', async () => {
   await clean(); const q = fact(), a = await keep(ann, q), b = await keep(ann, plan(q, a['ref'], '加急费 60 元')), c = await keep(ann, from(fact(), 5))
-  for (const lang of BOTH) await as('ann', lang, async (r) => { for (const v of [b, c]) { const page = await open(r, `/do/version/${v['ref']}`), f = folded(page); assert.match(f, /取消这次安排|Call off this plan/); assert.doesNotMatch(text(page), /恢复旧版|用回上一个版本|撤回这个方法|所有人都不能再用|bring the earlier one back|use the version before it again|Take this method back|nobody can use it/); assert.equal(f.match(/确定取消|Yes, cancel it/g)?.length, 1) } })
+  for (const lang of BOTH) await as('ann', lang, async (r) => { for (const v of [b, c]) { const page = await open(r, `/do/version/${v['ref']}`), f = folded(page); assert.match(f, /取消这次安排|Call off this plan/); assert.doesNotMatch(text(page), /恢复旧版|用回上一个版本|撤回这个方法|所有人都不能再用|bring the earlier one back|use the version before it again|Take this method back|nobody can use it/); assert.equal(f.match(/确定取消|Yes, call it off/g)?.length, 1) } })
   await as('ann', 'zh', async (r) => {
     const page = await r.open(`/do/version/${b['ref']}`), done = text(main(await press(r, page, 'call_off'))); assert.match(done, /现在用的继续用/); assert.doesNotMatch(done, /旧版本|不会再用到它/)
     const none = text(main(await press(r, await r.open(`/do/version/${c['ref']}`), 'call_off'))); assert.doesNotMatch(none, /现在用的继续用|不会再用到它/)
