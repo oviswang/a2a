@@ -180,7 +180,7 @@ bash scripts/check-limits.sh
 - 同一件事只提一次：平时查方法时顺带说过的（写明名称、哪里不对、现在用什么、有几件做完的工作用过它），早上的定时查看不再提；反过来也一样。同一个回答里已经写在 `stopped` 或 `on_hold` 里的，顺带的提醒不再重复。
 - 一次最多给 50 条，用 `next_cursor` 继续，`complete` 为真才算看完。只看最近 180 天（`window_days`）。没有登记过的使用不知道，不说成没有受影响。本人现在不能再看的版本，不列出，也不计数，回答里会说明。
 
-回退到旧版：先选上一次成功的部署，不用退结构。旧版不列出这些使用，也看不到对停用的回答，回答还在。旧版运行以后，**马上**用 `psql "$MIGRATE_DATABASE_URL"` 执行下面整段。它结束旧版看不懂、还没有提交的预览：写明了 `past_work` 的停用和替换（旧版会说已经完成，但说明没有记下，之后会请同事去看本来不用看的工作），以及 9.12 和 9.13 里的那些。整个 R5 一起退回 `8d46f07` 时，只执行这一段就够了，不用再执行那两节的第一段。被结束的预览要重新准备。`UPDATE` 后面的数字是结束了几份，0 表示没有：
+回退到旧版：先选上一次成功的部署，不用退结构。旧版不列出这些使用，也看不到对停用的回答，回答还在。旧版运行以后，**马上**用 `psql "$MIGRATE_DATABASE_URL"` 执行下面整段。它结束旧版看不懂、还没有提交的预览：写明了 `past_work` 的停用和替换（旧版会说已经完成，但说明没有记下，之后会请同事去看本来不用看的工作），写明了旧版本哪里不对的更正和批准（旧版会批准新的，但旧的不会停用，写的原因也不会保留），以及 9.12 和 9.13 里的那些。整个 R5 一起退回 `8d46f07` 时，只执行这一段就够了，不用再执行那两节的第一段。被结束的预览要重新准备。`UPDATE` 后面的数字是结束了几份，0 表示没有：
 
 ```sql
 -- end every preview that 8d46f07 cannot carry out as shown
@@ -188,13 +188,28 @@ BEGIN;
 ALTER TABLE confirmations NO FORCE ROW LEVEL SECURITY;
 UPDATE confirmations SET status='cancelled', consumed_at=now(), payload=NULL, preview=NULL WHERE status IN ('pending','confirmed') AND (
   action='suspend_version' AND payload->>'past_work' IS NOT NULL
-  OR action='commit_share' AND (payload->'stops_base'->>'past_work' IS NOT NULL OR payload->'answers' IS NOT NULL)
+  OR action='commit_share' AND (payload->'stops_base'->>'past_work' IS NOT NULL OR payload->'content'->'stops_base' IS NOT NULL OR payload->'answers' IS NOT NULL)
+  OR action IN ('approve_version','set_default') AND preview::text LIKE '%旧版本哪里不对%'
   OR action IN ('ask_colleague','answer_request') OR action='send_reply' AND payload->>'to'='request' OR action='withdraw_question' AND payload->>'question_id' LIKE 'request\_%');
 ALTER TABLE confirmations FORCE ROW LEVEL SECURITY;
 COMMIT;
 ```
 
-回退期间另外两件事照各节做：建议设 `ORG_LEARNING=off`（9.14）；再升级以后，执行 9.12 和 9.13 各自的第二段。旧版接受同事的更正时，不会停用原来那一版，和以前一样。有人回答过，或者有人写过 `past_work` 以后，`059` 不能退回。
+回退期间另外两件事照各节做：建议设 `ORG_LEARNING=off`（9.14）；再升级以后，执行 9.12 和 9.13 各自的第二段。旧版接受或批准同事的更正时，不会停用原来那一版，和以前一样；已经交上去的更正里写的原因，旧版接受时会清除，找不回来。所以回退期间先不要接受以前交上去的更正。再升级以后执行一次下面这段，方法相同。它只列出，不改动：回退期间由旧版批准、而写明不对的旧版本仍在使用的更正。列出来的，请维护人核对后用 `suspend_version` 停用 `old` 那一版，写上 `why`，用过它的同事才会听到。没有列出任何一行就不用做什么：
+
+```sql
+-- corrections approved meanwhile whose version before still goes on
+BEGIN;
+ALTER TABLE submissions NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE asset_versions NO FORCE ROW LEVEL SECURITY;
+SELECT s.org_id, o.asset_id||'@'||o.revision AS old, n.asset_id||'@'||n.revision AS new, s.content->'stops_base'->>'why' AS why FROM submissions s
+  JOIN asset_versions n ON n.org_id=s.org_id AND n.asset_id=s.asset_id AND n.revision=s.result_revision AND n.status='verified'
+  JOIN asset_versions o ON o.org_id=n.org_id AND o.asset_id=n.asset_id AND o.revision=s.base_revision AND o.status='verified'
+WHERE s.status='accepted' AND s.content->'stops_base' IS NOT NULL ORDER BY 1, 2;
+ROLLBACK;
+```
+
+有人回答过，或者有人写过 `past_work` 以后，`059` 不能退回。
 
 ### 9.14 重看旧工作，只算看过的那一项
 
