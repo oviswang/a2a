@@ -22,7 +22,7 @@ await w.join('amy', 'studio', ['member', 'maintainer']); await w.join('yang', 's
 const s = await startTestService(w); after(s.close)
 
 /** What the service said last, before it was put into English: handlers are watched, nothing is changed. */
-let said: Obj = {}
+let said: Obj = {}, asked: Obj = {}
 for (const o of allOps) { const h = o.handler; (o as Obj)['handler'] = async (...a: Parameters<typeof h>) => { const r = await h(...a); said = r as Obj; return r } }
 const count = { pages: 0, calls: 0 }, script: string[] = []
 const line = (x: string): void => { script.push(x) }
@@ -38,7 +38,7 @@ async function person(user: string, chat: boolean) {
     if (!r.isError) assert.deepEqual(validate(closed(schema(o.output) as Obj), c['data']), [], name)
     return c
   }
-  const call = async (name: string, args: Obj = {}, note = ''): Promise<Obj> => { const c = await raw(name, args); assert.ok('data' in c, `${name}: ${JSON.stringify(c)}`); tells(user, name, args, note); return c['data'] }
+  const call = async (name: string, args: Obj = {}, note = ''): Promise<Obj> => { const c = await raw(name, args); assert.ok('data' in c, `${name}: ${JSON.stringify(c)}`); tells(user, name, args, note); if (c['data'].old_and_new) asked = c['data']; return c['data'] }
   /** One press on the page behind an address, and what opening it costs. */
   const presses = async (url: string, step?: string, fields: Obj = {}) => { count.pages++; const page = await web.open(url.replace(s.origin, '')); return step ? press(web, page, step, fields) : page.text.includes('name="step" value="yes"') ? press(web, page, 'yes') : web.submit(page, { decision: 'approve' }) }
   return { user, raw, call, presses, find: async (query: string): Promise<Obj[]> => ((await client.callTool({ name: 'find_tools', arguments: { query } })).structuredContent as Obj)['data'].matches }
@@ -83,6 +83,7 @@ plays('一、把错的换掉', 3, async () => {
   says('amy', '字幕间隔那条写错了，应该是至少空 4 帧。请改过来。')
   const out = await agree(amy, 'prepare_share', changed(p, one, '两条字幕之间至少空 4 帧', '间隔写少了，正确的是 4 帧', 'look_again'), '对，就这样改。')
   assert.equal(out['stopped'], one); line('\n用过旧版的 yang，下次干活时他的智能体会得到：'); const heard = await yang.call('suggest_assets', { task_kind: 'something_else' }); assert.ok(JSON.stringify(heard['attention']).includes(one)); assert.deepEqual(await before(() => holds(lin, 'subtitle_gap')), [out['ref']])
+  line(`\n第一次调用的同一个回答，智能体真正收到的是英文：\n\n\`\`\`json\n${JSON.stringify({ status: asked['status'], old_and_new: asked['old_and_new'], next: asked['next'] }, null, 2)}\n\`\`\``)
 })
 plays('二、价格从今天起变了', 4, async () => {
   const p = rule('rush_fee', '加急费', '加急费每条 50 元'), one = await keeps(amy, p)
