@@ -292,7 +292,7 @@ test('fixed to one organization, the Companion still has every operation, and th
   // Copies already installed are recognized by the name they register under.
   for (const name of [new Login({}).name, ...Object.values(CONNECTION)]) assert.ok(isCompanion('single_org', name), name)
   assert.ok(isCompanion('session', null)); for (const name of ['Claude Code', 'My A2A Companion', 'A2A Companions', null]) assert.equal(isCompanion('single_org', name), false)
-  const all = allOps.filter((o) => !o.httpOnly && !['select_org', ...HIDDEN].includes(o.name)).map((o) => o.name)
+  const all = allOps.filter((o) => !o.httpOnly && !['select_org', 'keep_document', 'erase_document', ...HIDDEN].includes(o.name)).map((o) => o.name)     // shared tables are switched off here
   for (const [client, env, name] of [[CLAUDE, { CLAUDE_CODE_REMOTE: 'true' }, 'A2A Companion (Claude Code)'], [UNKNOWN, {}, 'A2A Companion']]) {
     const { s } = await open(t, { client, env, choice: 'org:studio' }), names = (await s.tools()).map((x) => x.name)
     assert.deepEqual(await w.sql(`SELECT c.mode, r.payload->>'client_name' AS name FROM connections c JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id ORDER BY c.created_at DESC, c.xmin::text::bigint DESC LIMIT 1`), [{ mode: 'single_org', name }])

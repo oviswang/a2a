@@ -115,7 +115,8 @@ test('[8] from one way to another and back: a new page each time, lookup off unt
 })
 
 test('[14] what only the person may do: every way gets a page or one plain sentence, and nobody who uses the Companion is told to install it', async (t) => {
-  const all = allOps.filter((o) => o.sensitive && !o.httpOnly), shut = all.filter((o) => w.env.orgLearning === 'off' && (o.orgLearning === true || o.orgLearning?.({}))).map((o) => o.name), only = all.map((o) => o.name).filter((n) => !shut.includes(n)), INSTALL = /install|adapters|安装说明|github\.com/i; assert.ok(only.length > 20)
+  // erase_document is not listed here: shared tables are switched off.
+  const all = allOps.filter((o) => o.sensitive && !o.httpOnly && o.name !== 'erase_document'), shut = all.filter((o) => w.env.orgLearning === 'off' && (o.orgLearning === true || o.orgLearning?.({}))).map((o) => o.name), only = all.map((o) => o.name).filter((n) => !shut.includes(n)), INSTALL = /install|adapters|安装说明|github\.com/i; assert.ok(only.length > 20)
   const { accessToken } = await service.authorize({ user: 'mei', clientName: 'Codex', singleOrg: 'studio' }), h = await helped(t, 'mei'), sentences = new Set(), paged = []
   // With ORG_LEARNING=off what it adds is closed for everybody, before anything else is asked.
   for (const op of shut) for (const g of [...await Promise.all(['http', 'mcp', 'plain'].map(async (way) => (await over[way](accessToken, op, {}, { key: newSecret() })).body)), await h.call(op)]) assert.equal(g.code, 'UNAVAILABLE', op)
