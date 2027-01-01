@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseCsv } from '#domain/business/imports.ts'
-import { applyRows, applyText, goneOf, readTable, readText, sections, undoRows, undoText, writeTable, type Done, type Edit, type Refused, type Table } from '#domain/assets/table.ts'
+import { applyRows, applyText, changeOf, goneOf, readTable, readText, sections, undoRows, undoText, writeTable, type Done, type Edit, type Refused, type Table } from '#domain/assets/table.ts'
 
 const T = (head: string[], ...rows: string[][]): Table => ({ head, rows, marks: rows.map(() => 1) })
 const good = <X extends object>(x: X | Refused): X => { assert.ok(!('refused' in x), JSON.stringify(x)); return x as X }
@@ -61,8 +61,35 @@ test('headings: renamed, a column more, a column less, never moved about', () =>
   const went = good(applyRows(less, [{ old: 'J034,A1', new: '' }, { old: 'J033,D4', new: 'J033,D5' }, { old: '', new: 'J040,C1' }], 3)); assert.deepEqual(good(undoRows(went, less.done, 4)).rows, [['J033', '6×40', 'D5'], ['J040', '', 'C1']])
   for (const now of ['规格,编号,库位', '编号,库位,规格', '编号,尺寸', '编号,颜色,规格', '']) assert.equal(no(go(parts, ['编号,规格,库位', now])).refused, 'columns', now)
   assert.deepEqual(no(go(parts, ['编号,规格,位置', '编号,规格,地方'])).cells, ['库位'])
-  assert.equal(no(undoRows(more, [{ was: ['J033', '6×40', 'D4'], now: ['J033', '6×40', 'D5'] }], 4)).refused, 'columns', 'from before a column came')
   const own = good(go(T(['名', 'x'], ['a', '1'], ['b', '1']), ['名,x', 'x'])); assert.deepEqual(own.rows, [['1'], ['1']])
+})
+
+test('a cell is taken back whatever became of the other columns since, and stops only where its own went', () => {
+  const one = good(go(parts, ['J033,6×40,D4', 'J033,6×40,C1'])), since = (...edits: [string, string][]) => { let t: Table = one; const all: Done[] = []; for (const [old, now] of edits) { const r = good(applyRows(t, [{ old, new: now }], 3)); t = r; all.push(...r.done) } return undoRows(t, one.done, 9, all) }
+  const came = good(since(['编号,规格,库位', '产地,编号,规格,库位'], [',J033,6×40,C1', '东港,J033,7×40,C1'])); assert.deepEqual(came.rows, [['东港', 'J033', '7×40', 'D4'], ['', 'J034', '8×40', 'A1']])
+  assert.deepEqual(good(since(['编号,规格,库位', '编号,库位'], ['编号,库位', '编号,位置'])).rows[0], ['J033', 'D4'])
+  const went = no(since(['编号,规格,库位', '编号,规格'])); assert.deepEqual([went.refused, went.cells], ['cell_changed', ['库位']])
+  assert.equal(no(since(['编号,规格,库位', '编号,规格,库位,产地'], ['J033,6×40,C1,', 'J033,6×40,C2,'])).refused, 'cell_changed')
+  // A row that went comes back into the columns of today, and one that came goes only while nobody wrote more into it.
+  const cut = good(go(parts, ['J033,6×40,D4', ''])), wide = good(applyRows(cut, [{ old: '编号,规格,库位', new: '编号,规格,颜色,库位' }], 3)); assert.deepEqual(good(undoRows(wide, cut.done, 4, wide.done)).rows, [['J033', '6×40', '', 'D4'], ['J034', '8×40', '', 'A1']])
+  const more = good(go(parts, ['', 'J035,9×40,A2'])), a = good(applyRows(more, [{ old: '编号,规格,库位', new: '编号,规格,颜色,库位' }], 3)), b = good(applyRows(a, [{ old: 'J035,9×40,,A2', new: 'J035,9×40,红,A2' }], 4)); assert.equal(good(undoRows(a, more.done, 5, a.done)).rows.length, 2)
+  assert.deepEqual(no(undoRows(b, more.done, 5, [...a.done, ...b.done])).cells, ['颜色'])
+  // The same for a column that came or went, beside another one since.
+  const col = good(go(parts, ['编号,规格,库位', '编号,库位'])), next = good(applyRows(col, [{ old: '编号,库位', new: '编号,库位,产地' }], 3)); assert.deepEqual(good(undoRows(next, col.done, 4, next.done)), { head: ['编号', '规格', '库位', '产地'], rows: [['J033', '6×40', 'D4', ''], ['J034', '8×40', 'A1', '']], marks: [1, 1], done: [{ head: true, was: ['编号', '库位', '产地'], now: ['编号', '规格', '库位', '产地'], from: [0, -1, 1, 2] }] })
+})
+
+test('who changed a cell is told for that cell, not for its row', () => {
+  const steps: [string, string][] = [['J033,6×40,D4', 'J033,6×40,C1'], ['编号,规格,库位', '编号,颜色,规格,库位'], ['J033,,6×40,C1', 'J033,,7×40,C1'], ['J034,,8×40,A1', '']]; let t: Table = parts; const log: { change: number; rows: Done[] }[] = []
+  for (const [k, [old, now]] of steps.entries()) { const r = good(applyRows(t, [{ old, new: now }], k + 2)); t = r; log.unshift({ change: k + 2, rows: r.done }) }
+  assert.deepEqual([0, 1, 2, 3].map((c) => changeOf(t.rows[0]!, c, log)), [undefined, undefined, 4, 2]); assert.equal(changeOf(['x', '', '', ''], 2, log), undefined)
+  // A row that went and came back was not changed by whoever brought it back.
+  const again = good(applyRows(t, [{ old: '', new: 'J034,,8×40,A1' }], 6)); assert.equal(changeOf(again.rows[1]!, 3, [{ change: 6, rows: again.done }, ...log]), undefined)
+})
+
+test('of two columns with one heading nobody can say which one goes, until one gets another name', () => {
+  const two = T(['货', '数量', '数量'], ['杯', '5', '9']); assert.equal(no(go(two, ['货,数量,数量', '货,数量'])).refused, 'columns'); assert.equal(no(go(T(['货', '数量'], ['杯', '5']), ['货,数量', '货,数量,数量'])).refused, 'columns')
+  const r = good(go(two, ['货,数量,数量', '货,数量,到货'], ['货,数量,到货', '货,到货'])); assert.deepEqual(r.rows, [['杯', '9']]); assert.deepEqual(goneOf(r.done).columns, ['数量'])
+  const both = good(go(two, ['货,数量,数量', '货'])); assert.deepEqual(goneOf(both.done).columns, ['数量', '数量']); assert.deepEqual(good(undoRows(both, both.done, 3)).rows, two.rows)
 })
 
 test('all of a call or nothing', () => { const before = structuredClone(parts); no(go(parts, ['J033,6×40,D4', 'J033,6×40,C1'], ['J099,1,1', ''])); assert.deepEqual(parts, before) })
@@ -76,6 +103,7 @@ test('reading: commas, tabs, Markdown; quotes, a line break in a cell, a mark at
   assert.deepEqual(readTable('a,b\n1,2\n3,4,5'), { refused: 'cells', row: 2, cells: 3, expected: 2 }); assert.deepEqual(readTable('a,b\n1,"2'), { refused: 'quotes' }); assert.deepEqual(readTable('a,b\n'), { refused: 'empty' })
   const t = readTable(writeTable(want)); assert.deepEqual(t, want, 'what is written is read the same'); assert.equal(writeTable(want), 'a,b\n1,"x, y"\n2,"line\nline"\n')
   assert.deepEqual(parseCsv('a;"b;c"\n1;2', ';'), [['a', 'b;c'], ['1', '2']]); assert.deepEqual(parseCsv('a;b'), [['a;b']])
+  assert.deepEqual(readTable('a;b\n1;"x; y"\n2;3,50\n'), { head: ['a', 'b'], rows: [['1', 'x; y'], ['2', '3,50']] }); assert.deepEqual(readTable('a;b,c\n1;2,3'), { head: ['a;b', 'c'], rows: [['1;2', '3']] })
 })
 
 const BOOK = readText('# 手册\n\n开头。\n\n## 收货\n先点数，再签字。\n\n## 退货\n三天以内。\n先点数，再签字。\n'), book = { body: BOOK, marks: sections(BOOK).map(() => 1) }
@@ -88,6 +116,10 @@ test('a long text: a passage has to be there exactly once, and the sections say 
   assert.deepEqual(good(applyText(more, [{ old: '', new: '## 盘点\n每月一次。' }], 3, 2)).done, [])
   const cut = good(go('## 收货\n先点数，再签字。\n\n', '')); assert.deepEqual(sections(cut.body).map((s) => s.title), ['手册', '退货']); assert.equal(good(undoText(cut, cut.done, 3)).body, BOOK)
   assert.equal(no(applyText({ body: '一句话。\n', marks: [1] }, [{ old: '一句话。', new: '' }], 2)).refused, 'empty')
+})
+test('the same insertion twice, by whoever did not hear the answer or by two people, is one', () => {
+  for (const [old, now] of [['开头。', '开头。\n先开灯。'], ['开头。', '先开灯。\n开头。'], ['三天', '三天，三天'], ['# 手册\n', '# 手册\n\n先看温度。\n']] as const) { const r = good(applyText(book, [{ old, new: now }], 2)); assert.equal(r.done.length, 1, now); const again = good(applyText(r, [{ old, new: now }], 3, null)); assert.deepEqual(again.done, [], now); assert.equal(again.body, r.body) }
+  assert.match(good(applyText(book, [{ old: '三天以内', new: '三天以内（含三天以内当天）' }], 2)).body, /含三天以内当天/); assert.equal(good(applyText(book, [{ old: '三天以内。', new: '三天' }], 2)).done.length, 1)
 })
 test('a change of one short word in a long text is found again when it is taken back, and not where somebody wrote over it', () => {
   const t = { body: '# A\n杯子 5 元\n碗 5 元\n', marks: [1] }, r = good(applyText(t, [{ old: '杯子 5', new: '杯子 6' }, { old: '碗 5', new: '碗 6' }], 2)); assert.equal(good(undoText(r, r.done, 3)).body, t.body)
