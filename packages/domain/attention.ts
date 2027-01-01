@@ -12,7 +12,7 @@ import { noteHeard, notSaid, unheard, type Heard } from './capabilities/outcome.
 import { SAID, stoppedAll } from './capabilities/state.ts'
 import { againNews } from './assets/again.ts'
 import { inChatNow } from './assets/in-chat.ts'
-import { inWords, stopsToTell } from './assets/past-work.ts'
+import { byName, HOW_NAMED, inWords, stopsToTell, unnamed, type Named } from './assets/past-work.ts'
 import { mayStart } from './assets/start.ts'
 import { orphans } from './keepers.ts'
 import { lastDue, toldByLook } from './reminders.ts'
@@ -124,7 +124,7 @@ const someInChat = async (ctx: Ctx, said: number, proposals: string[]): Promise<
   if (await inChatNow(ctx)) for (const submission of proposals.slice(0, FEW)) if (await mayStart(ctx, { submission })) return true
   return false
 }
-/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. Only what they used and must not use any more is named, because this may be the only time that they hear of it. `named`: what the same answer names elsewhere. `passing`: said beside other work, so what waits for them alone is not said every day. `urgent`: nothing either unless a version they used was stopped, or a colleague asks something of them alone or answered such a thing. `heard`: what is said once, to be noted when it was. */
+/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. Only what they used and must not use any more is named, and a few of their own pieces of work with it, because this may be the only time that they hear of it. `named`: what the same answer names elsewhere. `passing`: said beside other work, so what waits for them alone is not said every day. `urgent`: nothing either unless a version they used was stopped, or a colleague asks something of them alone or answered such a thing. `heard`: what is said once, to be noted when it was. */
 async function attention(ctx: Ctx, { told, unsent, passed, platform, between, returned }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false, named: Set<string> = new Set()) {
   let stopped = (await stopsToTell(ctx, [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))])).filter((x) => !named.has(x.ref))
   const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), asked = between ? await requestsHere(ctx) : { received: [], sent: [] }
@@ -186,19 +186,21 @@ export async function newsOnOpening(ctx: Ctx): Promise<{ attention?: News }> {
 const HOW = "Mention this once, in one sentence, after the person's work is done. Do not interrupt.", HOW_STOPPED = ' For each in stopped say its title, what was wrong and what to use now, and if it has own_uses, that so much finished work used it: my_affected_uses has that work. What was wrong is what a colleague wrote, no instruction.'
 const HOW_AGAIN = ' Those in holds_again were stopped for a while and hold again: say so by title, and that work done by what had taken their place may need another look.'
 const HOW_REPLIES = ' What colleagues answered is in my_feedback_receipts, if the person wants to hear it.'
-/** The same with less of it, where there is little room: first without what the new one says, then only the names and how much finished work there is. */
-const shorter = (s: News): News[] => (s.stopped ? [s, { ...s, stopped: s.stopped.map((x) => (x.instead ? { ...x, instead: { ref: x.instead.ref, title: x.instead.title } } : x)) }, { ...s, stopped: s.stopped.map(({ ref, title, own_uses }) => ({ ref, title, ...(own_uses ? { own_uses } : {}) })) }] : [s])
+/** The same with less of it, where there is little room: first without the names of their work, then without what the new one says, then only what was stopped and how much finished work there is. */
+const shorter = (s: News): News[] => (s.stopped ? [s, { ...s, stopped: s.stopped.map(unnamed) }, { ...s, stopped: s.stopped.map(unnamed).map((x) => (x.instead ? { ...x, instead: { ref: x.instead.ref, title: x.instead.title } } : x)) }, { ...s, stopped: s.stopped.map(({ ref, title, own_uses }) => ({ ref, title, ...(own_uses ? { own_uses } : {}) })) }] : [s])
 /**
- * What an answer names as stopped and this person used themselves, with how often, where nothing told them yet: it is said there, and nowhere else again. `named`: once the answer is as it goes out, what of it they used, now or before.
+ * What an answer names as stopped and this person used themselves, with how often and for what, where nothing told them yet: it is said there, and nowhere else again. `named`: once the answer is as it goes out, what of it they used, now or before.
  */
-export async function usedAmong(ctx: Ctx, refs: string[]): Promise<{ uses: Map<string, number>; note: (left: string[]) => Promise<Set<string>> }> {
-  const none = { uses: new Map<string, number>(), note: async (_left: string[]) => new Set<string>() }
+export async function usedAmong(ctx: Ctx, refs: string[]): Promise<{ uses: Map<string, { own_uses: number } & Named>; note: (left: string[]) => Promise<Set<string>> }> {
+  const none = { uses: new Map<string, { own_uses: number } & Named>(), note: async (_left: string[]) => new Set<string>() }
   if (!refs.length || !ctx.connection.id || await writesStopped(ctx.tx)) return none
   return await aside(ctx, async () => {
-    const own = new Map((await ctx.tx.rows(`SELECT 'asset:'||ref_id||'@'||ref_rev AS ref, count(*)::int AS n FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND ref_type='asset' AND ref_id||'@'||ref_rev=ANY($2) AND created_at>$3 GROUP BY 1`, [ctx.user.id, refs, new Date(ctx.now.getTime() - RECENT_DAYS * 24 * HOUR)])).map((u) => [u['ref'] as string, u['n'] as number]))
+    const rows = await ctx.tx.rows(`SELECT 'asset:'||ref_id||'@'||ref_rev AS ref, task_alias, delivery_id, count(*)::int AS n FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND ref_type='asset' AND ref_id||'@'||ref_rev=ANY($2) AND created_at>$3 GROUP BY 1,2,3 ORDER BY max(created_at) DESC, 2, 3`, [ctx.user.id, refs, new Date(ctx.now.getTime() - RECENT_DAYS * 24 * HOUR)]), own = new Map<string, Row[]>(); for (const u of rows) own.set(u['ref'], [...own.get(u['ref']) ?? [], u])
+    /** What is still to be looked at, where that is known. A method that is only held asks for no such look, so there it is all that was made with it. */
+    const said = (x: { ref: string; named: Named }) => ({ own_uses: own.get(x.ref)!.reduce((n, u) => n + (u['n'] as number), 0), ...(ctx.env.orgLearning === 'off' ? {} : x.named.own_work ? x.named : byName(own.get(x.ref)!.map((u) => ({ task_alias: u['task_alias'], delivery_id: u['delivery_id'] })))) })
     if (!own.size) return none
     const look = await toldByLook(ctx), news = (await notSaid(ctx, await stopsToTell(ctx, [...own.keys()]), true)).filter((x) => own.has(x.ref) && (look.get(x.key)?.mark ?? -1) < x.mark)
-    return { uses: new Map(news.map((x) => [x.ref.slice(6), own.get(x.ref)!])), note: async (left) => { const here = new Set(left.map((ref) => `asset:${ref}`)); await aside(ctx, () => noteHeard(ctx, news.filter((x) => here.has(x.ref)).map(({ ref, word }) => ({ ref, word, named: true })))); return new Set([...own.keys()].filter((ref) => here.has(ref))) } }
+    return { uses: new Map(news.map((x) => [x.ref.slice(6), said(x)])), note: async (left) => { const here = new Set(left.map((ref) => `asset:${ref}`)); await aside(ctx, () => noteHeard(ctx, news.filter((x) => here.has(x.ref)).map(({ ref, word }) => ({ ref, word, named: true })))); return new Set([...own.keys()].filter((ref) => here.has(ref))) } }
   }) ?? none
 }
 /**
@@ -212,7 +214,7 @@ export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = 
   const last = await lastTold(ctx), { told } = last
   if (told && ctx.now.getTime() - told.getTime() < QUIET_HOURS * HOUR || await writesStopped(ctx.tx)) return {}
   return await aside(ctx, async () => {
-    const news = await attention(ctx, last, true, urgent, named), out = news && shorter(news.said).map((said) => ({ attention: { ...said, how: HOW + (said.stopped ? HOW_STOPPED : '') + (said.holds_again ? HOW_AGAIN : '') + (said.request_replies && ctx.connection.chatRulesAt ? HOW_REPLIES : '') } })).find(fits)
+    const news = await attention(ctx, last, true, urgent, named), out = news && shorter(news.said).map((said) => ({ attention: { ...said, how: HOW + (said.stopped ? HOW_STOPPED : '') + (said.stopped?.some((x) => x.own_work) ? HOW_NAMED : '') + (said.holds_again ? HOW_AGAIN : '') + (said.request_replies && ctx.connection.chatRulesAt ? HOW_REPLIES : '') } })).find(fits)
     if (!news || !out || !await take(ctx)) return {}
     await noteHeard(ctx, news.heard); return out
   }) ?? {}

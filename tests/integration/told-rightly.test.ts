@@ -62,7 +62,7 @@ async function replaced(more: Obj = {}) {
 }
 test('the one word beside other work says what a morning says: the name, what was wrong, what holds now, and how much finished work used it', async () => {
   const { one, two, zhou } = await replaced(), { attention: a } = await zhou.call('suggest_assets', { task_kind: 'something_else' }); assert.equal(a.stopped_uses, 1)
-  assert.deepEqual(a.stopped, [{ ref: `asset:${one}`, title: '商品标题怎么写', wrong: '平台会截断', instead: { ref: two, title: '商品标题怎么写' }, own_uses: 1 }]); assert.match(a.how, /stopped/); assert.match(a.how, /my_affected_uses/)
+  assert.deepEqual(a.stopped, [{ ref: `asset:${one}`, title: '商品标题怎么写', wrong: '平台会截断', instead: { ref: two, title: '商品标题怎么写' }, own_uses: 1, own_work: [{ task: 'titles', delivery_id: 'z1' }] }]); assert.match(a.how, /stopped/); assert.match(a.how, /my_affected_uses/)
 })
 test('what was said beside a lookup is not news again in the morning, and the other way round', async () => {
   const { h, k, one, zhou } = await replaced(); await zhou.call('suggest_assets', { task_kind: 'something_else' }); assert.equal((await h.mornings(3))['zhou'], undefined); assert.equal((await zhou.waits('stopped_use')).length, 1, 'whoever asks still sees it')

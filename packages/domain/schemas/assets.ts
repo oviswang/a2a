@@ -1,6 +1,6 @@
 import { offer } from './inbox.ts'
 import { HINTS, KINDS } from '#contracts/kinds.ts'
-import { any, anyObject, applicability, arr, bool, confirmation, confirmationExample, confirmable, count, day, describe, either, int, is, map, nullable, obj, oneOf, str, time, versionRef as ref, type OpDoc, type Schema } from './types.ts'
+import { any, anyObject, applicability, arr, bool, confirmation, confirmationExample, confirmable, count, day, describe, either, int, is, map, nullable, obj, oneOf, ownWork, str, time, versionRef as ref, type OpDoc, type Schema } from './types.ts'
 import { opinionFields } from './capabilities.ts'
 import { inPassing } from './identity.ts'
 
@@ -68,7 +68,7 @@ const heading = {
 }
 const HEADING = { submission_id: 'sub_demo', purpose: 'share', kind: 'skill', title: SHOWN.title, asset_id: 'skill', base_revision: 1, submitter: '林', audience: 'org', status: 'submitted', version: 1, flags: [], submitted_at: '2026-12-24T08:00:00.000Z', result_ref: null }
 
-const stoppedNotes = describe(obj({ items: arr(obj({ ref, title: str, why: str, correction: oneOf('waiting', 'none') }, { own_uses: describe(count, 'The person recorded so much work with it themselves and was not told yet that it was stopped.') })), how: str }), 'Methods that were stopped because something in them is wrong, and that nothing has replaced yet. Do as how says.')
+const stoppedNotes = describe(obj({ items: arr(obj({ ref, title: str, why: str, correction: oneOf('waiting', 'none') }, { own_uses: describe(count, 'The person recorded so much work with it themselves and was not told yet that it was stopped.'), ...ownWork })), how: str }), 'Methods that were stopped because something in them is wrong, and that nothing has replaced yet. Do as how says.')
 /** Methods that are only named, see toChoose(). */
 const titled = obj({ how: describe(str, 'What to do with them.'), items: describe(arr(str), 'The ref, a space, the title that its author gave it, and in brackets its kind where it is no skill or workflow, and the languages and markets it is limited to where you named none. A title longer than 80 characters is cut, and characters that nobody sees are left out.') }, { more: describe(is(true), 'There are more than these.') })
 const unmet = obj({}, { language: arr(str), market: arr(str), purpose: arr(str) })

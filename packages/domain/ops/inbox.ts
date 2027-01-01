@@ -16,7 +16,7 @@ import { movedOn } from '../assets/accept.ts'
 import { sendBack, startInChat, theirsToSettle, type IfNo } from '../assets/start.ts'
 import { followAmong, stoppedAmong } from '#domain/attention.ts'
 import { accessParams } from '../access.ts'
-import { inLines, keyOfStop, nothingToSay, pastUses, stillOpen, stopsToTell, unsure } from '../assets/past-work.ts'
+import { inLines, keyOfStop, LOOKED_HOW_LISTED, named as namesOf, nothingToSay, pastUses, stillOpen, stopsToTell, unsure, type Named } from '../assets/past-work.ts'
 import { notSaid } from '../capabilities/outcome.ts'
 import { aboutStopped } from '../assets/stop.ts'
 import { lookAt, requestsHere, saysNews } from '#domain/requests.ts'
@@ -28,7 +28,7 @@ type Group = 'decide' | 'act' | 'waiting'
 /** `yours`: something on record names this person. `can_help`: several may do it, so it is never said that it has to be them. `unclear`: whoever looked after it is not there any more, so who decides has to be settled first. */
 type Duty = 'yours' | 'can_help' | 'unclear'
 interface Choice { input: Record<string, unknown>; digest?: string; preview?: Record<string, unknown> }
-interface Item { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string; /** Until when, where that is on record. */ by?: Date; /** Only in the recurring look: told before, and still open. */ still_open?: true; /** Of a stopped method. */ wrong?: string; /** Of their own question. */ answer?: string; answer_text?: string; instead?: { ref: string; title: string }; own_uses?: { total: number; located: number; to_look: number }; in_chat?: { run: string; choices: Choice[]; if_no?: IfNo } }
+interface Item extends Named { kind: string; ref: string; group: Group; duty: Duty; title: string; why: string; url: string; /** Until when, where that is on record. */ by?: Date; /** Only in the recurring look: told before, and still open. */ still_open?: true; /** Of a stopped method. */ wrong?: string; /** Of their own question. */ answer?: string; answer_text?: string; instead?: { ref: string; title: string }; own_uses?: { total: number; located: number; to_look: number }; in_chat?: { run: string; choices: Choice[]; if_no?: IfNo } }
 /** For the recurring look only: how far what others added has come, by key, and how it is said when that has gone on since. */
 type Marks = Map<string, { mark: number; news: string }>
 const ORDER: Group[] = ['decide', 'act', 'waiting'], DUTY: Duty[] = ['yours', 'can_help', 'unclear'], SIZE = 20, NOBODY = '维护它的人已经不在组织里，要先确认由谁负责'
@@ -84,7 +84,7 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
   const past = ctx.env.orgLearning === 'off' ? [] : await pastUses(ctx, { most: MOST_USES }), looked = new Set(past.map((u) => u.ref))
   for (const [ref, all] of inLines(past)) {
     const open = all.filter(stillOpen), days = all.filter((u) => u.day), fixes = all.filter((u) => u.fix), aside = all.filter(unsure), located = all.filter((u) => u.delivery).length, instead = about.get(ref.slice(6))?.instead ?? (await aboutStopped(ctx, [ref.slice(6)])).get(ref.slice(6))?.instead
-    const title = all.find((u) => u.ref === ref)!.title, { why } = open.reduce((a, b) => (b.news > a.news ? b : a), open[0] ?? all[0]!), key = `stopped_use:${ref}`, more = { ...(why ? { wrong: why } : {}), ...(instead ? { instead } : {}), own_uses: { total: all.length, located, to_look: new Set([...open, ...days, ...fixes]).size } }
+    const title = all.find((u) => u.ref === ref)!.title, { why } = open.reduce((a, b) => (b.news > a.news ? b : a), open[0] ?? all[0]!), key = `stopped_use:${ref}`, look = new Set([...open, ...days, ...fixes]), more = { ...(why ? { wrong: why } : {}), ...(instead ? { instead } : {}), own_uses: { total: all.length, located, to_look: look.size }, ...namesOf(all.filter((u) => (look.size ? look.has(u) : unsure(u)))) }
     if (open.length || days.length || fixes.length) {
       const say = (told: (key: string) => boolean): string => {
         const o = open.length && told(key), d = days.length && told(`${key}/day`), f = fixes.length && told(`${key}/fix`), again = d && f ? 'both' : f ? 'fix' : 'day', n = new Set([...(d ? days : []), ...(f ? fixes : [])]).size
@@ -177,7 +177,7 @@ async function oneMatter(ctx: Ctx, items: Item[]): Promise<Item[]> {
   return items.filter((x) => !between.has(x) || !old(x) || !now.has(of(x)))
 }
 /** Where a yes in the conversation is enough, everything that the agent needs for it, so that the person only hears the matter. The address is left out then. Every other decision stays as it is. */
-async function withChat(ctx: Ctx, items: Item[]): Promise<{ items: Item[]; in_chat_how?: string }> {
+async function withChat(ctx: Ctx, items: Item[]): Promise<{ items: Item[]; in_chat_how?: string; looked_how?: string }> {
   const chat = items.some((x) => ['proposal', 'own_proposal', 'conflict'].includes(x.kind)) && !!ctx.connection.chatRulesAt, may = chat ? await chatYesLeft(ctx) : 0
   let room = ROOM, n = 0, told = false
   const out: Item[] = []
@@ -192,7 +192,7 @@ async function withChat(ctx: Ctx, items: Item[]): Promise<{ items: Item[]; in_ch
     const size = JSON.stringify(found).length, whole = size <= room; if (whole) room -= size
     n++; out.push({ ...x, url: '', in_chat: { run: start ? 'start_use' : 'resolve_conflict', choices: whole ? found : found.map(({ input }) => ({ input })), ...(start?.if_no ? { if_no: start.if_no } : {}) } })
   }
-  return { items: out, ...(n || told ? { in_chat_how: IN_CHAT } : {}) }
+  return { items: out, ...(n || told ? { in_chat_how: IN_CHAT } : {}), ...(items.some((x) => x.kind === 'recheck' || x.kind === 'stopped_use' && x.own_uses) ? { looked_how: LOOKED_HOW_LISTED } : {}) }
 }
 /** What they read here when they asked themselves is no reminder used up. It is kept only for the case that what was stopped comes back, see again.ts. */
 const noteStops = (ctx: Ctx, shown: Item[]): Promise<void> => noteListed(ctx, shown.flatMap((x) => (x.kind === 'stopped_use' && x.instead && x.ref !== `asset:${x.instead.ref}` ? [x.ref] : [])))

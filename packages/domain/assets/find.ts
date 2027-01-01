@@ -13,6 +13,7 @@ import { NEWER_STOPPED, RULE_DISPUTED, caution, contestedWithin, doubtful, newer
 import { beside } from './beside.ts'
 import { confirmedAs } from './confirmed.ts'
 import { HELD, NEW_METHOD, PROVEN } from './first-use.ts'
+import { HOW_NAMED, unnamed } from './past-work.ts'
 import { holdsNow, stoppedHere, undoOf } from './stop.ts'
 import { refReadable } from './checks.ts'
 import { opposedAgain } from './facts.ts'
@@ -376,10 +377,10 @@ const download = defineOp<{ ref: string; format?: 'json' | 'skill_md' }, unknown
 })
 
 const toFollow = (v: Row): number => +['skill', 'workflow'].includes(v['kind'])
-/** What an answer names as stopped, for whoever used one of them themselves with how often: then nothing else has to tell them of it. `note`: what they used of it, once the answer is as it goes out. */
+/** What an answer names as stopped, for whoever used one of them themselves with how often and for what: then nothing else has to tell them of it. `out(false)`: without the names of their work. `note`: what they used of it, once the answer is as it goes out. */
 async function whoseStopped(ctx: Ctx, { stopped }: Awaited<ReturnType<typeof stoppedHere>>) {
-  const used = await usedAmong(ctx, stopped?.items.map((x) => x.ref) ?? []), items = (stopped?.items ?? []).map((x) => ({ ...x, ...(used.uses.has(x.ref) ? { own_uses: used.uses.get(x.ref)! } : {}) }))
-  return { items, out: () => (items.length ? { stopped: { items, how: stopped!.how + (items.some((x) => x.own_uses) ? ' Where own_uses is given, say as well that the person made so much finished work with it, which may need another look: my_affected_uses has it.' : '') } } : {}), note: () => used.note(items.map((x) => x.ref)) }
+  const used = await usedAmong(ctx, stopped?.items.map((x) => x.ref) ?? []), items = (stopped?.items ?? []).map((x) => ({ ...x, ...used.uses.get(x.ref) }))
+  return { items, out: (names = true) => (items.length ? { stopped: { items: names ? items : items.map(unnamed), how: stopped!.how + (items.some((x) => x.own_uses) ? ' Where own_uses is given, say as well that the person made so much finished work with it, which may need another look: my_affected_uses has it.' : '') + (names && items.some((x) => x.own_work) ? HOW_NAMED : '') } } : {}), note: () => used.note(items.map((x) => x.ref)) }
 }
 const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_ON_HOLD = 2, MAX_NAMES = 20, MAX_NEAR = 5, ALL_NAMES = 60, BUDGET = 1200
 interface Suggest { task_kind: string; language?: string; market?: string; env_id?: string; purpose?: string; budget_tokens?: number; in_progress_ref?: string; explicit?: boolean }
@@ -454,8 +455,8 @@ const suggest = defineOp<Suggest, unknown>({
     if (waits.length) left -= size()
     // What was stopped is told before what is recommended costs its place: silence would let everybody do it the wrong way again.
     const notes = await whoseStopped(ctx, await stoppedHere(ctx, { names: tasks, said: [i.task_kind], any: !rows.length && !waits.length }))
-    while (notes.items.length && estimateHigh(JSON.stringify(notes.out())) > left) notes.items.pop()
-    const ended = notes.out(), named = new Set([...await notes.note(), ...waits.map((x) => `asset:${x.ref}`)]); if (ended.stopped) left -= estimateHigh(JSON.stringify(ended))
+    while (notes.items.length && estimateHigh(JSON.stringify(notes.out(false))) > left) notes.items.pop()
+    let ended: ReturnType<typeof notes.out> = notes.out(false); const named = new Set([...await notes.note(), ...waits.map((x) => `asset:${x.ref}`)]); if (ended.stopped) left -= estimateHigh(JSON.stringify(ended))
     const cardFor = async (v: Row): Promise<Obj> => {
       // A capability that cannot be used now, or failed since, is not named: it would read as advice to use it.
       const reviewedIn = reviewedWith(v)
@@ -486,6 +487,8 @@ const suggest = defineOp<Suggest, unknown>({
       if (own <= left) { left -= own; omitted.shift(); cards.push({ ...card, est_tokens: { total: own + body, body } }) } else dropped.unshift(v)
     }
     reduced ||= dropped.length > 0
+    // Which of their own work it was is said where the cards have left room for it.
+    const extra = estimateHigh(JSON.stringify(notes.out())) - estimateHigh(JSON.stringify(ended)); if (extra > 0 && extra <= left) { ended = notes.out(); left -= extra }
     for (const c of cards) await ctx.audit('asset.suggested', c['ref'], i.explicit ? {} : { automatic: true })
     // Nothing at all: say what stood in the way, or which names are in use, so that the agent does not take it for "there is no method".
     const nothing = async (): Promise<Obj> => {

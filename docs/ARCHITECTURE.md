@@ -92,7 +92,9 @@ the person's own pages (/do) ───────────── browser ses
 13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
     `packages/domain/attention.ts`), and only when there is something to say: in the answer that opens an organization, and
     next to an ordinary lookup or `whoami` at most once in 20 hours for each person and organization (`attention_told`, a time
-    and nothing else). Never a title, an author or a reviewer, nor anything this session may not see; a version somebody has
+    and nothing else). Never a title, an author or a reviewer, nor anything this session may not see. The one exception is a version the person used and must
+    not use any more: it is named, with what was wrong, what holds now and up to three of their own pieces of work with it, by the name they gave each (`byName` in
+    `assets/past-work.ts`), so that an agent sees when one is the work in hand. Those names give way first where there is little room (`shorter`). A version somebody has
     not judged yet is only "to check" for them, whatever others said. The notice comes last and gives way: without room in the
     answer, during a stop of all writes or after an error the lookup answers as if there were nothing. A Companion connecting
     does not use it up. Questions that members left count while this person can do something about them (`questionsHere`); a reply to one's own question is told once, by its id; reports
@@ -178,6 +180,8 @@ the person's own pages (/do) ───────────── browser ses
     A recheck is about exactly the corrections that the person named, as they were shown: `check` is bound to the person, their membership, the use, the issue and the number of its closing,
     and ends in the number of answers so far and in how it stands (a corrected version named, usable, or the issue opened again). What moved on is refused with `refresh`, and nothing is kept. The same words are
     taken for a lost reply only with an earlier choice; with the present one they are a new answer. A client that names none is served only where one correction could ever concern that use.
+    What the person said in the conversation is that word already, so it is kept at once and nobody asks whether to: `looked_how` says so in `my_affected_uses`, and shorter in `list_waiting`, only while
+    something there is still to be looked at, and that silence, a reminder that was seen or the agent's own check is none. How an issue went is another matter: colleagues read it, so its exact words take a yes.
     The stop of a version is a reason of its own (`packages/domain/assets/past-work.ts`, migration 059): every recorded use of a version that was stopped as wrong has a `check` under `uses`, bound to that very stop, and an answer to it is
     never one to a correction, nor the other way round. Whoever stops says whether past work is concerned (`past_work`); otherwise the kind of reason decides, and after a leak or for its rights there is nothing. No keeper sees who used it or how much.
     Versions replaced one after another as `not_affected` count as one content (`concerning`): the stop that ends it as wrong asks about the work made with any of them, and about answers that compared with one of them. A correction of `past_work` is
