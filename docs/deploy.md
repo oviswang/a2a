@@ -180,6 +180,31 @@ bash scripts/check-limits.sh
 - 同意过的人用 A2A Companion 时也一样：本人看过的才算数，计入每天 10 次，也留下记录。没有同意的，照旧。
 - 更新时还开着的对话：客户端如果留着上一版的完整工具列表，又严格核对回答，同事请本人决定一件事时，`send_reply` 的回答可能显示为格式错误，其实已经照办。新开一个对话就好。短列表和 A2A Companion 不会遇到。
 
+更新以后，用 `psql "$MIGRATE_DATABASE_URL"` 执行下面两段。第一段只列出，不改动：更新以前定好从某天起生效（`starts`）、后来又换了内容或日子（`newer`），但到那天仍会生效的版本（`plan`）。更新以后再改的会自动取消原来那一版，以前改的不会。列出来的，请维护人核对后用 `suspend_version` 停用 `plan` 那一版，还没有人用过它，所以没有人会被告知。没有列出任何一行就不用做什么：
+
+```sql
+-- plans put off before the upgrade that would still start
+BEGIN;
+ALTER TABLE asset_versions NO FORCE ROW LEVEL SECURITY;
+SELECT p.org_id, p.asset_id||'@'||p.revision AS plan, p.payload->>'valid_from' AS starts, p.asset_id||'@'||max(n.revision) AS newer FROM asset_versions p
+  JOIN asset_versions n ON n.org_id=p.org_id AND n.asset_id=p.asset_id AND n.revision>p.revision AND n.status='verified'
+WHERE p.kind='knowledge' AND p.status='verified' AND as_start(p.payload->>'valid_from')>now() GROUP BY p.org_id, p.asset_id, p.revision, p.payload ORDER BY 1, 2;
+ROLLBACK;
+```
+
+第二段让后台把每个组织的矛盾各看一遍：其中一条早已换成和另一条一致的新版、旧版服务却还留着的矛盾，就此关闭，不再请人决定。`INSERT` 后面的数字是组织数，再执行一次是 0：
+
+```sql
+-- close contradictions that a later version settled before the upgrade
+BEGIN;
+ALTER TABLE orgs NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE outbox NO FORCE ROW LEVEL SECURITY;
+INSERT INTO outbox(org_id, topic, event_key) SELECT id, 'impact.rebuild', 'contradictions:9.16' FROM orgs ON CONFLICT DO NOTHING;
+ALTER TABLE outbox FORCE ROW LEVEL SECURITY;
+ALTER TABLE orgs FORCE ROW LEVEL SECURITY;
+COMMIT;
+```
+
 回退到旧版：不用退结构，旧版不认识这一列和这张表，价格和规定照旧在网页上确认，已经办好的决定不变。还没有提交的预览，旧版会请本人在网页上确认。只有一种旧版办不对：内容用回过以前的一版，现在又要更新。所以旧版运行以后，用 `psql "$MIGRATE_DATABASE_URL"` 执行下面第一段，结束这种预览，重新准备就行。一起退回 `8d46f07` 时，还要执行 9.15 的那一段。表里有记录时，`down` 会拒绝执行，因为删掉以后就看不出哪些决定是在对话里同意的。回退期间本人在旧版页面上只看得到“留下方法”和“答复”两样；关闭过的，新版不知道另外两样（问同事、价格和规定）也该关闭。所以**再升级时，新版开始服务以前**，执行下面第二段。
 
 ```sql

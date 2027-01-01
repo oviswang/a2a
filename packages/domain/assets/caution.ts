@@ -5,6 +5,7 @@ import { beijing, formatRef } from '#core/util.ts'
 import { accessParams, requiredLinks, type Closure, type Node, type RequiredLinks } from '../access.ts'
 import { NODES, nodeParams, nodeRef } from '../capabilities/graph.ts'
 import { contested, contestedAmong, SAID, stoppedAll } from '../capabilities/state.ts'
+import { opposedAgain } from './facts.ts'
 
 /** SQL: `v` was stopped before the day from which it was to hold: nobody ever went by it, whatever else was said of it after that day. One that came back since counts from its last stop. */
 export const NEVER_BEGAN = (v: string): string => `coalesce(${v}.kind='knowledge' AND (SELECT CASE WHEN EXISTS (SELECT 1 FROM restorations t WHERE t.org_id=${v}.org_id AND t.asset_id=${v}.asset_id AND t.revision=${v}.revision) THEN max(y.at) ELSE min(y.at) END FROM version_stops y WHERE y.org_id=${v}.org_id AND y.asset_id=${v}.asset_id AND y.revision=${v}.revision)<as_start(${v}.payload->>'valid_from'),false)`
@@ -59,7 +60,7 @@ export function setAside(v: Row, doubt: Aside | undefined): Aside | null {
 
 export const newerStopped = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !!(await ctx.tx.one(`SELECT ${NEWER_STOPPED} AS newer_stopped FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), n.id, n.revision]))?.['newer_stopped']
 /** Whether an asset that this person can use may be used for new work. */
-export const offered = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !await newerStopped(ctx, n) && !(await suspect(ctx, [n])).length
+export const offered = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !await newerStopped(ctx, n) && !(await suspect(ctx, [n])).length && !(await opposedAgain(ctx, [formatRef(n.id, n.revision)])).size
 /** Of these capability versions, by nodeRef, the ones that something was found against, in them or in what they require. */
 export async function contestedWithin(ctx: Ctx, nodes: Node[], envId: string | null): Promise<Set<string>> {
   const links = await requiredLinks(ctx, nodes), found = await contestedAmong(ctx.tx, links.reach(nodes), envId)

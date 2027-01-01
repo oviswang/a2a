@@ -241,7 +241,9 @@ async function inTalk(ctx: Ctx, i: Suspend, v: Version): Promise<Before | undefi
   if (UNTOLD.includes(i.reason) || !isKeeper(ctx) || v['scope'] !== 'org' || !KINDS_CONFIRMED.has(v['kind']) && !(v['first_use_at'] && !v['confirmed_by']) || await marked(ctx, v['asset_id'])) return undefined
   const other = await otherPast(ctx, i, v), why = i.why === undefined ? undefined : oneLine(ctx, i.why)
   if (other) return other.mine ? undefined : { bound: ['past', i.ref, v['digest'], (await lastStop(ctx, v['asset_id'], v['revision']))!.id], preview: { 已经停用的: shownAs(v['kind'], readHere(ctx, v), i.ref), ...(other.why ? { 告诉同事: other.why } : {}), 原来说的: other.was ? PAST_WORDS[other.was] : NOT_SAID, 改为: PAST_WORDS[other.past] } }
-  if (i.go_back_to === undefined || !['verified', 'suspended'].includes(v['status']) || ownOrdinary(ctx, v) && !v['confirmed_by']) return undefined
+  // One that was chosen over another may still wait to hold itself.
+  const waits = v['status'] === 'candidate' && i.go_back_to !== undefined && fixedRef(i.go_back_to).id !== v['asset_id']
+  if (i.go_back_to === undefined || !waits && !['verified', 'suspended'].includes(v['status']) || ownOrdinary(ctx, v) && !v['confirmed_by']) return undefined
   const b = await wouldReturn(ctx, v, i.go_back_to), past = pastOf(i.reason, i.past_work); if (!b) return undefined
   // Of another asset its own terms come back with it; of the same one they may not change.
   const others = b['asset_id'] !== v['asset_id']; if (await onlyOnPage(ctx, b as never, others ? b : v)) return undefined
@@ -249,6 +251,7 @@ async function inTalk(ctx: Ctx, i: Suspend, v: Version): Promise<Before | undefi
   const bound = ['back', v['digest'], v['status'], b['digest'], b['status'], i.reason]
   // Nobody could use it yet, so nothing starts, nothing ends and there is no work made with it: what holds goes on.
   if (later && !ended) return { bound, preview: { 现在用的: back, 原来打算换成: shownAs(v['kind'], now, i.ref), 原来打算从哪天起: later, ...differs, ...(why ? { 记下的原因: why } : {}), 同意以后: CALLED_OFF } }
+  if (waits) return { bound, preview: { 原来打算换成: shownAs(v['kind'], now, i.ref), 用回: back, ...differs, ...(why ? { 记下的原因: why } : {}), 什么时候能用: fromWhen(null, true) } }
   return { bound, preview: { ...(ended ? { 已经停用的: shownAs(v['kind'], now, i.ref) } : { 现在用的: shownAs(v['kind'], now, i.ref) }), 用回: back, ...differs, ...(ended || others ? {} : { 停用原因: STOP_REASONS[i.reason]! }), ...(why ? { 告诉同事: why } : {}), 什么时候能用: fromWhen(null, true), ...(ended ? {} : { 以前的工作: past ? PAST_WORDS[past] : NOT_SAID, 说明: '已经拿到的副本收不回来。' }) } }
 }
 const CALLED_OFF = '原来定好的改动取消，现在用的继续用。', CALLED_OFF_PAGE = '它还没有开始生效。确认后，这次改动取消，现在用的继续用。', ENDED_ALREADY = '这个版本已经停用。确认后，大家重新使用恢复的旧版本。', OPENS_MORE = '恢复的旧版本对更多人开放，能看到它的人会比现在多。'
@@ -282,8 +285,8 @@ const suspend = defineOp<Suspend, unknown>({
     if (talked) await holdYes(ctx)
     await lockGraph(ctx)
     const v = await assetVersion(ctx, id, revision, 'can_see'); if (!mayStop(ctx, v)) return fail('FORBIDDEN', NOT_YOURS)
-    const other = i.go_back_to !== undefined && fixedRef(i.go_back_to).id !== id, later = i.go_back_to !== undefined && !other && !!startsOn(ctx, v['kind'], v['payload']), x = talked && !await isBack(ctx, v, i.go_back_to) ? await inTalk(ctx, i, v) : undefined, asks = x && await askOrGoOn(ctx, STEP, i, x, doUrl(ctx.env, `version/${i.ref}`)); if (asks) return asks
-    /** With what is said about finished work now, whatever was asked for. */
+    const other = i.go_back_to !== undefined && fixedRef(i.go_back_to).id !== id, later = other ? v['status'] === 'candidate' : i.go_back_to !== undefined && !!startsOn(ctx, v['kind'], v['payload']), x = talked && !await isBack(ctx, v, i.go_back_to) ? await inTalk(ctx, i, v) : undefined, asks = x && await askOrGoOn(ctx, STEP, i, x, doUrl(ctx.env, `version/${i.ref}`)); if (asks) return asks
+    /** With what is said about finished work now, whatever was asked for. `later`: nobody worked by it, so there is none. */
     const stopped = async () => { const past = later ? null : (await lastStop(ctx, id, revision))?.past; return { ref: i.ref, status: 'suspended', ...(past ? { past_work: PAST_WORDS[past] } : {}), note: COPIES_REMAIN } }
     /** Nobody has one now, and the person may not know that an earlier one can come back. */
     const alone = async () => { const ref = isKeeper(ctx) && !UNTOLD.includes(i.reason) && i.past_work === undefined ? await undoOf(ctx, i.ref, true) : null; return ref && await holdsNow(ctx, await assetVersion(ctx, id, revision, 'can_see')).then((x) => x['revision'] === revision) ? { next: NONE_NOW(ref) } : {} }

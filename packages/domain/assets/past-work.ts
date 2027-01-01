@@ -32,7 +32,7 @@ export interface Concern { revision: number; stop: string; at: Date; why?: strin
 /**
  * Of these versions, those whose finished work may need another look, by ref. Whether it does was said by whoever stopped it, or follows from why.
  * Where only the wording changed, the version that took over has the same content: once that one is stopped as wrong, the work made before the change of wording is as wrong. So this goes on along such changes.
- * One that ended only because people went by another one (`other`, see settleBefore) said something else, so what is wrong with that other one is no matter of the work made before.
+ * One that ended only because people went by another one (`other`, see endPlans) said something else, so what is wrong with that other one is no matter of the work made before.
  * Nothing after a leak or for its rights, and nothing where this person lost one of the two versions.
  */
 export async function concerning(ctx: Ctx, refs: string[]): Promise<Map<string, Concern>> {

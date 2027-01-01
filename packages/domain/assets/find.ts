@@ -15,6 +15,7 @@ import { confirmedAs } from './confirmed.ts'
 import { HELD, NEW_METHOD, PROVEN } from './first-use.ts'
 import { holdsNow, stoppedHere, undoOf } from './stop.ts'
 import { refReadable } from './checks.ts'
+import { opposedAgain } from './facts.ts'
 import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
 import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standard.ts'
 import { LIMITS } from '../business/batches.ts'
@@ -252,7 +253,7 @@ const LACKING = 'requirement_unavailable'
 /** A newer version fit to be offered, with the names of the fields that differ. Never switches anything. */
 async function newerThan(ctx: Ctx, v: Row, shown?: (v: Row) => Obj): Promise<{ ref: string; changed_fields: string[] } | null> {
   const newer = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.payload, v.applicability, d.details FROM ${READABLE} WHERE a.usable AND v.asset_id=$4 AND v.revision>$5 ORDER BY v.revision DESC`, [...accessParams(ctx), v['asset_id'], v['revision']])
-  const short = await lacking(ctx, newer.map(idOf)), doubted = await doubtful(ctx, newer.map(idOf)), n = newer.find((x) => !short.has(refOf(x)) && !doubted.has(refOf(x)))
+  const short = await lacking(ctx, newer.map(idOf)), doubted = await doubtful(ctx, newer.map(idOf)), again = await opposedAgain(ctx, newer.map(refOf)), n = newer.find((x) => !short.has(refOf(x)) && !doubted.has(refOf(x)) && !again.has(refOf(x)))
   const body = shown ?? bodyOf
   return n ? { ref: refOf(n), changed_fields: differences({ ...body(v), title: v['title'], applicability: v['applicability'] }, { ...body(n), title: n['title'], applicability: n['applicability'] }).map((d) => d.field) } : null
 }
@@ -285,13 +286,13 @@ export const otherwise = (kind: string, before: Obj, after: Obj): ReturnType<typ
 /** Whether a version that this person may read may also be used now, by itself and with what it requires, and in words why not: never which part, nor what is wrong with it. `v` with newer_stopped. */
 async function fitness(ctx: Ctx, v: Version) {
   const short = v.access.usable && (await lacking(ctx, [idOf(v)])).size > 0, held = short && !!(await onHold(ctx, [await requiredClosure(ctx, { type: 'asset', ...idOf(v) })]))[0]
-  const aside = setAside({ ...v, reason: v.access.reason }, v.access.usable && (!short || held) ? (await doubtful(ctx, [idOf(v)])).get(refOf(v)) : undefined) ?? (held ? RULE_DISPUTED : null)
+  const aside = setAside({ ...v, reason: v.access.reason }, v.access.usable && (!short || held) ? (await doubtful(ctx, [idOf(v)])).get(refOf(v)) : undefined) ?? (held || v['kind'] === 'knowledge' && v.access.usable && (await opposedAgain(ctx, [refOf(v)])).size ? RULE_DISPUTED : null)
   return { short, aside, usable: v.access.usable && !short && !aside, why: v['status'] === 'suspended' ? (await stoppedFor(ctx, [{ type: 'asset', ...idOf(v) }])).get(`asset:${refOf(v)}`) ?? NO_LONGER : v.access.reason === 'held' ? HELD : aside?.notice ?? '这个版本目前不建议使用，请先联系维护人。' }
 }
 /** For a page that only names an approved version: whether it may be used now, and whether this person can open it. */
-export async function standsNow(ctx: Ctx, ref: string): Promise<{ status: string; usable: boolean; opens: boolean; first?: true }> {
-  const { id, revision } = fixedRef(ref), v = await assetVersion(ctx, id, revision, 'can_see')
-  return { status: v['status'], usable: v['status'] !== 'verified' || (await fitness(ctx, { ...v, newer_stopped: await newerStopped(ctx, { id, revision }) } as Version)).usable, opens: v.access.can_read || catalogueOnly(v.access), ...(v['first_use_at'] ? { first: true as const } : {}) }
+export async function standsNow(ctx: Ctx, ref: string): Promise<{ status: string; usable: boolean; /** Why not, in words. */ why?: string; opens: boolean; first?: true }> {
+  const { id, revision } = fixedRef(ref), v = await assetVersion(ctx, id, revision, 'can_see'), now = v['status'] === 'verified' ? await fitness(ctx, { ...v, newer_stopped: await newerStopped(ctx, { id, revision }) } as Version) : undefined
+  return { status: v['status'], usable: now?.usable ?? true, ...(now && !now.usable ? { why: now.why } : {}), opens: v.access.can_read || catalogueOnly(v.access), ...(v['first_use_at'] ? { first: true as const } : {}) }
 }
 /** Instead of NOT_FOUND for a version that this person can read and only not use: what get_version says of it. Whoever may not read it learns nothing, nor does anybody of a candidate, which somebody may still have to judge. */
 export async function sayWhyNot<T>(ctx: Ctx, n: Node, find: Promise<T>): Promise<T> {
@@ -573,6 +574,7 @@ function lineOf(v: Row, i: Conditions, spoken: Against | null): string {
 async function settle(ctx: Ctx, rows: Row[], i: Conditions): Promise<{ closures: Map<string, Closure>; doubted: Map<string, Aside>; sound: (v: Row) => boolean; listed: (v: Row) => boolean }> {
   const nodeOf = (v: Row): Node => ({ type: 'asset', ...idOf(v) }), needy = await needing(ctx, rows.map(idOf)), start = rows.filter((v) => needy.has(refOf(v))), links = await requiredLinks(ctx, start.map(nodeOf))
   const found = await closuresOf(ctx, start.map(nodeOf), links, await accessTo(ctx, links.reach(start.map(nodeOf)))), closures = new Map(start.map((v, n) => [refOf(v), found[n]!])), doubted = await doubtful(ctx, rows.map(idOf), i.env_id ?? null, links)
+  for (const ref of await opposedAgain(ctx, rows.filter((v) => v['kind'] === 'knowledge').map(refOf))) doubted.set(ref, RULE_DISPUTED)
   const partsOf = (v: Row) => closures.get(refOf(v))?.assets ?? [idOf(v)], refused = i.purpose === undefined ? new Set() : await refusing(ctx, [...new Map(rows.flatMap(partsOf).map((n) => [formatRef(n.id, n.revision), n])).values()], i.purpose)
   const fine = (v: Row) => closures.get(refOf(v))?.available !== false && !doubted.has(refOf(v)), willing = (v: Row) => !partsOf(v).some((n) => refused.has(formatRef(n.id, n.revision)))
   return { closures, doubted, sound: (v) => fine(v) && willing(v), listed: (v) => fine(v) && (v['holds'] === false || willing(v)) }

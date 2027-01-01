@@ -295,7 +295,12 @@ function around(s: string, among = holes): Said | undefined {
   for (const { re, parts, ours } of among) { const found = re.exec(s); if (found) return new Said(parts, ours.map((x, i) => (x ? inARow(found[i + 1]!) ?? saying(found[i + 1]!) : found[i + 1]!))) }
   return undefined
 }
-export const saying = (s: string): Said => { const known = own(SAYS, s); return known !== undefined ? whole(known) : around(s) ?? asItIs(s) }
+/** Two texts of ours, one after the other, the first one ending with its sentence. */
+const inSentences = (s: string): Said | undefined => {
+  for (const { index } of s.matchAll(/。(?=.)/g)) { const [a, b] = [s.slice(0, index + 1), s.slice(index + 1)].map((x) => own(SAYS, x)); if (a !== undefined && b !== undefined) return e`${whole(a)} ${whole(b)}` }
+  return undefined
+}
+export const saying = (s: string): Said => { const known = own(SAYS, s); return known !== undefined ? whole(known) : inSentences(s) ?? around(s) ?? asItIs(s) }
 export const say = (s: string): string => plain(saying(s))
 /** One whole sentence of ours. A single word or a mere form, such as "a: b", could be somebody's own. */
 export const sentenceOf = (s: string): Said | undefined => {

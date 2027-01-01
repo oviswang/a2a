@@ -12,11 +12,11 @@ import { runsUnasked } from '#contracts/content-checks.mjs'
 import { assetVersion, isKeeper, maintains } from '../access.ts'
 import { lockGraph } from '../capabilities/graph.ts'
 import { confirmedAs } from './confirmed.ts'
-import { keeperConfirms, NEW_METHOD, startUse, usedFirst } from './first-use.ts'
-import { input, REF, bodyFor, refOf } from './common.ts'
+import { keeperConfirms, NEW_METHOD, PROVEN, startUse, usedFirst } from './first-use.ts'
+import { input, REF, bodyFor, refOf, type Obj } from './common.ts'
 import { movedOn } from './accept.ts'
-import { endAgainst, onlyAgainst, takesPlaceOf, type Against } from './conflicts.ts'
-import { otherwise } from './find.ts'
+import { endAgainst, onlyAgainst, OVER, replacedAmong, takesPlaceOf, type Against } from './conflicts.ts'
+import { otherwise, standsNow } from './find.ts'
 import { askOrGoOn, digestNow, holdYes, noteYes, onlyOnPage, SAID, shownAs, talks, type Before, type OnPage, type Said } from './in-chat.ts'
 import { readiness } from './share.ts'
 import { fromWhen, holdsNow, holdsToday, inForce, startsOn, stopVersion, TAKE_BACK, tookPlace, undoOf } from './stop.ts'
@@ -116,6 +116,16 @@ export async function startInChat(ctx: Ctx, submission: string): Promise<{ input
 
 export interface IfNo { run: string; input: Record<string, string | number> }
 interface Start extends Said { ref?: string; submission_id?: string }
+const IN_USE = '同事现在就能用。它标为新方法，还没有经过验证。'
+/** Where somebody put it in force before, perhaps the same person: what holds of it now, for whoever could have done that. Undefined: it still waits, or it is not for them. */
+async function already(ctx: Ctx, i: Start): Promise<Obj | undefined> {
+  const s = i.submission_id ? await ctx.tx.one(`SELECT asset_id||'@'||result_revision AS ref FROM submissions WHERE org_id=app_org() AND submission_id=$1 AND status='accepted' AND (submitter_id=$2 OR $3)`, [i.submission_id, ctx.user.id, isKeeper(ctx)]) : undefined, ref = s?.['ref'] as string | undefined ?? i.ref, at = ref ? parseRef(ref) : null
+  const v = at && await assetVersion(ctx, at.id, at.revision, 'can_see').catch(() => undefined); if (!v || !['verified', 'suspended'].includes(v['status'])) return undefined
+  if (v['status'] === 'suspended' || (await replacedAmong(ctx, [ref!])).size) return fail('CONFLICT', OVER)
+  if (!v['first_use_at']) return fail('CONFLICT', '已批准。')
+  const { usable, why } = await standsNow(ctx, ref!), confirmed = !!v['confirmed_by'], seen = confirmed ? confirmedAs(v['confirmed_by'] === v['author_id']) : v['proven_at'] ? PROVEN : undefined; if (!usable && (v['held_at'] || startsOn(ctx, v['kind'], v['payload']) === null)) return fail('CONFLICT', why!)
+  return { ref, status: 'in_use', confirmed, ...(seen ? await inForce(ctx, ref!, seen) : { notice: IN_USE }) }
+}
 const pageOf = (i: Record<string, unknown>): string => (parseRef(String(i['ref'])) ? `version/${i['ref']}` : typeof i['submission_id'] === 'string' && /^\w{1,80}$/.test(i['submission_id']) ? `proposal/${i['submission_id']}` : '')
 const start = defineOp<Start, unknown>({
   name: STEP, title: '把还在等的用起来', scope: 'org', write: true, sensitive: true, byYes: true, nothingDone: ['yes_in_chat'], page: pageOf,
@@ -129,7 +139,8 @@ const start = defineOp<Start, unknown>({
     await lockGraph(ctx)
     await refuseWhenPaused(ctx.tx, ctx.org.id)      // an owner may have done that while this waited
     if (at) await assetVersion(ctx, at.id, at.revision, 'can_see')
-    const x = await look(ctx, at ?? { submission: i.submission_id! }, true) ?? await no(), { s, confirmed, own, against } = x, stops = x.stops ?? (against && { ref: refOf(against.v), why: '' })
+    const x = await look(ctx, at ?? { submission: i.submission_id! }, true); if (!x) return await already(ctx, i) ?? await no()
+    const { s, confirmed, own, against } = x, stops = x.stops ?? (against && { ref: refOf(against.v), why: '' })
     // Only an agent whose person agreed to that gets here without a trusted session, see core/execute.ts.
     if (inChat && x.page) return fail('CONFIRMATION_REQUIRED', LOOK_THERE[x.page], { page })
     const asks = inChat && await askOrGoOn(ctx, STEP, i, x, page); if (asks) return asks
@@ -139,7 +150,7 @@ const start = defineOp<Start, unknown>({
     else if (stops && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [s!['asset_id'], parseRef(stops.ref)!.revision])) await stopVersion(ctx, s!['asset_id'], parseRef(stops.ref)!.revision, 'wrong_content', { why: stops.why, past_work: stops.past_work, swapped: true })
     await tookPlace(ctx, parseRef(ref)!.id, parseRef(ref)!.revision)
     if (inChat) await noteYes(ctx, 'started', ref, against?.ends ?? (stops ? [stops.ref] : []))
-    return { ref, status: 'in_use', confirmed, ...(confirmed ? await inForce(ctx, ref, confirmedAs(own)) : { notice: '同事现在就能用。它标为新方法，还没有经过验证。' }), ...(inChat ? { ...(stops ? { stopped: stops.ref } : {}), next: confirmed ? TAKE_BACK(against ? refOf(against.v) : await undoOf(ctx, ref)) : own ? '不想让同事再用它，本人随时说一声就行：用 suspend_version 停用它。' : STOP_THEIRS } : {}) }
+    return { ref, status: 'in_use', confirmed, ...(confirmed ? await inForce(ctx, ref, confirmedAs(own)) : { notice: IN_USE }), ...(inChat ? { ...(stops ? { stopped: stops.ref } : {}), next: confirmed ? TAKE_BACK(against ? refOf(against.v) : await undoOf(ctx, ref)) : own ? '不想让同事再用它，本人随时说一声就行：用 suspend_version 停用它。' : STOP_THEIRS } : {}) }
   },
 })
 export const startOps: Op[] = [start]

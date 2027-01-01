@@ -2,7 +2,7 @@ import { defineOp, type Ctx, type Op, type Permission } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { formatRef, pageOf, parseRef } from '#core/util.ts'
 import { accessParams, outdated, type Node } from '#domain/access.ts'
-import { openConflictIssues } from '#domain/assets/conflicts.ts'
+import { openConflictIssues, settleOver } from '#domain/assets/conflicts.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { approveVersion, previewApproval, type ApproveInput } from '#domain/capabilities/approve.ts'
 import { applyDefault, previewDefault, quarantine, type DefaultInput } from '#domain/capabilities/defaults.ts'
@@ -230,4 +230,4 @@ const listDueReviews = defineOp<Record<string, never>, unknown>({
 })
 
 export const capabilityOps: Op[] = [createCapability, publishVersion, getCapability, linkAssets, listAffected, recordReview, adjudicate, markLeaked, approve, setDefault, quarantineDefault, listDueReviews]
-export const capabilityJobs: Record<string, JobHandler> = { 'impact.rebuild': rebuildImpact }
+export const capabilityJobs: Record<string, JobHandler> = { 'impact.rebuild': async (job) => { await settleOver(job); await rebuildImpact(job) } }

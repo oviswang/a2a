@@ -14,7 +14,7 @@ import { accept } from './accept.ts'
 import { refuseUnsafe } from './checks.ts'
 import { fixedRef, input, REF } from './common.ts'
 import { confirmedAs } from './confirmed.ts'
-import { contradicting } from './conflicts.ts'
+import { contradicting } from './facts.ts'
 import { STOPPED_BY } from './stop.ts'
 
 /** Ways of working and what happened with them. What an organization holds to, such as facts, standards, decisions, results and rights, is for a person to approve. */
