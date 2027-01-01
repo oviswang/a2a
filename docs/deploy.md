@@ -238,7 +238,7 @@ ALTER TABLE submissions NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE asset_versions NO FORCE ROW LEVEL SECURITY;
 SELECT s.org_id, o.asset_id||'@'||o.revision AS old, n.asset_id||'@'||n.revision AS new, s.content->'stops_base'->>'why' AS why FROM submissions s
   JOIN asset_versions n ON n.org_id=s.org_id AND n.asset_id=s.asset_id AND n.revision=s.result_revision AND n.status='verified'
-  JOIN asset_versions o ON o.org_id=n.org_id AND o.asset_id=n.asset_id AND o.revision=s.base_revision AND o.status='verified'
+  JOIN asset_versions o ON o.org_id=n.org_id AND o.asset_id=n.asset_id AND o.revision=coalesce((s.content->'stops_base'->>'of')::int, s.base_revision) AND o.status='verified'
 WHERE s.status='accepted' AND s.content->'stops_base' IS NOT NULL ORDER BY 1, 2;
 ROLLBACK;
 ```
