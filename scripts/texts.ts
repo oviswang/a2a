@@ -144,7 +144,7 @@ export function check(tag: Tag, file: Record<string, Entry>): { wrong: string[];
       if ((tag === 'ar' || tag === 'ur') && /^[^\p{L}\u200e\u200f]*(?![\p{scx=Arab}])\p{L}/u.test(text.replace(/\{\d+\}/g, ''))) say(key, `begins with another script, so put U+200F in front of "${text}"`)
       for (const [, name] of key.matchAll(/“([^”{}]+)”/g)) { const own = file[name!]; if (own !== undefined && needs.has(name!) && !text.includes(forms(own)[0]!)) say(key, `the button is called "${forms(own)[0]}", not so in "${text}"`) }
     }
-    if (entry === key && /\p{L}{2}/u.test(key.replace(/\{\d+\}/g, '')) && !SAME.has(key) && !ALIKE[tag]?.includes(key)) say(key, 'not translated')
+    if (entry === key && /\p{L}{2}/u.test(key.replace(/\{\d+\}|UTC\+8/g, '')) && !SAME.has(key) && !ALIKE[tag]?.includes(key)) say(key, 'not translated')
   }
   return { wrong, missing: [...needs.keys()].filter((k) => file[k] === undefined) }
 }

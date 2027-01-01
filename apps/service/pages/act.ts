@@ -191,7 +191,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   }
 
   // ── What waits ────────────────────────────────────────────────────────────────────────────
-  const FIRST_FEW = 50, LATELY = { answered: ['答复了问题', 'answered a question'], asked_back: ['追问了问题', 'asked back'], returned: ['退回了提案', 'sent a proposal back'], kept: ['留下了方法', 'kept a method'], handed_in: ['交给了负责人决定', 'handed something in to be decided'], promised: ['答复了同事', 'answered a colleague'], requested: ['请同事决定', 'asked a colleague'], started: ['让一份内容开始使用', 'put something in use'], settled: ['在两份说法里留下了一份', 'chose which of two stays'], went_back: ['用回了旧版本', 'went back to an earlier version'], past_work: ['改了以前的工作要不要回头看', 'corrected what holds for earlier work'] } as const
+  const FIRST_FEW = 50, LATELY = { answered: ['答复了问题', 'answered a question'], asked_back: ['追问了问题', 'asked back'], returned: ['退回了提案', 'sent a proposal back'], kept: ['留下了方法', 'kept a method'], handed_in: ['交给了负责人决定', 'handed something in to be decided'], promised: ['答复了同事', 'answered a colleague'], requested: ['请同事决定', 'asked a colleague'], started: ['让一份内容开始使用', 'put something in use'], settled: ['在两份说法里留下了一份', 'chose which of two stays'], went_back: ['用回了旧版本', 'went back to an earlier version'], past_work: ['改了以前的工作要不要回头看', 'corrected whether earlier work has to be looked at again'] } as const
   /** One thing that waits. `act`: what its button says while it is the first of all. */
   interface Thing { href: string; title: Text; note: Text; act: string; facts?: Html }
   r.get(['/do', '/do/all/:org'], signedIn(async (req, res, me) => {
