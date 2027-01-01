@@ -203,6 +203,23 @@ export function shared(a: string, b: string): number {
 /** SQL: the numbers, from 0, of the terms that stand in `body`. Letters only count where a word begins; elsewhere nobody writes where that is. */
 export const FOUND = (body: string, texts: string, words: string): string => `ARRAY(SELECT (n-1)::int FROM unnest(${texts}::text[],${words}::bool[]) WITH ORDINALITY AS q(t,word,n)
   WHERE strpos(${body},t)>0 AND (NOT word OR strpos(${body},' '||t)>0 OR ${body} ~ ('(?<![a-z0-9\\u0370-\\u045f])'||replace(t,'.','\\.'))))`
+/** The same of a text that is here, folded: where a term stands. */
+const BEFORE = /[a-z0-9\u0370-\u045f]/
+function* places(body: string, { text, word }: Term): Generator<number> { for (let at = body.indexOf(text); at >= 0; at = body.indexOf(text, at + 1)) if (!word || !at || !BEFORE.test(body[at - 1]!)) yield at }
+/**
+ * Of a whole table or long text, folded, the terms that stand together in it: in one row with the headings of the columns, or in one paragraph with the heading over it, whichever holds most.
+ * A handbook has the words of almost any question somewhere, and words from five of its sections are no answer to one.
+ */
+export function foundTogether(body: string, table: boolean, terms: Term[]): number[] {
+  const from: number[] = [], under: number[] = [], part = (at: number, head: number): void => { from.push(at); under.push(head) }      // where each part begins, and the one that is the heading over it
+  if (table) for (const m of body.matchAll(/(?:"[^"]*"|[^"\n])+/g)) part(m.index, 0)
+  else { let at = 0, head = -1, fresh = true; for (const line of body.split('\n')) { const heading = /^#{1,6}\s/.test(line); if (heading) part(at, head = from.length); else if (fresh && line.trim()) part(at, head); fresh = heading || !line.trim(); at += line.length + 1 } }
+  const has = new Map<number, Set<number>>()
+  for (const [n, t] of terms.entries()) { let p = 0; for (const at of places(body, t)) { while (from[p + 1]! <= at) p++; has.get(p)?.add(n) ?? has.set(p, new Set([n])) } }
+  let most = 0, best = -1
+  for (const [p, own] of has) { let sum = 0; for (const n of own) sum += terms[n]!.weight; for (const n of has.get(under[p]!) ?? []) if (!own.has(n)) sum += terms[n]!.weight; if (sum > most) { most = sum; best = p } }
+  return [...new Set([...has.get(best) ?? [], ...has.get(under[best]!) ?? []])]
+}
 
 export interface Hit { /** In the title or the name of the kind of work. */ head: number[]; /** In the search words. */ words?: number[]; body: number[] }
 /** A match in the body alone says less than one in what the method is called. The search words stand between: whoever puts the names of other methods there does not pass them. */

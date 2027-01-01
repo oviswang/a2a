@@ -32,6 +32,8 @@ const ASKS_NOW = lines('assign_maintainer', '.type may be missing', '.id may be 
 /** Since ordinary methods work before anybody approved them. The everyday list has no output schemas, so only clients that keep the full list and check it hold these. */
 const FIRST_USE = [...lines('commit_share', '.status may be "in_use"', '.status may be "proven"'), ...['get_version .evidence_level', 'search_assets .items[].evidence_level'].flatMap((k) => ['new_unproven', 'confirmed_by_keeper', 'proven_by_use'].map((x) => `${k} may be "${x}"`)),
   ...lines('prepare_share', '.status may be "yes_in_chat"'), ...lines('propose_change', '.status may be "yes_in_chat"', '.confirm_url may be missing')]
+/** The same of the parts of a capability: answered since then, and told only now. */
+const PARTS_IN_USE = ['method', 'evidence', 'optional'].flatMap((k) => ['New, not yet verified', 'Confirmed by whoever looks after it', 'Proven by use'].map((s) => `get_capability .items[].${k}[].evidence_level may be "${s}"`))
 /** These end something for good and ask the person since then. */
 const ASKS_FIRST = [...lines('suspend_version', '.status may be "confirmation_required"', '.ref may be missing'), ...lines('set_connector_state', '.status may be "confirmation_required"', '.connector_id may be missing'), ...lines('mark_contamination', '.arm may be missing', '.contaminated may be missing', '.opportunity_id may be missing')]
 /** The same for a question to the maintainers. */
@@ -59,9 +61,9 @@ const REMAINS: Record<string, string[]> = {
     // Not in such a conversation: with the kind alone, which the old list does not allow, or with use_id. And only for sessions of the Companion, which hands on no descriptions to the client.
     ...lines('prepare_share', ...['status', 'intent_id', 'confirm_url', 'digest', 'expires_at', 'org', 'preview', 'target_org_id', 'asset_id', 'base_revision', 'ready_for_review', 'superseded_confirmations'].map((k) => `.${k} may be missing`)), ...OLD_WORK,
     ...lines('record_review', '.counts_as may be "Independent review"', '.counts_as may be "Supporting opinion"'), 'record_adaptation_decision .downgraded_because[] may be "rubric_unfit"',
-    'discover_candidates .suggestion.fields.payload may be object', ...ASKS_NOW, ...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT, ...RECEIPT, ...TABLE_FILE,
+    'discover_candidates .suggestion.fields.payload may be object', ...ASKS_NOW, ...FIRST_USE, ...PARTS_IN_USE, ...ASKS_FIRST, ...RULES_IN_CHAT, ...RECEIPT, ...TABLE_FILE,
   ],
-  '12f5421.json': [...LATER_STATE, ...NOT_TOLD, ...OLD_WORK, ...ASKS_NOW, ...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT, 'prepare_share .confirm_url may be missing', ...AT_ONCE, ...LEFT_OUT, ...SAME_SHEET, ...TABLE_FILE],
+  '12f5421.json': [...LATER_STATE, ...NOT_TOLD, ...OLD_WORK, ...ASKS_NOW, ...FIRST_USE, ...PARTS_IN_USE, ...ASKS_FIRST, ...RULES_IN_CHAT, 'prepare_share .confirm_url may be missing', ...AT_ONCE, ...LEFT_OUT, ...SAME_SHEET, ...TABLE_FILE],
   // That one knew the shorter answers of these two already.
   '319c800.json': [...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT].filter((x) => !['resolve_conflict .suspended may be missing', 'resolve_conflict .usable may be missing', 'prepare_share .status may be "yes_in_chat"', 'mark_contamination .arm may be missing', 'mark_contamination .contaminated may be missing'].includes(x)).concat('prepare_share .kind may be missing', QUESTION_IN_CHAT, SAME_SHEET, TABLE_FILE),
 }

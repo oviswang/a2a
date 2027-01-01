@@ -2,6 +2,7 @@ import { defineOp, type Ctx, type Op, type Permission } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { formatRef, pageOf, parseRef } from '#core/util.ts'
 import { accessParams, outdated, type Node } from '#domain/access.ts'
+import { refuseWhole } from '#domain/assets/common.ts'
 import { openConflictIssues, settleOver } from '#domain/assets/conflicts.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { approveVersion, previewApproval, type ApproveInput } from '#domain/capabilities/approve.ts'
@@ -109,6 +110,7 @@ const linkAssets = defineOp<LinkInput, unknown>({
     await lockGraph(ctx)
     const from = await visibleNode(ctx, src), to = await visibleNode(ctx, dst)
     await requireMaintainer(ctx, src.type === 'asset' ? 'asset' : 'capability', src.type === 'delivery' ? from['capability_id'] : src.id)
+    if (i.relation === 'contradicted_by') refuseWhole(ctx, from, to)
     const link_id = await addLink(ctx, { src, dst, relation: i.relation, requirement: i.requirement, scope: i.scope, basis: i.basis, validUntil: i.valid_until })
     // Checked last so that a loop is reported as a loop. The transaction undoes the insert.
     if (i.requirement === 'required' && ['verified', 'retired'].includes(from['status'])) return fail('PRECONDITION', '已验证的版本不能再增加必要资料，请发布新版本。')

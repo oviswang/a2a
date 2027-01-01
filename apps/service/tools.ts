@@ -68,11 +68,14 @@ const helper = (name: string, title: string, reads: boolean, description: string
 })
 /** Neither listed nor found while KEEP_DOCUMENTS is off. Called by name all the same, the first says that it is off. What is there can still be erased, as it can still be read: by name, and on its page. */
 const DOCUMENTS: ReadonlySet<string> = new Set(['keep_document', 'erase_document'])
+/** What an answer may hold of them, and not told either then: the one that is read, and those found with what to do with them. */
+const OF_THEM: Record<string, readonly string[]> = { document: ['document'], documents: ['documents', 'more_documents', 'how'] }
 /** Nor does what an answer may hold speak of them then, nor the step that an agent can fill in. Filled in all the same, it is taken. */
 const unnamed = (t: Tool): Tool => {
   const { step, ref: _r, ...others } = (t.inputSchema.properties ?? {}) as { step?: { enum?: string[] }; ref?: unknown }
   if (t.name === PREPARED_STEP) return { ...t, inputSchema: { ...t.inputSchema, properties: { step: { ...step, enum: step!.enum!.filter((x) => !DOCUMENTS.has(x)) }, ...others } } }
-  const data = t.outputSchema?.properties?.['data'] as { properties?: Record<string, unknown> } | undefined; if (!data?.properties?.['document']) return t; const { document: _, ...properties } = data.properties; return { ...t, outputSchema: { ...t.outputSchema!, properties: { ...t.outputSchema!.properties, data: { ...data, properties } } } }
+  const data = t.outputSchema?.properties?.['data'] as { properties?: Record<string, unknown> } | undefined, out = Object.entries(OF_THEM).flatMap(([k, all]) => (data?.properties?.[k] ? all : []))
+  return !out.length ? t : { ...t, outputSchema: { ...t.outputSchema!, properties: { ...t.outputSchema!.properties, data: { ...data, properties: Object.fromEntries(Object.entries(data!.properties!).filter(([k]) => !out.includes(k))) } } } }
 }
 /** Not said while ORG_LEARNING is off, because find_tools does not lead there then. */
 const QUESTION = 'a question to leave for the maintainers, '

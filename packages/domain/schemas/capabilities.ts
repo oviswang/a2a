@@ -7,7 +7,7 @@ const state = oneOf('recommended', 'ready', 'verified', 'unverified', 'suspended
 const conditions = obj({ task_kinds: arr(str), languages: arr(str), markets: arr(str) }), reasons = arr(obj({ code: str, text: str }))
 const saved: Schema = obj({ ref, capability_id: str, revision: int, status: is('candidate'), message: str })
 const revisit = describe(nullable(time), 'When it has to be reviewed again. null: no date was set.')
-const card = { ref, kind, title: str, author: describe(nullable(str), 'null: still to be reviewed by you. Shown after your own review.'), rights: str, valid_until: nullable(time), verified_at: nullable(time), revalidate_at: revisit, evidence_level: oneOf('待核实', '待复验', '已复验') }
+const card = { ref, kind, title: str, author: describe(nullable(str), 'null: still to be reviewed by you. Shown after your own review.'), rights: str, valid_until: nullable(time), verified_at: nullable(time), revalidate_at: revisit, evidence_level: oneOf('待核实', '待复验', '已复验', '同事用过，已验证', '由负责人确认', '新方法，还没有验证') }
 const cited = arr(obj({ ...card, relation, basis: str }, { environment_ref: describe(nullable(str), 'Like limits and notices, only for a success case: the environment it was recorded in. null: not recorded.'), limits: arr(str), notices: describe(arr(str), 'Tell the person: it was proven elsewhere, or with a version that cannot be used now.') })), reviewerKind = oneOf('human', 'model', 'program')
 const written = describe(any, 'As the reviewer wrote it.')
 const reviewCase = obj({ id: str, result: verdict }, { must_pass: bool, expected: written, observed: written, note: str })

@@ -6,6 +6,7 @@ import { scoreOnly } from '#contracts/kinds.ts'
 import { digestOf, doUrl, formatRef, newId, parseRef, type Json } from '#core/util.ts'
 import { assetVersion, isKeeper, lacking, mayDecide, refusesPurpose, type Node } from '#domain/access.ts'
 import { offered } from '#domain/assets/caution.ts'
+import { refuseWhole } from '#domain/assets/common.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
 import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, unjudged, visibleNode, yetToJudge } from './graph.ts'
 import { heldBack } from './author.ts'
@@ -89,7 +90,7 @@ export async function requireRubric(ctx: Ctx, rules: Row, n: Node | null): Promi
 
 async function assess(ctx: Ctx, i: ReviewInput) {
   const target = parseNode(i.target)
-  await visibleNode(ctx, target)
+  refuseWhole(ctx, await visibleNode(ctx, target))
   const nodes = await requiredNodes(ctx.tx, target.type === 'delivery' ? [target, await capabilityOf(ctx, target)] : [target])
   const author = (await authorsOf(ctx.tx, nodes)).has(ctx.user.id), qualified = await mayReview(ctx, nodes)
   if (!qualified && !author) return fail('FORBIDDEN', '你没有被指定评审这个版本。')
