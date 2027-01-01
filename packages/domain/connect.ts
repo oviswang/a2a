@@ -68,8 +68,8 @@ export function openConnection(env: Env, userId: string, a: { uid: string; clien
       await noteLookup(ctx, connection.id, false)
     }
     if (chat) await noteChat(ctx, connection.id, 'connection.chat_on')
-    // Without the tick the earlier connection of the same client stops taking a yes as well, at once, for the same reason.
-    else if (choice.kind !== 'none') for (const c of await ctx.tx.rows(`SELECT id FROM connections WHERE user_id=$1 AND client_id=$2 AND mode=$3 AND bound_org IS NOT DISTINCT FROM $4 AND status='active' AND coalesce(${CHAT.join(',')}) IS NOT NULL ORDER BY id`, [userId, a.clientId, connection.mode, org])) await agreeInChat(ctx, c['id'], false, CHAT, 'connection.chat_off')
+    // Without the tick every earlier connection of the same client that can act there stops taking a yes as well, at once, for the same reason. One that chooses per session can act anywhere, and so can this one if it does.
+    else if (choice.kind !== 'none') for (const c of await ctx.tx.rows(`SELECT id FROM connections WHERE user_id=$1 AND client_id=$2 AND (mode='session' OR $3::text IS NULL OR bound_org=$3) AND status='active' AND coalesce(${CHAT.join(',')}) IS NOT NULL ORDER BY id`, [userId, a.clientId, org])) await agreeInChat(ctx, c['id'], false, CHAT, 'connection.chat_off')
     return true
   })
 }
