@@ -2666,7 +2666,7 @@
  "Whether this earlier version comes back is for a maintainer to decide who did not work on it.": "この以前の版を復活させるかどうかは、その版の作成に関わっていない担当者が決めます。",
  "In force at once after the yes.": "確認後すぐに有効になります。",
  "The planned change is dropped, and what is in use now goes on.": "予定していた変更は取りやめになり、現在使われているものが引き続き使われます。",
- "It is not in force yet. After your yes this change is dropped, and what is in use now goes on.": "まだ有効になっていません。確認すると、この変更は取りやめになり、現在使われているものが引き続き使われます。",
+ "It is not in force yet. After your yes this change is dropped, and what is in use now goes on.": "まだ有効になっていません。確定すると、この変更は取りやめになり、現在使われているものが引き続き使われます。",
  "This version is stopped already. After your yes everybody uses the earlier one again.": "この版はすでに停止しています。確認すると、全員がふたたび以前の版を使うようになります。",
  "The earlier version is open to more people, so more of them can see it than now.": "以前の版はより多くの人に公開されているため、見られる人が今より増えます。",
  "They think that earlier work does not have to be looked at again, so colleagues who used it are not asked to.": "相手は、過去の作業を見直す必要はないと考えています。そのため、使ったことのある同僚に見直しは依頼されません。",

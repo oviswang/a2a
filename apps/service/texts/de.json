@@ -2699,7 +2699,7 @@
  "In force from {1}. Until then the old one goes on.": "Gilt ab {1}. Bis dahin wird die alte Version weiter genutzt.",
  "In force from {1}. Until then it cannot be used.": "Gilt ab {1}. Bis dahin lässt es sich nicht nutzen.",
  "Call off this plan…": "Diesen Plan absagen…",
- "Once it is called off, it does not take effect on that day.": "Danach wird es an diesem Tag nicht wirksam.",
+ "Once it is called off, it does not take effect on that day.": "Ist der Plan abgesagt, wird er an diesem Tag nicht wirksam.",
  "Yes, call it off": "Ja, absagen",
  "It is called off": "Der Plan ist abgesagt",
  "In force once whoever looks after it agrees.": "Gilt erst, wenn die zuständige Person zustimmt.",

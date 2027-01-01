@@ -2666,7 +2666,7 @@
  "Whether this earlier version comes back is for a maintainer to decide who did not work on it.": "จะนำเวอร์ชันก่อนหน้านี้กลับมาใช้หรือไม่ ต้องให้ผู้รับผิดชอบที่ไม่ได้ร่วมทำเวอร์ชันนั้นเป็นผู้ตัดสินใจ",
  "In force at once after the yes.": "เมื่อยืนยันแล้ว จะมีผลใช้ทันที",
  "The planned change is dropped, and what is in use now goes on.": "การเปลี่ยนแปลงที่วางแผนไว้จะถูกยกเลิก และยังใช้อันที่ใช้อยู่ตอนนี้ต่อ",
- "It is not in force yet. After your yes this change is dropped, and what is in use now goes on.": "รายการนี้ยังไม่มีผลใช้ เมื่อคุณยืนยันแล้ว การเปลี่ยนแปลงนี้จะถูกยกเลิก และยังใช้อันที่ใช้อยู่ตอนนี้ต่อ",
+ "It is not in force yet. After your yes this change is dropped, and what is in use now goes on.": "รายการนี้ยังไม่มีผล เมื่อคุณยืนยันแล้ว การเปลี่ยนแปลงนี้จะถูกยกเลิก และสิ่งที่ใช้อยู่ตอนนี้จะยังใช้ต่อไป",
  "This version is stopped already. After your yes everybody uses the earlier one again.": "เวอร์ชันนี้ถูกระงับอยู่แล้ว เมื่อคุณยืนยันแล้ว ทุกคนจะกลับไปใช้เวอร์ชันก่อนหน้า",
  "The earlier version is open to more people, so more of them can see it than now.": "เวอร์ชันก่อนหน้าเปิดให้คนดูได้มากกว่า จึงจะมีคนเห็นได้มากกว่าตอนนี้",
  "They think that earlier work does not have to be looked at again, so colleagues who used it are not asked to.": "อีกฝ่ายเห็นว่าไม่ต้องกลับไปดูงานเก่าอีกครั้ง จึงไม่ขอให้เพื่อนร่วมงานที่เคยใช้กลับไปดู",
