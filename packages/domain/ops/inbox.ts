@@ -54,7 +54,7 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
   for (const v of w.undecided) decide('undecided', v.ref, mine(v.ref) && '都检查完了还不能定，由你维护', v.title, `version/${v.ref}`, '都检查完了，还不能定', nobodys(v.ref))
   for (const v of w.checks) act('check', v.ref, v.title, v.waited ? `等人检查，作者已经等了 ${v.waited} 天` : '等人检查', `version/${v.ref}`, 'can_help')
   const held = new Set(w.held.map((v) => `asset:${v.ref}`))
-  for (const r of await reportsHere(ctx)) if (!held.has(r.ref)) { if (r.severity === 'critical') marks.set(`${r.issue_type === 'conflict' ? 'conflict' : 'report'}:${r.id}`, { mark: 1, news: '又有人反馈，现在是严重问题' }); const theirs = r.ref.startsWith('asset:') && mine(r.ref.slice(6)); if (r.issue_type === 'conflict') decide('conflict', r.id, theirs && '你维护的内容和别的内容互相矛盾', r.title ?? r.ref, `report/${r.id}`, '两项内容互相矛盾', r.ref.startsWith('asset:') && nobodys(r.ref.slice(6))); else act('report', r.id, r.title ?? r.ref, r.severity === 'critical' ? '有人报告了严重问题' : '有人反馈了使用中的问题', `report/${r.id}`, theirs ? 'yours' : 'can_help') }
+  for (const r of await reportsHere(ctx)) if (!r.refs.every((ref) => held.has(ref))) { if (r.severity === 'critical') marks.set(`${r.issue_type === 'conflict' ? 'conflict' : 'report'}:${r.id}`, { mark: 1, news: '又有人反馈，现在是严重问题' }); const assets = r.refs.flatMap((ref) => (ref.startsWith('asset:') ? [ref.slice(6)] : [])), theirs = assets.some(mine); if (r.issue_type === 'conflict') decide('conflict', r.id, theirs && '你维护的内容和别的内容互相矛盾', r.title ?? r.ref, `report/${r.id}`, '两项内容互相矛盾', !!assets.length && assets.every(nobodys)); else act('report', r.id, r.title ?? r.ref, r.severity === 'critical' ? '有人报告了严重问题' : '有人反馈了使用中的问题', `report/${r.id}`, theirs ? 'yours' : 'can_help') }
   for (const q of w.questions) act('question', q.id, q.text, q.status === 'being_looked_at' ? '成员的问题，你已经在处理' : '成员的问题，等人答复', `question/${q.id}`, q.status === 'being_looked_at' ? 'yours' : 'can_help')
   for (const q of w.asked) if (q.status === 'needs_more') act('own_question', q.id, q.text, '你留下的问题，需要你补充', `question/${q.id}`); else if (q.status !== 'answered') wait('own_question', q.id, q.text, '你留下的问题，等人答复', `question/${q.id}`)
   // What the asker added counts for whoever deals with it, what a keeper asked or erased counts for the asker. Nobody is told of what they did themselves.
@@ -88,11 +88,12 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
       several.set(item, { keys, say })
     } else if (aside.length) { const day = aside.flatMap((u) => u.looked_at!.look_again ?? []).sort()[0]; wait('stopped_use', ref, title, day ? `你说过还不能判断，定在 ${day} 再看` : '你说过还不能判断，先放在这里，不会催你', page(instead)); Object.assign(out.at(-1)!, more) }
   }
-  const quiet = await nothingToSay(ctx, ended.map((u) => u.ref), about), others = ended.filter((u) => !looked.has(u.ref) && !quiet.has(u.ref)), paused = new Map((others.length ? await ctx.tx.rows(`SELECT 'asset:'||asset_id||'@'||revision AS ref, title FROM asset_versions WHERE org_id=app_org() AND 'asset:'||asset_id||'@'||revision=ANY($1) AND status='verified' AND held_at IS NOT NULL`, [others.map((u) => u.ref)]) : []).map((v) => [v['ref'] as string, plainTitle(v['title'])]))
+  const quiet = await nothingToSay(ctx, ended.map((u) => u.ref), about), others = ended.filter((u) => !looked.has(u.ref) && !quiet.has(u.ref)), known = new Map((others.length ? await ctx.tx.rows(`SELECT 'asset:'||asset_id||'@'||revision AS ref, title, status<>'verified' AS stopped, status='verified' AND held_at IS NOT NULL AS held FROM asset_versions WHERE org_id=app_org() AND 'asset:'||asset_id||'@'||revision=ANY($1)
+    UNION ALL SELECT 'capability:'||capability_id||'@'||revision, title, status<>'verified', false FROM capability_versions WHERE org_id=app_org() AND 'capability:'||capability_id||'@'||revision=ANY($1)`, [others.map((u) => u.ref)]) : []).map((v) => [v['ref'] as string, v]))
   for (const u of others) {
-    const a = about.get(u.ref.slice(6)), held = paused.get(u.ref)
-    act('stopped_use', u.ref, a?.title ?? held ?? u.ref, held ? '有同事说你用过的这个方法不对，已经暂停，等负责人看过。请先不要继续使用' : !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', page(a?.instead))
-    keys.set(out.at(-1)!, keyOfStop(u.ref, !!held)); if (a) Object.assign(out.at(-1)!, { ...(a.why ? { wrong: a.why } : {}), ...(a.instead ? { instead: a.instead } : {}) })
+    const a = about.get(u.ref.slice(6)), v = known.get(u.ref), held = v?.['held'] === true
+    act('stopped_use', u.ref, a?.title ?? (v ? plainTitle(v['title']) : u.ref), held ? '有同事说你用过的这个方法不对，已经暂停，等负责人看过。请先不要继续使用' : !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', page(a?.instead))
+    keys.set(out.at(-1)!, keyOfStop(u.ref, v?.['stopped'] === true ? 'stopped' : held ? 'held' : 'off')); if (a) Object.assign(out.at(-1)!, { ...(a.why ? { wrong: a.why } : {}), ...(a.instead ? { instead: a.instead } : {}) })
   }
   // What became of an answer, until they looked or the recurring look told it. Whoever has read it and used the version whose end it is about has been told of that above.
   const told = await toldByLook(ctx, true)

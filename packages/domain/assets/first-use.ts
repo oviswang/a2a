@@ -41,16 +41,17 @@ const KINDS_CONFIRMED: ReadonlySet<Kind> = new Set<Kind>(['knowledge', 'skill', 
 /**
  * Whether this person's own press puts it in force: they look after it, nothing is opened to more people, and nothing stands against it. A way of working counts only where a person had
  * approved or confirmed it, or where it is said to be a rule: any other is used first, or waits. What somebody else stopped, or what a colleague put in use, takes another look.
+ * `ends`: what speaks against it and is stopped with the same yes.
  * Where failures of the version before are known, each is to be tried again first, unless that version is stopped as wrong with the same yes.
  */
-export async function keeperConfirms(ctx: Ctx, p: Asked, { ready, copy, runs }: { ready: boolean; copy: boolean; runs: boolean }): Promise<boolean> {
+export async function keeperConfirms(ctx: Ctx, p: Asked, { ready, copy, runs }: { ready: boolean; copy: boolean; runs: boolean }, ends?: string): Promise<boolean> {
   if (!ready || copy || runs || p.review_first === true || p.reviewer_id || p.audience !== 'org' || !KINDS_CONFIRMED.has(p.kind) || p.regression_refs?.length && !p.stops_base) return false
   if (!(p.base_revision ? await maintains(ctx, 'asset', p.asset_id) : isKeeper(ctx)) || !(await ctx.tx.one('SELECT use_first FROM orgs WHERE id=$1', [ctx.org.id]))!['use_first']) return false
   const rule = p.kind === 'knowledge' || p.review_first === 'rule'
   if (!p.base_revision) { if (!rule) return false } else if (!await ctx.tx.one(`SELECT 1 FROM asset_versions v WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.scope='org' AND (v.status='verified' OR v.verified_at IS NOT NULL AND ${STOPPED_BY('$3')})
       AND NOT EXISTS (SELECT 1 FROM asset_versions w WHERE w.org_id=v.org_id AND w.asset_id=v.asset_id AND w.revision>v.revision AND w.status='verified') AND ($4 OR v.first_use_at IS NULL OR v.confirmed_by IS NOT NULL) AND (v.first_use_at IS NULL OR v.confirmed_by IS NOT NULL OR v.author_id=$3)`, [p.asset_id, p.base_revision, ctx.user.id, rule])
     || await ctx.tx.one(`SELECT 1 WHERE ${OPENED}`, [p.asset_id, p.base_revision + 1, p.audience])) return false
-  return p.kind !== 'knowledge' || !(await contradicting(ctx, { asset_id: p.asset_id, payload: p.content.payload, details: p.content.details, applicability: p.content.applicability ?? {} })).length
+  return p.kind !== 'knowledge' || !(await contradicting(ctx, { asset_id: p.asset_id, payload: p.content.payload, details: p.content.details, applicability: p.content.applicability ?? {} })).some((ref) => ref !== ends)
 }
 /** Puts a submitted proposal in force. For a method that is used first nobody decided on it, so nobody is written down as having done so. `confirmed`: whoever looks after it did. */
 export async function startUse(ctx: Ctx, s: Row, confirmed = false): Promise<Row> {

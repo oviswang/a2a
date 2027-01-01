@@ -7,10 +7,11 @@ import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { dayAt, digestOf, formatRef, parseRef } from '#core/util.ts'
 import { allOutOfReach } from '../attention.ts'
-import type { Node } from '../access.ts'
+import { requiredClosures, type Node } from '../access.ts'
 import { nodeRef } from '../capabilities/graph.ts'
+import { onHold, suspect } from './caution.ts'
 import { aboutStopped, ITS_END, LAST_STOP, type About } from './stop.ts'
-import { PAST_WORK, UNTOLD } from './stop-words.ts'
+import { PAST_WORK, SAID_WHY, UNTOLD } from './stop-words.ts'
 
 /** Their last word about one use and one reason. `due`: they could not tell, and now is the time to look again. `outdated`: they compared it with a version that was stopped as wrong itself since. */
 export interface Looked { result: string; note: string | null; at: Date; look_again?: string; due?: true; outdated?: true; scope_unsure?: true }
@@ -35,7 +36,7 @@ export interface Concern { revision: number; stop: string; at: Date; why?: strin
  */
 export async function concerning(ctx: Ctx, refs: string[]): Promise<Map<string, Concern>> {
   if (!refs.length) return new Map()
-  const stop = `z.id, z.at, z.why, z.swapped, z.reason, ${PAST_WORK} AS past`
+  const stop = `z.id, z.at, ${SAID_WHY} AS why, z.swapped, z.reason, ${PAST_WORK} AS past`
   const rows = await ctx.tx.rows(`WITH RECURSIVE c AS (
       -- What was said later about the same stop counts as news as well. Only a service that knows past_work writes such a row.
       SELECT v.asset_id, v.revision AS used, v.revision, ${stop}, z.past_work IS NOT NULL AND EXISTS (SELECT 1 FROM version_stops o WHERE o.org_id=v.org_id AND o.asset_id=v.asset_id AND o.revision=v.revision AND o.id<z.id) AS later
@@ -96,17 +97,19 @@ export function inLines(past: PastUse[]): Map<string, PastUse[]> {
 }
 /**
  * Of these versions that cannot be used now, by nodeRef, those that are nothing to tell this person. It ended on the day that was known from the start; or they are the one who said that it is wrong, and it waits for whoever looks after it;
- * or another one took its place, and either only the wording changed or they have worked with a later one since. Whether finished work may need another look is told apart from that.
+ * or another one took its place, and either only the wording changed or they have worked with a later one since; or nothing but a rule in dispute keeps it from use: a lookup says so, and whoever used the one that loses hears of it then. Whether finished work may need another look is told apart from that.
  */
 export async function nothingToSay(ctx: Ctx, refs: string[], about?: Map<string, About>): Promise<Set<string>> {
   const own = refs.flatMap((r) => (r.startsWith('asset:') ? [r.slice(6)] : [])); if (!own.length) return new Set()
   const known = about ?? await aboutStopped(ctx, own), replaced = [...known].filter(([, a]) => a.instead).map(([ref]) => ref)
-  return new Set((await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref FROM asset_versions v LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision LEFT JOIN ${LAST_STOP} ON true
+  const going = (await ctx.tx.rows(`SELECT asset_id AS id, revision FROM asset_versions WHERE org_id=app_org() AND asset_id||'@'||revision=ANY($1) AND status='verified' AND held_at IS NULL`, [own])) as unknown as { id: string; revision: number }[]
+  const waits = await onHold(ctx, await requiredClosures(ctx, going.map((n) => ({ type: 'asset', ...n })))), disputed = going.filter((_, n) => waits[n]), against = new Set((await suspect(ctx, disputed)).map((n) => formatRef(n.id, n.revision)))
+  return new Set([...disputed.map((n) => `asset:${formatRef(n.id, n.revision)}`).filter((ref) => !against.has(ref.slice(6))), ...(await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref FROM asset_versions v LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision LEFT JOIN ${LAST_STOP} ON true
     WHERE v.org_id=app_org() AND v.asset_id||'@'||v.revision=ANY($1) AND CASE WHEN v.status='suspended' THEN v.asset_id||'@'||v.revision=ANY($2) AND (coalesce(${PAST_WORK}='not_affected',false)
         OR EXISTS (SELECT 1 FROM uses o WHERE o.org_id=v.org_id AND o.user_id=$3 AND NOT o.trial AND o.ref_type='asset' AND o.ref_id=v.asset_id AND o.ref_rev>v.revision AND o.created_at>=z.at))
       ELSE v.status='verified' AND (coalesce(${ITS_END}<=$4,false)
         OR v.held_at IS NOT NULL AND EXISTS (SELECT 1 FROM feedback f JOIN uses o USING (org_id,use_id) WHERE f.org_id=v.org_id AND o.user_id=$3 AND f.outcome='wrong' AND o.ref_type='asset' AND o.ref_id=v.asset_id AND o.ref_rev=v.revision AND f.created_at>=v.first_use_at)) END`,
-  [own, replaced, ctx.user.id, ctx.now])).map((v) => `asset:${v['ref']}`))
+  [own, replaced, ctx.user.id, ctx.now])).map((v) => `asset:${v['ref']}`)])
 }
 /** Of each version the work that nobody looked at yet, where it is more than one piece, by one check for all of it: thirty quotes with one old price are one answer. Bound like the check of a single one, and to exactly these uses as they stand. */
 export function atOnce(ctx: Ctx, past: PastUse[]): Map<string, { count: number; check: string; uses: PastUse[] }> {
@@ -114,8 +117,8 @@ export function atOnce(ctx: Ctx, past: PastUse[]): Map<string, { count: number; 
   return new Map([...by].filter(([, uses]) => uses.length > 1).map(([ref, uses]) => [ref, { count: uses.length, uses, check: `check_${digestOf([ctx.org.id, ctx.user.id, ctx.org.membershipEpoch, ref, 'all', uses.map((u) => u.check).sort()]).slice(0, 24)}.0` }]))
 }
 
-/** What the recurring look keeps it by. That it is paused is another thing to hear than that it was stopped. */
-export const keyOfStop = (ref: string, held: boolean): string => `stopped_use:${ref}${held ? '/held' : ''}`
+/** What the recurring look keeps it by. That it is paused, or cannot be used for another reason, is another thing to hear than that it was stopped. */
+export const keyOfStop = (ref: string, state: 'stopped' | 'held' | 'off'): string => `stopped_use:${ref}${state === 'stopped' ? '' : `/${state}`}`
 /**
  * What is worth a word about these versions, one line for each as in what waits, and its `mark` as the recurring look keeps it. Work that nobody looked at yet counts; that somebody's own day has come is for the look alone, and what they looked at or put aside is over.
  * `word`: names this very stop, so that it is told once beside other work and the next one again.
@@ -124,8 +127,8 @@ export async function stopsToTell(ctx: Ctx, refs: string[]): Promise<{ ref: stri
   if (!refs.length) return []
   const quiet = await nothingToSay(ctx, refs), past = ctx.env.orgLearning === 'off' ? [] : await pastUses(ctx), inPast = new Set(past.map((u) => u.ref)), here = new Set(refs)
   const lines = [...[...inLines(past)].flatMap(([ref, all]) => { const open = all.filter((u) => stillOpen(u) && here.has(u.ref)); return open.length ? [{ ref, mark: Math.max(...open.map((u) => u.news)) }] : [] }), ...refs.filter((ref) => !inPast.has(ref) && !quiet.has(ref)).map((ref) => ({ ref, mark: 0 }))]
-  const stops = new Map((await ctx.tx.rows(`SELECT 'asset:'||v.asset_id||'@'||v.revision AS ref, coalesce(CASE WHEN v.status='suspended' THEN z.id::text END, extract(epoch FROM v.held_at)::text) AS stop, v.status='verified' AND v.held_at IS NOT NULL AS held FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND 'asset:'||v.asset_id||'@'||v.revision=ANY($1)`, [lines.map((x) => x.ref)])).map((v) => [v['ref'] as string, v]))
-  return lines.map((x) => ({ ...x, key: keyOfStop(x.ref, !!stops.get(x.ref)?.['held']), word: `stopped:${stops.get(x.ref)?.['stop'] ?? ''}:${x.mark}` }))
+  const stops = new Map((await ctx.tx.rows(`SELECT 'asset:'||v.asset_id||'@'||v.revision AS ref, coalesce(CASE WHEN v.status='suspended' THEN z.id::text END, extract(epoch FROM v.held_at)::text) AS stop, CASE WHEN v.status<>'verified' THEN 'stopped' WHEN v.held_at IS NOT NULL THEN 'held' ELSE 'off' END AS state FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND 'asset:'||v.asset_id||'@'||v.revision=ANY($1)`, [lines.map((x) => x.ref)])).map((v) => [v['ref'] as string, v]))
+  return lines.map((x) => ({ ...x, key: keyOfStop(x.ref, stops.get(x.ref)?.['state'] ?? 'off'), word: `stopped:${stops.get(x.ref)?.['stop'] ?? ''}:${x.mark}` }))
 }
 
 /**

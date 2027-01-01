@@ -26,20 +26,28 @@ async function proposed(ctx: Ctx, id: string, lock = false): Promise<{ s: Row; c
   if (!s['base_revision'] && await usedFirst(ctx, p, found)) return { s, confirmed: false }
   return await keeperConfirms(ctx, { ...p, ...(own && s['approval_first'] ? { review_first: true as const } : {}) }, found) ? { s, confirmed: true } : null
 }
-/** The same for one that was accepted and never approved. Whatever somebody found wrong with it is for the check to settle. */
-async function accepted(ctx: Ctx, id: string, revision: number, lock = false): Promise<{ confirmed: boolean } | null> {
+/** The same for one that was accepted and never approved. Whatever somebody found wrong with it is for the check to settle. `over`: a contradiction that ends with the same press, and what is stopped then. */
+export interface Settled { trait: string; loses: string }
+async function accepted(ctx: Ctx, id: string, revision: number, lock = false, over?: Settled): Promise<{ confirmed: boolean } | null> {
   const v = await ctx.tx.one(`SELECT v.*, s.reviewer_id, s.approval_first FROM asset_versions v LEFT JOIN submissions s ON s.org_id=v.org_id AND s.submission_id=v.submission_id WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.status='candidate' AND v.first_use_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM asset_versions w WHERE w.org_id=v.org_id AND w.asset_id=v.asset_id AND (w.verified_at IS NOT NULL OR w.revision>v.revision))
     AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision AND (r.verdict='fail' OR r.hard_failure))
-    AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.org_id=v.org_id AND i.target_type='asset' AND i.target_id=v.asset_id AND i.target_rev=v.revision AND i.status<>'closed')${lock ? ' FOR UPDATE OF v' : ''}`, [id, revision])
+    AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.org_id=v.org_id AND i.target_type='asset' AND i.target_id=v.asset_id AND i.target_rev=v.revision AND i.status<>'closed' AND (i.issue_type<>'conflict' OR i.trait IS DISTINCT FROM $3))${lock ? ' FOR UPDATE OF v' : ''}`, [id, revision, over?.trait ?? null])
   if (!v || v['author_id'] !== ctx.user.id && !isKeeper(ctx) || v['provenance'] === 'unverified') return null
   const { details } = (await ctx.tx.one('SELECT details FROM asset_details WHERE org_id=app_org() AND asset_id=$1 AND revision=$2', [id, revision])) ?? { details: {} }
   const p = { kind: v['kind'] as Kind, audience: v['scope'], asset_id: id, base_revision: 0, reviewer_id: v['reviewer_id'], content: { payload: v['payload'], details, applicability: v['applicability'] } }, found = { ready: true, copy: false, runs: runsUnasked(JSON.stringify([v['payload'], details])) }
   if (await usedFirst(ctx, p, found)) return { confirmed: false }
-  return await maintains(ctx, 'asset', id) && await keeperConfirms(ctx, { ...p, ...(v['author_id'] === ctx.user.id && v['approval_first'] ? { review_first: true as const } : {}) }, found) ? { confirmed: true } : null
+  return await maintains(ctx, 'asset', id) && await keeperConfirms(ctx, { ...p, ...(v['author_id'] === ctx.user.id && v['approval_first'] ? { review_first: true as const } : {}) }, found, over?.loses) ? { confirmed: true } : null
+}
+/** Puts such a one in force. Undefined: it still takes a check and an approval. The caller holds the lock of the graph. */
+export async function startAccepted(ctx: Ctx, id: string, revision: number): Promise<{ confirmed: boolean } | undefined> {
+  const x = await accepted(ctx, id, revision, true); if (!x) return undefined
+  await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=$3, first_use_at=$3, confirmed_by=$4 WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [id, revision, ctx.now, x.confirmed ? ctx.user.id : null])
+  await ctx.audit(x.confirmed ? 'version.confirmed' : 'version.used_first', formatRef(id, revision), { by_page: true })
+  return x
 }
 /** Whether this person could put it in use now, for the page about it: as a new method, or by confirming what they look after. `what`: a proposal by its number, or a version. */
-export const mayStart = async (ctx: Ctx, what: { submission: string } | { id: string; revision: number }): Promise<'first' | 'confirm' | false> => { const x = await ('submission' in what ? proposed(ctx, what.submission) : accepted(ctx, what.id, what.revision)); return x ? x.confirmed ? 'confirm' : 'first' : false }
+export const mayStart = async (ctx: Ctx, what: { submission: string } | { id: string; revision: number; over?: Settled }): Promise<'first' | 'confirm' | false> => { const x = await ('submission' in what ? proposed(ctx, what.submission) : accepted(ctx, what.id, what.revision, false, what.over)); return x ? x.confirmed ? 'confirm' : 'first' : false }
 
 const start = defineOp<{ ref?: string; submission_id?: string }, unknown>({
   name: 'start_use', title: '把还在等的用起来', scope: 'org', write: true, sensitive: true, page: (i) => (parseRef(String(i['ref'])) ? `version/${i['ref']}` : typeof i['submission_id'] === 'string' && /^\w{1,80}$/.test(i['submission_id']) ? `proposal/${i['submission_id']}` : ''),
@@ -57,9 +65,7 @@ const start = defineOp<{ ref?: string; submission_id?: string }, unknown>({
     } else {
       const at = parseRef(i.ref!) ?? notFound()
       own = (await assetVersion(ctx, at.id, at.revision, 'can_see'))['author_id'] === ctx.user.id;
-      ({ confirmed } = await accepted(ctx, at.id, at.revision, true) ?? no())
-      await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=$3, first_use_at=$3, confirmed_by=$4 WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [at.id, at.revision, ctx.now, confirmed ? ctx.user.id : null])
-      await ctx.audit(confirmed ? 'version.confirmed' : 'version.used_first', i.ref!, { by_page: true })
+      ({ confirmed } = await startAccepted(ctx, at.id, at.revision) ?? no())
       ref = i.ref!
     }
     return { ref, status: 'in_use', confirmed, notice: confirmed ? `已经生效。同事会看到：${confirmedAs(own)}` : '同事现在就能用。它标为新方法，还没有经过验证。' }

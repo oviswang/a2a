@@ -156,7 +156,7 @@ export const assetSchemas: Record<string, OpDoc> = {
     example: { input: { ref: 'skill@1', tried: '春节片头第 3 版', saw: '照着做了一遍，和说明一致', verdict: 'pass' }, data: { ...confirmationExample, preview: { ref: 'skill@1' } } },
   },
   resolve_conflict: {
-    output: obj({ kept: ref, suspended: arr(ref), usable: describe(bool, 'Whether the newest version of what was kept can be used now.') }, { notice: describe(str, 'Only when a standard was suspended: what that means for the checks measured by it.') }),
+    output: obj({ kept: ref, suspended: arr(ref), usable: describe(bool, 'Whether the newest version of what was kept can be used now.') }, { notice: describe(str, 'Only when there is something to add: that the kept one took effect with this, or what a suspended standard means for the checks measured by it.') }),
     example: { input: { issue_ids: ['issue_demo'], keep_ref: 'knowledge@2', reason: '以新规格为准。' }, data: { kept: 'knowledge@2', suspended: ['old-spec@1'], usable: true } },
   },
   manage_license: {

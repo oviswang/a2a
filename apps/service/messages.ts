@@ -45,6 +45,7 @@ export const MESSAGES: Record<string, string> = {
   '内容有错。': 'Something in it is wrong.',
   '有同事说它不对，作者或维护人还没有看过。先不要照着做。': 'A colleague said that it is wrong, and its author or a maintainer has not looked at it yet. Do not follow it for now.',
   '作者或维护人停用了它。': 'Its author or a maintainer stopped it.',
+  '两份说法不一样，维护人留下了另一份。': 'The two said different things. The other one was kept.', '两份说法不一样，维护人留下的那一份还要检查和批准。': 'Two rules said different things. The one that a maintainer kept still has to be checked and approved.',
   '你用过的这个方法已经停用，现在请用新的': 'You used this method, and it is stopped. Use the new one now',
   '你用过的这个方法已经停用，还没有可以代替它的': 'You used this method, and it is stopped. Nothing takes its place yet',
   // What a person wrote, where it stands among statements of ours. `tell` takes it as one, however long it is.

@@ -435,10 +435,10 @@ const issueHere = (c: Ctx, id: string): Promise<Row | undefined> => c.tx.one(`SE
 /** What a follow-up is about: closed how, and until when it was watched. */
 const followedUp = async (c: Ctx, id: string): Promise<Obj> => { const i = await issueHere(c, id) ?? notFound(); return { issue: id, status: i['status'], changed: i['resolution'], until: i['watch_until']?.toISOString() ?? null } }
 /** `said`: what people wrote with it, for whoever maintains it; never who. `due`: this person may say now how it went. `newer`: the newest approved version after the one it is about, whether or not it mends this. */
-export interface ReportView { place: Place; issue: Obj; title: string | null; keeper: boolean; said: Obj[]; due: boolean; newer: string | null; digest: string; /** Only of an open contradiction that this person can read. */ sides?: Side[] | undefined }
+export interface ReportView { place: Place; /** They own the organization. */ owner: boolean; issue: Obj; title: string | null; keeper: boolean; said: Obj[]; due: boolean; newer: string | null; digest: string; /** Only of an open contradiction that this person can read. */ sides?: Side[] | undefined }
 /** For whoever maintains what it is about, and for the member who agreed to look again. Nobody else learns that it has a page. */
 export const viewReport = (env: Env, userId: string, id: string): Promise<ReportView> => person(env, userId, async (ctx) => {
-  for (const { owner: _, ...place } of await placesOf(ctx)) {
+  for (const { owner, ...place } of await placesOf(ctx)) {
     const found = await insideOwn(ctx, place.id, true, async (c): Promise<ReportView | undefined> => {
       const row = await issueHere(c, id); if (!row) return undefined
       const at: Node = { type: row['target_type'], id: row['target_id'], revision: row['target_rev'] }, of = at.type === 'delivery' ? await capabilityOf(c, at) : at, keeper = await maintains(c, of.type === 'asset' ? 'asset' : 'capability', of.id)
@@ -450,7 +450,7 @@ export const viewReport = (env: Env, userId: string, id: string): Promise<Report
       const said: Obj[] = []; if (keeper) for (const e of (issue['attempts'] as Obj[]).filter((e) => e['source'] === 'feedback').slice(-SOME)) said.push(...(await read(c, 'list_feedback', { feedback_id: e['event_id'] }))['feedback'])
       const v = at.type === 'delivery' ? undefined : await c.tx.one(`SELECT title FROM ${at.type}_versions WHERE org_id=app_org() AND ${at.type}_id=$1 AND revision=$2`, [at.id, at.revision])
       const sides = keeper && row['issue_type'] === 'conflict' && row['status'] !== 'closed' ? await sidesOf(c, id) : undefined
-      return { place, issue, sides, title: v?.['title'] ?? null, keeper, said, newer: await newerApproved(c, at), due: row['status'] === 'closed' && !row['follow_up_result'] && !!row['watch_until'] && row['watch_until'] <= c.now, digest: digestOf(['record_follow_up', c.org.id, await followedUp(c, id)]) }
+      return { place, issue, sides, owner, title: v?.['title'] ?? null, keeper, said, newer: await newerApproved(c, at), due: row['status'] === 'closed' && !row['follow_up_result'] && !!row['watch_until'] && row['watch_until'] <= c.now, digest: digestOf(['record_follow_up', c.org.id, await followedUp(c, id)]) }
     })
     if (found) return found
   }
@@ -495,7 +495,7 @@ async function changeOf(c: Ctx, node: Node, own: boolean): Promise<Change | null
   return { base: b ? refOf(b) : null, diff: b ? differences(of(b), of(v)) : [], why: s?.['why'] ?? null }
 }
 /** `told` and `said`: for whoever wrote it, how its check stands and, once they may read it, what was said. `did`: this person recorded a check of it. `shown`: they read what others said before they gave an opinion of their own, so a check of theirs counts for reference only. */
-export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; told: Told | null; said: Said[]; /** Their press puts it in use without an approval. */ start: 'first' | 'confirm' | false; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null; /** One that works without an approval, and what stopping it for good would show. */ first: FirstUse | null; stop: string | null; /** The version before it, where everybody could go back to that one. `seen`: for a keeper, what doing so would show. */ back: { ref: string; title: string; seen: string } | null }
+export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; told: Told | null; said: Said[]; /** Their press puts it in use without an approval. */ start: 'first' | 'confirm' | false; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null; /** One that works without an approval, and what stopping it for good would show. */ first: FirstUse | null; stop: string | null; /** Another one says something else, and which one stays is not decided yet. `issue`: where this person could decide it. */ dispute: { issue: string | null } | null; /** The version before it, where everybody could go back to that one. `seen`: for a keeper, what doing so would show. */ back: { ref: string; title: string; seen: string } | null }
 /**
  * One fixed version with everything this person may do about it. Numbers are per organization, so where several of theirs have this one, they choose.
  * `asked`: to approve without a check of their own. Until then nothing is worked out that would show what others said, because reading that is kept.
@@ -514,6 +514,8 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
     const first = await firstUseOf(c, node.id, node.revision), stop = first?.state === 'held' && !own && keeper ? (await shownFor(c, 'suspend_version', { ref, reason: 'wrong_content' }))?.digest ?? null : null
     const row = first && first.state !== 'ended' && (own || keeper) ? await assetVersion(c, node.id, node.revision, 'can_see') : null, way = row && await wayBackFrom(c, row)
     const back = way && { ...way, seen: (await shownFor(c, 'suspend_version', { ref, reason: 'wrong_content', go_back_to: way.ref }))?.digest ?? '' }
-    return { place, version, first, stop, back, own, did, shown, keeper, owner, told, said, start: await mayStart(c, node), alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
+    // Whoever has yet to check a new one that they do not look after is told nothing of it, as before.
+    const open = keeper || version['status'] !== 'candidate' ? await c.tx.one(`SELECT issue_id FROM issues WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND issue_type='conflict' AND status<>'closed' ORDER BY created_at, issue_id LIMIT 1`, [node.id, node.revision]) : undefined
+    return { place, version, dispute: open && ['verified', 'candidate'].includes(version['status']) ? { issue: keeper ? open['issue_id'] : null } : null, first, stop, back, own, did, shown, keeper, owner, told, said, start: await mayStart(c, node), alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
 })

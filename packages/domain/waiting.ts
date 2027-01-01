@@ -18,7 +18,7 @@ export interface Item { ref: string; title: string; kind: string; /** Only of wh
 /**
  * `checks`: this person has yet to judge it. That is all they are told, whatever others have said by now: even the number would tell them. What has waited long comes first. `approvals`: they judged it or cannot,
  * it has what an approval needs, and it is theirs to approve, as mayDecide() says. `own`: they wrote it, so it waits for somebody else. `failed`: they
- * wrote it and it did not pass, so it is theirs to go on with, until they have. `undecided`: theirs to decide on, everybody has judged it, and that does not settle it; `open` where the checks themselves do not. `later`: how many more they judged and
+ * wrote it and it did not pass, so it is theirs to go on with, until they have. Of one that another contradicts, nothing of this is asked before it is decided which one stays. `undecided`: theirs to decide on, everybody has judged it, and that does not settle it; `open` where the checks themselves do not. `later`: how many more they judged and
  * could perhaps approve, that nobody looked at here. `questions`: what members left and this person can deal with now. `pending`: such questions that are with somebody else or
  * have no method as their answer. `asked`: their own. `requests`: what a colleague asked of this one person, `sent`: what they asked of one, both only for the two of them. `held`: methods that work without an approval, which somebody said are wrong, for their author and whoever maintains them.
  */
@@ -39,6 +39,7 @@ export async function waitingFor(ctx: Ctx, most: number, brief = false, requests
   // `unjudged` is what yetToJudge() says of a version by itself. Of one that needs others, whose parts this person may have written, it is asked below.
   const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.kind, v.created_at, v.author_id=$1 AS mine, EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision) AS judged,
       v.author_id=$1 AND (EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision) OR EXISTS (SELECT 1 FROM submissions p WHERE p.org_id=v.org_id AND p.asset_id=v.asset_id AND p.base_revision>=v.revision AND p.status='submitted')) AS gone_on, ($6 OR s.maintainer_id=$1 OR $7 AND ${OTHERS_DECIDE('v.asset_id', 'v.author_id', 'v.scope')}) AS theirs,
+      EXISTS (SELECT 1 FROM issues i WHERE i.org_id=v.org_id AND i.target_type='asset' AND i.target_id=v.asset_id AND i.target_rev=v.revision AND i.issue_type='conflict' AND i.status<>'closed') AS contradicted,
       NOT EXISTS (SELECT 1 FROM adjudications j WHERE j.org_id=v.org_id AND j.target_type='asset' AND j.target_id=v.asset_id AND j.target_rev=v.revision AND j.adjudicator_id=$1)
         AND (NOT EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision AND r.reviewer_id=$1 AND r.reviewer_kind='human' AND r.verdict<>'not_run') OR EXISTS (SELECT 1 FROM open_cases($1,'asset',v.asset_id,v.revision))) AS unjudged,
       EXISTS (SELECT 1 FROM links l WHERE l.org_id=v.org_id AND l.src_type='asset' AND l.src_id=v.asset_id AND l.src_rev=v.revision AND l.requirement='required') AS linked
@@ -54,7 +55,8 @@ export async function waitingFor(ctx: Ctx, most: number, brief = false, requests
       const about = told.get(nodeRef(node))
       if (about?.status !== 'failed') out.own.push({ title: item.title, ref: item.ref, ...(about ? { told: about } : {}) })
       else if (!v['gone_on']) out.failed.push({ title: item.title, ref: item.ref, told: about })
-    } else if (v['unjudged'] && (!v['linked'] || open.has(nodeRef(node)))) { const waited = daysWaited(v['created_at'], ctx.now); out.checks.push(waited >= REMIND_AFTER_DAYS ? { ...item, waited } : item) }
+    } else if (v['contradicted']) continue
+    else if (v['unjudged'] && (!v['linked'] || open.has(nodeRef(node)))) { const waited = daysWaited(v['created_at'], ctx.now); out.checks.push(waited >= REMIND_AFTER_DAYS ? { ...item, waited } : item) }
     else if (v['theirs'] && looked++ >= most) out.later++
     else if (v['theirs']) { if (await mayApprove(ctx, item.ref)) out.approvals.push(item); else rest.push({ node, item }) }
   }
@@ -97,7 +99,8 @@ export async function becameHere(ctx: Ctx): Promise<Outcome[]> {
   return rows.map((r) => ({ id: r['id'], ref: r['ref'], became: r['became'], stopped: r['became'] !== 'returned' && r['became'] !== 'rejected' && r['stopped'], title: r['title'], kind: r['kind'], reason: r['reason'], sent: r['sent'] }))
 }
 
-export interface Report { id: string; ref: string; title: string | null; issue_type: string; severity: string; status: string; day: string }
+/** `refs`: of a contradiction, both sides as far as this person may see them: it is one thing to decide, whichever side it is opened from. */
+export interface Report { id: string; ref: string; refs: string[]; title: string | null; issue_type: string; severity: string; status: string; day: string }
 /** SQL on issues `i`: they are for owners, by $4, and for whoever maintains what they are about, as maintains() says. */
 const THEIRS = `($4 OR CASE i.target_type WHEN 'asset' THEN EXISTS (SELECT 1 FROM assets s WHERE s.org_id=i.org_id AND s.asset_id=i.target_id AND s.maintainer_id=$1)
   ELSE EXISTS (SELECT 1 FROM capabilities c WHERE c.org_id=i.org_id AND c.maintainer_id=$1 AND c.capability_id=CASE i.target_type WHEN 'delivery' THEN (SELECT d.capability_id FROM delivery_versions d WHERE d.org_id=i.org_id AND d.delivery_variant_id=i.target_id AND d.revision=i.target_rev) ELSE i.target_id END) END)`
@@ -108,5 +111,9 @@ export async function reportsHere(ctx: Ctx): Promise<Report[]> {
     LEFT JOIN asset_versions a ON a.org_id=i.org_id AND i.target_type='asset' AND a.asset_id=i.target_id AND a.revision=i.target_rev LEFT JOIN capability_versions c ON c.org_id=i.org_id AND i.target_type='capability' AND c.capability_id=i.target_id AND c.revision=i.target_rev
     WHERE i.org_id=app_org() AND i.status<>'closed' AND ${THEIRS} ORDER BY i.severity='critical' DESC, i.created_at, i.issue_id`, [...accessParams(ctx), ctx.org.permissions.has('owner')])
   const nodeOf = (i: Row): Node => ({ type: i['target_type'], id: i['target_id'], revision: i['target_rev'] }), open = await unjudged(ctx, [...new Map(rows.filter((i) => i['target_type'] !== 'delivery').map((i) => [nodeRef(nodeOf(i)), nodeOf(i)])).values()])
-  return rows.filter((i) => !open.has(nodeRef(nodeOf(i)))).map((i) => ({ id: i['issue_id'], ref: nodeRef(nodeOf(i)), title: i['title'], issue_type: i['issue_type'], severity: i['severity'], status: i['status'], day: i['day'] }))
+  const pairs = new Map((rows.some((i) => i['issue_type'] === 'conflict') ? await ctx.tx.rows(`SELECT i.trait, array_agg('asset:'||v.asset_id||'@'||v.revision ORDER BY v.created_at, v.asset_id) AS refs, array_agg(v.title ORDER BY v.created_at, v.asset_id) AS titles FROM issues i JOIN asset_access($1,$2,$3) a ON a.asset_id=i.target_id AND a.revision=i.target_rev AND a.can_see
+    JOIN asset_versions v ON v.org_id=i.org_id AND v.asset_id=i.target_id AND v.revision=i.target_rev WHERE i.org_id=app_org() AND i.issue_type='conflict' AND i.target_type='asset' AND i.status<>'closed' AND i.trait=ANY($4) GROUP BY i.trait`, [...accessParams(ctx), rows.flatMap((i) => (i['issue_type'] === 'conflict' ? [i['trait']] : []))]) : []).map((p) => [p['trait'] as string, p]))
+  // By the older side wherever they see to both. That two pieces disagree is nobody's opinion of either, and a check is not asked for before it is settled: so it is told also to those who have yet to check one.
+  const first = (i: Row): boolean => { const refs: string[] = pairs.get(i['trait'])?.['refs'] ?? []; return i['issue_type'] !== 'conflict' || !rows.some((o) => o['issue_type'] === 'conflict' && o['trait'] === i['trait'] && refs.indexOf(nodeRef(nodeOf(o))) < refs.indexOf(nodeRef(nodeOf(i)))) }
+  return rows.filter((i) => (i['issue_type'] === 'conflict' ? first(i) : !open.has(nodeRef(nodeOf(i))))).map((i) => ({ id: i['issue_id'], ref: nodeRef(nodeOf(i)), refs: i['issue_type'] === 'conflict' ? pairs.get(i['trait'])?.['refs'] ?? [nodeRef(nodeOf(i))] : [nodeRef(nodeOf(i))], title: i['issue_type'] === 'conflict' && pairs.get(i['trait'])?.['titles'].map(plainTitle).join(' / ') || i['title'], issue_type: i['issue_type'], severity: i['severity'], status: i['status'], day: i['day'] }))
 }

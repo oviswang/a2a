@@ -1,12 +1,15 @@
 /** Contradicting knowledge: same scope, overlapping conditions and dates, different statement. */
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
+import { lockGraph } from '../capabilities/graph.ts'
 import { digestOf, newId } from '#core/util.ts'
 import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access.ts'
 import { plain } from '../lookup.ts'
 import { refuseUnsafe } from './checks.ts'
 import { REF, array, fixedRef, input, latestVisible, refOf, text, type Obj } from './common.ts'
-import { noteStop, oneLine } from './stop.ts'
+import { noteStop } from './stop.ts'
+import { confirmedAs } from './confirmed.ts'
+import { mayStart, startAccepted } from './start.ts'
 import { sameLanguage } from './language-tags.ts'
 
 interface Fact { asset_id: string; payload: Obj; details: Obj | null; applicability: Obj }
@@ -50,12 +53,16 @@ export async function openConflictIssues(ctx: Ctx, ref: string, others: string[]
   return out
 }
 
-const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string }, unknown>({
+const MOST_READ = 200
+/** What colleagues read of a reason: one line. The whole of it stays with the contradiction. */
+const inBrief = (reason = ''): string | null => { const line = reason.replace(/\s+/g, ' ').trim(), all = [...line]; return line.length < 2 ? null : line.length <= MOST_READ ? line : `${all.slice(0, Math.min(all.length, MOST_READ / 2 - 1)).join('')}…` }
+const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason?: string; approval_first?: boolean }, unknown>({
   name: 'resolve_conflict', title: '处理相互矛盾的依据', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true, page: (i) => { const id = Array.isArray(i['issue_ids']) ? i['issue_ids'][0] : null; return typeof id === 'string' && /^\w{1,80}$/.test(id) ? `report/${id}` : '' },
-  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. Whatever requires a suspended one stops, and checks measured by a suspended standard stop counting. People who used a suspended one read the reason. The kept version still needs its normal review before it is recommended.',
-  input: input({ issue_ids: { ...array(text(80)), minItems: 1 }, keep_ref: REF, reason: text(1000) }, ['issue_ids', 'keep_ref', 'reason']),
+  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. Whatever requires a suspended one stops, and checks measured by a suspended standard stop counting. People who used a suspended one read the start of the reason, if there is one. A kept fact or rule that was not in force yet takes effect with the same press, marked as confirmed by this person alone; with approval_first, and where a contract, a promise or anything else needs it, it still waits for its check and approval.',
+  input: input({ issue_ids: { ...array(text(80)), minItems: 1 }, keep_ref: REF, reason: text(1000), approval_first: { type: 'boolean', description: 'true if the person wants it checked and approved before it takes effect.' } }, ['issue_ids', 'keep_ref']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
+    await lockGraph(ctx)      // before the other lock, as in accept.ts
     await ctx.tx.lock(`knowledge:${ctx.org.id}`)
     const keep = fixedRef(i.keep_ref)
     await assetVersion(ctx, keep.id, keep.revision, 'can_see')
@@ -73,26 +80,28 @@ const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string
     for (const ref of suspended) {
       await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id||'@'||revision=$2`, [ctx.org.id, ref])
       // The other one was the rule all along, so whoever worked by this one may want to look at that again.
-      await noteStop(ctx, fixedRef(ref).id, fixedRef(ref).revision, 'conflict', { why: oneLine(ctx, i.reason), past_work: 'look_again' })
+      await noteStop(ctx, fixedRef(ref).id, fixedRef(ref).revision, 'conflict', { why: inBrief(i.reason), past_work: 'look_again' })
       await rightsNarrowed(ctx, 'conflict_resolved', ref)
     }
     // A suspended version no longer contradicts anyone, so its other open conflicts end too.
     await ctx.tx.run(
       `UPDATE issues SET status='closed', resolution=$3, updated_at=$4 WHERE org_id=$1 AND issue_type='conflict' AND status<>'closed'
-       AND trait IN (SELECT i.trait FROM issues i JOIN unnest($2::text[]) r ON i.target_id||'@'||i.target_rev=r WHERE i.org_id=$1 AND i.issue_type='conflict')`, [ctx.org.id, suspended, i.reason, ctx.now])
+       AND trait IN (SELECT i.trait FROM issues i JOIN unnest($2::text[]) r ON i.target_id||'@'||i.target_rev=r WHERE i.org_id=$1 AND i.issue_type='conflict')`, [ctx.org.id, suspended, i.reason ?? null, ctx.now])
+    const own = (await assetVersion(ctx, keep.id, keep.revision, 'can_see'))['author_id'] === ctx.user.id, started = i.approval_first ? undefined : await startAccepted(ctx, keep.id, keep.revision)
     await ctx.audit('conflict.resolved', i.keep_ref, { issues: i.issue_ids })
     const standard = await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=$1 AND kind='judgment' AND asset_id||'@'||revision=ANY($2) LIMIT 1`, [ctx.org.id, suspended])
-    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false, ...(standard ? { notice: '已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。' } : {}) }
+    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false, ...(standard || started ? { notice: [...(started ? [`已经生效。同事会看到：${confirmedAs(own)}`] : []), ...(standard ? ['已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。'] : [])].join('') } : {}) }
   },
 })
-/** Both sides of the open contradiction that this issue is about, for the page where it is decided. `mine`: this person may keep it. Undefined: it is over, or they cannot read both and so cannot decide. */
-export interface Side { ref: string; title: string; says: string | null; mine: boolean }
+/** Both sides of the open contradiction that this issue is about, for the page where it is decided. `mine`: this person may keep it. `starts`: it is not in force yet, and the same press puts it there. Undefined: it is over, or they cannot read both and so cannot decide. */
+export interface Side { ref: string; title: string; says: string | null; mine: boolean; starts: boolean }
 export async function sidesOf(ctx: Ctx, issue: string): Promise<Side[] | undefined> {
-  const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, d.details->>'statement' AS says FROM issues i JOIN issues o ON o.org_id=i.org_id AND o.trait=i.trait AND o.issue_type='conflict' AND o.target_type='asset' AND o.status<>'closed'
+  const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, o.trait, d.details->>'statement' AS says FROM issues i JOIN issues o ON o.org_id=i.org_id AND o.trait=i.trait AND o.issue_type='conflict' AND o.target_type='asset' AND o.status<>'closed'
       JOIN asset_access($1,$2,$3) a ON a.asset_id=o.target_id AND a.revision=o.target_rev AND a.can_see JOIN asset_versions v ON v.org_id=o.org_id AND v.asset_id=o.target_id AND v.revision=o.target_rev LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
     WHERE i.org_id=app_org() AND i.issue_id=$4 AND i.issue_type='conflict' AND i.status<>'closed' ORDER BY v.created_at, 1, 2`, [...accessParams(ctx), issue])
   if (rows.length !== 2) return undefined
-  const out: Side[] = []; for (const r of rows) out.push({ ref: refOf(r), title: r['title'], says: r['says'], mine: await maintains(ctx, 'asset', r['asset_id']) })
+  const out: Side[] = []
+  for (const [n, r] of rows.entries()) { const mine = await maintains(ctx, 'asset', r['asset_id']); out.push({ ref: refOf(r), title: r['title'], says: r['says'], mine, starts: mine && !!await mayStart(ctx, { id: r['asset_id'], revision: r['revision'], over: { trait: r['trait'], loses: refOf(rows[1 - n]!) } }) }) }
   return out
 }
 export const conflictOps: Op[] = [resolve]

@@ -10,8 +10,8 @@ const texts = (v: unknown, path = ''): Found[] => typeof v === 'string' ? [[path
 const keys = (v: unknown): string[] => Array.isArray(v) ? v.flatMap(keys) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x)]) : []
 const joined = (paths: string[][]) => new Set(paths.map((p) => p.join('.').replaceAll('.[]', '[]')))
 const told = joined(TOLD), named = joined(NAMED)
-/** Fields of ours beside which people's own words may stand: the limits of a card quote the method, and somebody names a license or says why one version needs another. */
-const MIXED = new Set(['stopped.items[].why', 'cards[].limits[]', 'items[].history[].reason', 'label', 'items[].label', ...[...named].filter((p) => /\.(basis|action|rights)$|^rights$/.test(p))])
+/** Fields of ours beside which people's own words may stand: the limits of a card quote the method, why a version was stopped is mostly what a colleague wrote, and somebody names a license or says why one version needs another. */
+const MIXED = new Set(['stopped.items[].why', 'items[].wrong', 'uses[].why', 'cards[].limits[]', 'items[].history[].reason', 'label', 'items[].label', ...[...named].filter((p) => /\.(basis|action|rights)$|^rights$/.test(p))])
 /** The same words as ours, written by a person of the demo data. */
 const THEIRS: Found[] = [['groups[].methods[].observations[].exposure', '推荐']]
 

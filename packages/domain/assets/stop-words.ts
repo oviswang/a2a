@@ -1,6 +1,10 @@
 /** What is said when a version stops. It needs no other part of the service, so any part can start from it. */
 /** Of these nobody but a maintainer learns more than that it was stopped, and no correction takes their place at once. */
 export const UNTOLD = ['leaked_content', 'rights_problem']
+/** What is said of one that lost against another, where whoever decided wrote nothing. Said when it is read, so that everybody gets it in their own language. */
+const KEPT_OTHER = '两份说法不一样，维护人留下了另一份。'
+/** SQL: what was said of the stop `z`, in words. */
+export const SAID_WHY = `CASE WHEN z.reason='conflict' THEN coalesce(z.why,'${KEPT_OTHER}') ELSE z.why END`
 export const WHY = { type: 'string', minLength: 2, maxLength: 200, description: 'What is wrong or has changed, in one sentence to colleagues, seen by the person first. No names.' }
 
 /** Whether finished work made with it may need another look. Said by whoever stops it. */

@@ -27,7 +27,7 @@ const OUTCOMES = {
 const FIELDS = ['outcome', 'ref', 'ref_other', 'name', 'text', 'with']
 
 export function questionPages(env: Env, kit: PageKit): express.Router {
-  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { named, ours, facts, shown, said, more, option, words, line, group, wrong, once, notice, alone, orAgain, taking, check, kept } = pieces(kit)
+  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { named, ours, facts, shown, said, more, option, words, line, tick, group, wrong, once, notice, alone, orAgain, taking, check, kept } = pieces(kit)
   const audience = (res: Response, a: string, mine = false): string => {
     const t = inLang(res), owners = a === 'owners'
     return mine ? owners ? t('你和所有者', 'You and the owners') : t('你、维护人和所有者', 'You, maintainers and owners') : owners ? t('提问的人和所有者', 'Whoever asked and the owners') : t('提问的人、维护人和所有者', 'Whoever asked, maintainers and owners')
@@ -141,11 +141,12 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
   /** Two rules that contradict each other: which one holds is decided here, with both in view. Until then nobody is given either. */
   function decideSides(res: Response, me: WebSession, id: string, v: ReportView, tried?: Tried): Html {
     const t = inLang(res), was = (n: string) => tried?.was(n) ?? '', { sides } = v
-    if (!sides?.some((x) => x.mine)) return html`<p>${t('这两份互相矛盾。留哪一份，要由两份都能看到的维护人或组织所有者决定。', 'These two contradict each other. Which one stays has to be decided by a maintainer who can see both, or by an owner of the organization.')}</p>`
-    const own = sides.filter((x) => x.mine), other = SAME(t), bad = wrong(res, tried, 'reason')
+    if (!sides?.some((x) => x.mine)) return html`<p>${sides ? t('这两份互相矛盾。留哪一份，要由其中一份的维护人或组织所有者决定。', 'These two contradict each other. Which one stays is decided by whoever looks after one of them, or by an owner of the organization.') : t('它和另一份内容互相矛盾。留哪一份，只有两份都能看到的人可以决定，组织所有者也一样。', 'It contradicts another one. Which one stays can only be decided by somebody who can see both. That holds for owners too.')}${!sides && v.owner && ` ${t('另一份只有部分人能看到，所以请负责它的人来决定，或者先让对方给你开通。', 'The other one is open to some people only, so ask whoever looks after it to decide, or to give you access first.')}`}</p>`
+    const own = sides.filter((x) => x.mine), starts = own.some((x) => x.starts), other = SAME(t), bad = wrong(res, tried, 'reason')
     return html`<p>${t('你决定以前，同事两份都拿不到。留下一份，另一份就停用。', 'Until you decide, colleagues are given neither. One stays, the other one is stopped.')}</p>
-      <form method="post" action="/do/report/${id}">${csrf(me)}${once()}<input type="hidden" name="org" value="${v.place.id}">${group(t('留哪一份', 'Which one stays'), html`${own.map((x) => option('keep', x.ref, said(x.title), was('keep'), x.says ? said(x.says) : ''))}`, wrong(res, tried, 'keep'))}
-        ${button('keep', t('留下选中的这一份', 'Keep the chosen one'))}${more(t('先看两份的全文…', 'Read both in full first…'), html`${sides.map((x) => html`<div class="preview"><p><a href="/do/version/${x.ref}/${v.place.id}">${said(x.title)}</a></p>${!!x.says && html`<p>${said(x.says)}</p>`}</div>`)}`, own.length < sides.length)}
+      <form method="post" action="/do/report/${id}">${csrf(me)}${once()}<input type="hidden" name="org" value="${v.place.id}">${group(t('留哪一份', 'Which one stays'), html`${own.map((x) => option('keep', x.ref, said(x.title), was('keep'), html`${!!x.says && said(x.says)}${x.starts && html`${!!x.says && html`<br>`}${t('还没有生效。选它，它就马上生效。', 'Not in force yet. If you choose it, it takes effect at once.')}`}`))}`, wrong(res, tried, 'keep'))}
+        ${starts && html`<p class="muted">${t('马上生效的，同事会看到：由负责人确认，没有经过独立检查。', 'Of one that takes effect at once, colleagues see that whoever looks after it confirmed it and that nobody checked it independently.')}</p>`}${button('keep', t('留下选中的这一份', 'Keep the chosen one'))}${more(t('先看两份的全文…', 'Read both in full first…'), html`${sides.map((x) => html`<div class="preview"><p><a href="/do/version/${x.ref}/${v.place.id}">${said(x.title)}</a></p>${!!x.says && html`<p>${said(x.says)}</p>`}</div>`)}`, own.length < sides.length)}
+        ${starts && more(t('这是合同，或者对客户的承诺…', 'It is a contract or a promise to customers…'), tick('approval', t('先检查和批准，再生效', 'Have it checked and approved before it takes effect'), was('approval')), was('approval') === 'yes')}
         ${more(t('告诉同事为什么…', 'Tell colleagues why…'), html`${bad.why}<label class="field">${t(z`不写也可以。用过另一份的同事会看到：${other}`, e`You can leave it empty. Colleagues who used the other one then read: ${other}`)}<textarea name="reason" rows="3" maxlength="200"${bad.field}>${was('reason')}</textarea></label>`, !!was('reason'))}</form>`
   }
   async function reportPage(res: Response, me: WebSession, id: string, tried?: Tried): Promise<void> {
@@ -170,7 +171,7 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
     await orAgain(req, res, (tried) => reportPage(res, me, id, tried), async () => {
       if (field(req, 'step') === 'keep') {
         const keep = field(req, 'keep'), org = field(req, 'org'), t = inLang(res); if (!keep) return fail('INVALID', '请选择留哪一份。', { field: 'keep' })
-        const out = await takeStep(env, me.userId, org, 'resolve_conflict', { issue_ids: [id], keep_ref: keep, reason: field(req, 'reason').trim() || SAME(t) }, taking(req))
+        const out = await takeStep(env, me.userId, org, 'resolve_conflict', { issue_ids: [id], keep_ref: keep, ...(field(req, 'reason').trim() ? { reason: field(req, 'reason').trim() } : {}), ...(field(req, 'approval') === 'yes' ? { approval_first: true } : {}) }, taking(req))
         return send(res, t('已经决定', 'Decided'), html`<p>${out['usable'] ? t('同事现在用的就是你留下的这一份。', 'Colleagues now use the one you kept.') : t('你留下的这一份还要检查和批准，同事才能用。', 'The one you kept still has to be checked and approved before colleagues can use it.')}</p><p><a class="button" href="/do/version/${keep}/${org}">${t('打开它', 'Open it')}</a></p>`)
       }
       if (field(req, 'step') !== 'follow') return fail('INVALID', '请选择要做什么。')
