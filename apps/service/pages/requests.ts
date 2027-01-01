@@ -32,7 +32,7 @@ export function requestPages(env: Env, kit: PageKit): express.Router {
   async function page(res: Response, me: WebSession, id: string, tried?: Tried): Promise<void> {
     const v = await viewRequest(env, me.userId, id), q = v.request, t = inLang(res), was = (n: string) => tried?.was(n) ?? '', bad = wrong(res, tried, 'text')
     if (v.you === 'asked') return send(res, t('你请同事决定的事', 'What you asked a colleague'), notice(res, tried, html`<p class="note"><strong>${told(res, saysAll(q))}</strong></p>${both(res, v)}${nothingMore(tagOf(res))}${about(res, v)}
-      ${more(t('撤回…', 'Take it back…'), form(me, v, html`<p>${t('文字会全部清除，不能恢复。', 'All of its text is erased and cannot be restored.')}</p>${button('withdraw', t('下一步：看看会怎样', 'Next: see what it means'), true)}`))}`))
+      ${more(t('撤回…', 'Withdraw…'), form(me, v, html`<p>${t('文字会全部清除，不能恢复。', 'All of its text is erased and cannot be restored.')}</p>${button('withdraw', t('下一步：看看会怎样', 'Next: see what it means'), true)}`))}`))
     const answered = q.status in OUTCOMES, ways = form(me, v, html`${group(t('你的答复', 'Your answer'), html`${Object.entries(OUTCOMES).map(([k, [zh, en]]) => option('outcome', k, t(zh, en), was('outcome')))}`, wrong(res, tried, 'outcome'))}
       <div class="named">${line('name', t('应该找谁（只告诉对方名字，不会转过去）', 'Who should be asked (only the name is told, nothing is passed on)'), was('name'), { max: 100, wrong: wrong(res, tried, 'name') })}</div>
       ${bad.why}<label class="field">${t('你想说的话（同意或不同意时可以不写）', 'What you want to say (optional if you agree or do not agree)')}<textarea name="text" rows="3" maxlength="1000"${bad.field}>${was('text')}</textarea></label>${button('answer', t('发出答复', 'Send the answer'))}`)
@@ -60,10 +60,10 @@ export function requestPages(env: Env, kit: PageKit): express.Router {
       const input: Obj = { question_id: id }
       if (step !== 'confirm') {
         const { preview, digest } = await previewStep(env, me.userId, org, 'withdraw_question', input)
-        return check(res, me, { title: t('请核对：撤回', 'Please check: take it back'), action: `/do/request/${id}`, digest, removes: true, yes: t('确认撤回', 'Yes, take it back'), fields: kept(req, (n) => ['org', 'version'].includes(n)), body: shown(res, preview) })
+        return check(res, me, { title: t('请核对：撤回', 'Please check: withdraw it'), action: `/do/request/${id}`, digest, removes: true, yes: t('确认撤回', 'Yes, take it back'), fields: kept(req, (n) => ['org', 'version'].includes(n)), body: shown(res, preview) })
       }
       await takeStep(env, me.userId, org, 'withdraw_question', input, taking(req))
-      send(res, t('已经撤回', 'Taken back'), html`<p>${t('已经撤回，两边的文字都已清除。', 'It was taken back, and the text is erased for both of you.')}</p>${nothingMore(tagOf(res))}`)
+      send(res, t('已经撤回', 'Withdrawn'), html`<p>${t('已经撤回，两边的文字都已清除。', 'It is withdrawn, and the text is erased for both of you.')}</p>${nothingMore(tagOf(res))}`)
     })
   }))
   return r

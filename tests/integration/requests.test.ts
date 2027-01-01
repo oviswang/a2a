@@ -135,7 +135,7 @@ test('whoever leaves, or leaves and comes back, has nothing to do with it any mo
   await leave(zoe); const [x] = await waits(kim, 'own_request'); assert.equal(x!['group'], 'act'); assert.match(x!['why'], /不在组织/); assert.equal((await mine(kim, open))!['status'], 'gone'); assert.deepEqual(await waits(kim, 'own_request'), [])
   await w.sql(`UPDATE memberships SET status='active', ended_at=NULL, joined_at=now(), epoch=epoch+1 WHERE user_id=$1`, [zoe.user]); const back = await on(zoe.user.slice(5)); assert.deepEqual(await waits(back, 'request'), []); await rejects(back.call('send_reply', { to: 'request', id: open }), 'NOT_FOUND'); assert.equal((await mine(kim, open))!['status'], 'gone')
   // One's own go with the one who leaves, who is told so before.
-  { const v = await leave(kim); assert.deepEqual([v['questions'], v['requests'], v['preview']['一起撤回的提问数'], v['preview']['一起撤回的、请同事决定的事数']], [[], ['这份海报你能负责吗？'], undefined, 1], 'under its own name, not as a question') } assert.deepEqual([(await row(open))['status'], (await row(open))['text']], ['withdrawn', null]); assert.equal((await mine(max, other))!['status'], 'gone')
+  { const v = await leave(kim); assert.deepEqual([v['questions'], v['requests'], v['preview']['一起撤回的提问数'], v['preview']['你离开时一起撤回的、请同事决定的事数']], [[], ['这份海报你能负责吗？'], undefined, 1], 'under its own name, not as a question') } assert.deepEqual([(await row(open))['status'], (await row(open))['text']], ['withdrawn', null]); assert.equal((await mine(max, other))!['status'], 'gone')
 })
 
 test('the write stop, the pause, and ORG_LEARNING hold for it, and one switch ends new ones while the open ones can still be answered', async () => {

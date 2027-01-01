@@ -106,7 +106,7 @@ const answerRequest = defineOp<Give, unknown>({
   input: input({ request_id: text(100), version: { type: 'integer', minimum: 1 }, outcome: { enum: [...OUTCOMES] }, text: text(1000), name: text(100) }, ['request_id', 'version', 'outcome']),
   confirm: async (ctx, i) => {
     const { r, other } = await given(ctx, i)
-    return { preview: { 答复给: r.with, '对方请你决定的事（原文）': r.text, 结果: other ? `${WORDS.other_person}：${other.alias}` : WORDS[i.outcome], ...(i.text ? { 你写的内容: i.text } : {}), 说明: other ? '只告诉对方这个名字，不会转给那位同事。只有你们两人能看到。' : '只有你们两人能看到，只对这件事有效，不会变成组织规定。以后可以改，对方会再收到一次。' } }
+    return { preview: { 答复给: r.with, '对方请你决定的事（原文）': r.text, 结果: other ? `${WORDS.other_person}：${other.alias}` : WORDS[i.outcome], ...(i.text ? { 你写的内容: i.text } : {}), 说明: other ? '只告诉对方这个名字，不会转给那位同事。只有你和提问的人能看到。' : '只有你们两人能看到，只对这件事有效，不会变成组织规定。以后可以改，对方会再收到一次。' } }
   },
   handler: async (ctx, i) => {
     if (!ctx.confirmed) return fail('CONFIRMATION_REQUIRED', '请先在安全页面核对并确认。')

@@ -137,7 +137,7 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
   // ── A report ──────────────────────────────────────────────────────────────────────────────
   const HOW = { held: ['用过了，没有再出现', 'It was used and did not come back'], not_observed: ['用得太少，还说不准', 'Too little use to tell'], recurred: ['又出现了', 'It came back'] } as const
   /** What colleagues read where nobody wrote why. It names neither side, because not everybody may know of the other one. */
-  const SAME = (t: ReturnType<typeof inLang>): string => t('两份说法不一样，维护人留下了另一份。', 'The two said different things. The other one was kept.')
+  const SAME = (t: ReturnType<typeof inLang>): string => t('两份说法不一样，维护人留下了另一份。', 'The two said different things. The maintainer kept the other one.')
   /** Two rules that contradict each other: which one holds is decided here, with both in view. Until then nobody is given either. */
   function decideSides(res: Response, me: WebSession, id: string, v: ReportView, tried?: Tried): Html {
     const t = inLang(res), was = (n: string) => tried?.was(n) ?? '', { sides } = v

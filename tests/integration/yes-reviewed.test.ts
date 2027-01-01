@@ -40,7 +40,7 @@ test('another license, or leave to take it out of the organization, is decided o
   await onPage(ann, 'start_use', { submission_id: wide['submission_id'] }); assert.equal((await item(ann, wide['submission_id']))['in_chat'], undefined); await ask(ann, 'start_use', { submission_id: same['submission_id'] })
   const fresh_ = await keep(lin, fact('加急费 20 元', { export_allowed: true })); await onPage(ann, 'start_use', { submission_id: fresh_['submission_id'] })
   await onPage(ann, 'prepare_share', changed(p, one['ref'], '加急费 91 元', { license_id: 'wide' })); await onPage(ann, 'prepare_share', fact('加急费 21 元', { export_allowed: true }))
-  const plain = await keep(lin, fact()), v = (await ask(ann, 'start_use', { submission_id: plain['submission_id'] }))['preview']; assert.ok(v['许可'], JSON.stringify(v)); assert.match(JSON.stringify(v['请特别留意']), /无法核实内容来自哪个组织/)
+  const plain = await keep(lin, fact()), v = (await ask(ann, 'start_use', { submission_id: plain['submission_id'] }))['preview']; assert.ok(v['许可'], JSON.stringify(v)); assert.equal(v['请特别留意'], undefined, 'as on the page, where it is folded away')
   const going = await keep(ann, changed(p, one['ref'], '加急费 92 元')); await forged(`license_id='wide'`, one['ref']); await onPage(ann, 'suspend_version', undo(going['ref'], one['ref']))
 })
 test('going back is settled here only for facts and ways of working, and the preview says what differs', async () => {
