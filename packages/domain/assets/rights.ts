@@ -304,7 +304,8 @@ const suspend = defineOp<Suspend, unknown>({
     if (!['candidate', 'verified'].includes(v['status'])) return fail('CONFLICT', '这个版本已经不在使用中。')
     // The one door without a page: everything else that needs one was sent there by `confirm`, and nothing may have changed since.
     if (!x && !ctx.confirmed && needsPage(ctx, i, v)) return fail('CONFIRMATION_REQUIRED', '请先在安全页面核对并确认。')
-    await stopVersion(ctx, id, revision, other ? 'conflict' : i.reason, { why: i.why ? oneLine(ctx, i.why) : null, past_work: later ? 'not_affected' : i.past_work })
+    // A choice taken back is told as one. What nobody may be told keeps its own reason, whatever comes back.
+    await stopVersion(ctx, id, revision, other && !UNTOLD.includes(i.reason) ? 'conflict' : i.reason, { why: i.why ? oneLine(ctx, i.why) : null, past_work: later ? 'not_affected' : other ? pastOf(i.reason, i.past_work) ?? undefined : i.past_work })
     const out = { ...await stopped(), ...await back() }
     if (x) await noteYes(ctx, 'went_back', i.go_back_to!, [i.ref])
     return x ? { ...out, next: WENT_BACK } : out

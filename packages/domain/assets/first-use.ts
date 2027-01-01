@@ -69,9 +69,12 @@ export async function startUse(ctx: Ctx, s: Row, confirmed = false): Promise<Row
 /** Their latest recorded use of an ordinary method that is in use, by which their word that it is wrong counts. */
 export const usedOrdinary = async (ctx: Ctx, id: string, revision: number): Promise<Row | undefined> => ctx.tx.one(`SELECT u.* FROM uses u JOIN asset_versions v ON v.org_id=u.org_id AND v.asset_id=u.ref_id AND v.revision=u.ref_rev WHERE u.org_id=app_org() AND u.user_id=$1 AND NOT u.trial AND u.ref_type='asset' AND u.ref_id=$2 AND u.ref_rev=$3
   AND v.status='verified' AND v.first_use_at IS NOT NULL AND v.confirmed_by IS NULL AND v.held_at IS NULL ORDER BY u.created_at DESC, u.use_id LIMIT 1`, [ctx.user.id, id, revision])
+/** Whoever says something of a version waits here for whoever stops it, goes back from it or only asks what that would do: always the version first and then what was reported about it, or the two would stop each other. */
+export const holdUsed = async (ctx: Ctx, use: Row): Promise<void> => { if (use['ref_type'] === 'asset') await ctx.tx.one('SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [use['ref_id'], use['ref_rev']]) }
 /** With a correction of it they said that it is wrong. That is the same word as give_feedback with outcome wrong, so it does the same. */
 export async function saysWrong(ctx: Ctx, use: Row, note: string): Promise<void> {
   const id = newId('fb')
+  await holdUsed(ctx, use)
   await ctx.tx.run(`INSERT INTO feedback(org_id,feedback_id,use_id,note,export_allowed,author_id,created_at,outcome) VALUES (app_org(),$1,$2,$3,false,$4,$5,'wrong')`, [id, use['use_id'], note, ctx.user.id, ctx.now])
   await recordLearning(ctx, { source: 'feedback', eventId: id, target: { type: use['ref_type'], id: use['ref_id'], revision: use['ref_rev'] }, envId: use['env_id'] ?? undefined, issueType: 'said_to_be_wrong', severity: 'normal', attemptAlias: `use-${sha256(use['repeat_of'] ?? use['use_id']).slice(0, 16)}`, evidence: { reproducer_ref: `feedback:${id}` } })
   await heard(ctx, use, 'wrong')

@@ -7,7 +7,7 @@ import { accessParams, refusesPurpose, requiredClosure, type Node } from '#domai
 import { caution } from '#domain/assets/caution.ts'
 import { sayStopped } from '#domain/attention.ts'
 import { sayWhyNot } from '#domain/assets/find.ts'
-import { heard } from '#domain/assets/first-use.ts'
+import { heard, holdUsed } from '#domain/assets/first-use.ts'
 import { mayActAlone, onlyShortFacts, plain } from '#domain/lookup.ts'
 import { saidTo, toldAuthor } from '#domain/capabilities/outcome.ts'
 import { contested } from '#domain/capabilities/state.ts'
@@ -91,6 +91,7 @@ const giveFeedback = defineOp<{ use_id: string; outcome?: 'worked' | 'wrong'; no
     const again = i.issue_id ? await ctx.tx.one('SELECT i.* FROM issues i WHERE i.org_id=app_org() AND i.issue_id=$1 AND EXISTS (SELECT 1 FROM learning_events_now e WHERE e.org_id=i.org_id AND e.issue_id=i.issue_id AND e.reported_by=$2)', [i.issue_id, ctx.user.id]) ?? notFound() : null
     if (again && (again['target_type'] !== u['ref_type'] || again['target_id'] !== u['ref_id'] || again['target_rev'] > u['ref_rev'])) fail('PRECONDITION', '这次使用的不是出问题的那份内容，或者比它更旧。请换成对应的 use_id。')
     const id = newId('fb'), type = again?.['issue_type'] ?? i.issue_type ?? (i.outcome === 'wrong' && !i.counterexample ? 'said_to_be_wrong' : undefined)
+    if (i.outcome || i.counterexample || type) await holdUsed(ctx, u)
     await ctx.tx.run('INSERT INTO feedback(org_id,feedback_id,use_id,note,counterexample,export_allowed,author_id,created_at,outcome) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
       [ctx.org.id, id, i.use_id, i.note ?? '', i.counterexample ?? null, i.export_allowed ?? false, ctx.user.id, ctx.now, i.outcome ?? null])
     // The issue refers to the feedback; the text stays in one place, and the use_id, which leads back to a person, stays out. Without a code nobody has said that two reports are the same problem.
