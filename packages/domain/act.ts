@@ -23,7 +23,7 @@ import { differences, standsNow } from './assets/find.ts'
 import { firstUseOf, type FirstUse } from './assets/first-use.ts'
 import { recordedInChat } from './assets/in-chat.ts'
 import { sidesOf, type Side } from './assets/conflicts.ts'
-import { startsLater, wayBackFrom } from './assets/stop.ts'
+import { fromWhen, holdsToday, startsLater, startsOn, wayBackFrom } from './assets/stop.ts'
 import { donePrepared, MENTIONED, type PreparedApproval } from './assets/prepared.ts'
 import { stepsOf, type Prepared, type PreparedStep } from '#ops/prepare.ts'
 import { endsWith, mayStart } from './assets/start.ts'
@@ -41,7 +41,7 @@ import { pointId, requireStandard, STANDARD } from './capabilities/standard.ts'
 import { lookAtOwn, ownQuestions } from './answers.ts'
 import { nobodyThere, NOT_OWN, OWN, SEES, seesParams, sharedMethod } from './questions.ts'
 import { lookAt, requestsOf, type Asked as Request } from './requests.ts'
-import { becameHere, reportsHere, waitingFor, type Outcome, type Report, type Waits } from './waiting.ts'
+import { becameHere, onlyOne, reportsHere, waitingFor, type Outcome, type Report, type Waits } from './waiting.ts'
 
 type Obj = Record<string, any>
 /** `closing`: it is being closed, which stands beside its name wherever that heads a page. */
@@ -291,16 +291,16 @@ const invitedKeepers = async (c: Ctx): Promise<number> => (await c.tx.one(`SELEC
 /** Everything that waits for this person, in each of their organizations or in one, by the rule that the notices count by. */
 export const viewWaiting = (env: Env, userId: string, orgId?: string): Promise<{ stopped: boolean; orgs: Waiting[]; invitations: Awaited<ReturnType<typeof openInvites>> }> => person(env, userId, async (ctx) => {
   const orgs: Waiting[] = []
-  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, invited: 0, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], failed: [], held: [], corrected: [], undecided: [], questions: [], pending: [], asked: [], requests: [], sent: [], follow: [], reports: [], unkept: 0, became: [], lately: [] }
-    : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), became: await becameHere(c), lately: await doneInChat(c), unkept: await orphans(c), ...await otherKeepers(c).then(async (others) => ({ alone: !others, invited: others || !owner ? 0 : await invitedKeepers(c) })), empty: ![w.proposals, w.checks, w.approvals, w.own, w.failed, w.undecided].some((x) => x.length) && await nothingUsable(c) })))))
+  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, invited: 0, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], mine: [], failed: [], held: [], corrected: [], undecided: [], questions: [], pending: [], asked: [], requests: [], sent: [], follow: [], reports: [], unkept: 0, became: [], lately: [] }
+    : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), became: await becameHere(c), lately: await doneInChat(c), unkept: await orphans(c), ...await otherKeepers(c).then(async (others) => ({ alone: !others, invited: others || !owner ? 0 : await invitedKeepers(c) })), empty: ![w.proposals, w.checks, w.approvals, w.own, w.mine, w.failed, w.undecided].some((x) => x.length) && await nothingUsable(c) })))))
   if (orgId !== undefined && !orgs.length) return notFound()
   return { stopped: await writesStopped(ctx.tx), orgs, invitations: await openInvites(ctx) }
 })
 
 /** The next one that this person can decide on, check or approve in this organization, by the rule of that list, and how many there are. Null when there is none. */
-export const viewNext = (env: Env, userId: string, orgId: string): Promise<{ page: string; title: string; kind: string; step: 'decide' | 'check' | 'approve' | 'settle' | 'unready'; count: number } | null> => person(env, userId, (ctx) => within(ctx, orgId, async (c) => {
+export const viewNext = (env: Env, userId: string, orgId: string): Promise<{ page: string; title: string; kind: string; step: 'decide' | 'check' | 'approve' | 'settle' | 'unready'; /** Said in place of the step: why it is theirs alone. */ why?: string; count: number } | null> => person(env, userId, (ctx) => within(ctx, orgId, async (c) => {
   const w = await waitingFor(c, LOOKED), long = w.checks.filter((v) => v.waited), at = (step: 'check' | 'approve' | 'settle' | 'unready') => (v: { ref: string; title: string; kind: string }) => ({ page: `version/${v.ref}/${orgId}`, title: v.title, kind: v.kind, step })
-  const all = [...long.map(at('check')), ...w.proposals.map((p) => ({ page: `proposal/${p.id}`, title: p.title, kind: p.kind, step: 'decide' as const })), ...w.checks.filter((v) => !v.waited).map(at('check')), ...w.approvals.map(at('approve')), ...w.undecided.map((v) => at(v.open ? 'settle' : 'unready')(v))]
+  const all = [...w.mine.map((p) => ({ page: `proposal/${p.id}`, title: p.title, kind: p.kind, step: 'decide' as const, why: onlyOne(p.against) })), ...long.map(at('check')), ...w.proposals.map((p) => ({ page: `proposal/${p.id}`, title: p.title, kind: p.kind, step: 'decide' as const })), ...w.checks.filter((v) => !v.waited).map(at('check')), ...w.approvals.map(at('approve')), ...w.undecided.map((v) => at(v.open ? 'settle' : 'unready')(v))]
   return all[0] ? { ...all[0], count: all.length } : null
 }))
 
@@ -437,7 +437,9 @@ const issueHere = (c: Ctx, id: string): Promise<Row | undefined> => c.tx.one(`SE
 /** What a follow-up is about: closed how, and until when it was watched. */
 const followedUp = async (c: Ctx, id: string): Promise<Obj> => { const i = await issueHere(c, id) ?? notFound(); return { issue: id, status: i['status'], changed: i['resolution'], until: i['watch_until']?.toISOString() ?? null } }
 /** `said`: what people wrote with it, for whoever maintains it; never who. `due`: this person may say now how it went. `newer`: the newest approved version after the one it is about, whether or not it mends this. */
-export interface ReportView { place: Place; /** They own the organization. */ owner: boolean; issue: Obj; title: string | null; keeper: boolean; said: Obj[]; due: boolean; newer: string | null; digest: string; /** Only of an open contradiction that this person can read. */ sides?: Side[] | undefined }
+export interface ReportView { place: Place; /** They own the organization. */ owner: boolean; issue: Obj; title: string | null; keeper: boolean; said: Obj[]; due: boolean; newer: string | null; digest: string; /** Only of an open contradiction that this person can read. */ sides?: (Side & { later: string | null })[] | undefined }
+/** Of a fact that holds only from a later day: whether another one goes on until then, and both in words. */
+const fromLater = async (c: Ctx, v: Version): Promise<{ old: boolean; says: string } | null> => { const on = startsOn(c, v['kind'], v['payload']), old = on !== null && !!(await holdsToday(c, v))?.access.usable; return on === null ? null : { old, says: fromWhen(on, old) } }
 /** For whoever maintains what it is about, and for the member who agreed to look again. Nobody else learns that it has a page. */
 export const viewReport = (env: Env, userId: string, id: string): Promise<ReportView> => person(env, userId, async (ctx) => {
   for (const { owner, ...place } of await placesOf(ctx)) {
@@ -451,7 +453,8 @@ export const viewReport = (env: Env, userId: string, id: string): Promise<Report
       if (!issue) return fail('CONFLICT', CHANGED)
       const said: Obj[] = []; if (keeper) for (const e of (issue['attempts'] as Obj[]).filter((e) => e['source'] === 'feedback').slice(-SOME)) said.push(...(await read(c, 'list_feedback', { feedback_id: e['event_id'] }))['feedback'])
       const v = at.type === 'delivery' ? undefined : await c.tx.one(`SELECT title FROM ${at.type}_versions WHERE org_id=app_org() AND ${at.type}_id=$1 AND revision=$2`, [at.id, at.revision])
-      const sides = keeper && row['issue_type'] === 'conflict' && row['status'] !== 'closed' ? await sidesOf(c, id) : undefined
+      const both = keeper && row['issue_type'] === 'conflict' && row['status'] !== 'closed' ? await sidesOf(c, id) : undefined
+      const sides: ReportView['sides'] = both && []; for (const x of both ?? []) { const s = parseRef(x.ref)!; sides!.push({ ...x, later: (await fromLater(c, await assetVersion(c, s.id, s.revision, 'can_see')))?.says ?? null }) }
       return { place, issue, sides, owner, title: v?.['title'] ?? null, keeper, said, newer: await newerApproved(c, at), due: row['status'] === 'closed' && !row['follow_up_result'] && !!row['watch_until'] && row['watch_until'] <= c.now, digest: digestOf(['record_follow_up', c.org.id, await followedUp(c, id)]) }
     })
     if (found) return found
@@ -497,7 +500,7 @@ async function changeOf(c: Ctx, node: Node, own: boolean): Promise<Change | null
   return { base: b ? refOf(b) : null, diff: b ? differences(of(b), of(v)) : [], why: s?.['why'] ?? null }
 }
 /** `told` and `said`: for whoever wrote it, how its check stands and, once they may read it, what was said. `did`: this person recorded a check of it. `shown`: they read what others said before they gave an opinion of their own, so a check of theirs counts for reference only. */
-export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; told: Told | null; said: Said[]; /** Their press puts it in use without an approval. */ start: 'first' | 'confirm' | false; /** A fact that holds only from a later day. */ later: boolean; /** An agent put it down as the person's word. */ inChat: boolean; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null; /** One that works without an approval, and what stopping it for good would show. */ first: FirstUse | null; stop: string | null; /** Another one says something else, and which one stays is not decided yet. `issue`: where this person could decide it. */ dispute: { issue: string | null } | null; /** The version before it, where everybody could go back to that one. `seen`: for a keeper, what doing so would show. */ back: { ref: string; title: string; seen: string } | null }
+export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; told: Told | null; said: Said[]; /** Their press puts it in use without an approval. */ start: 'first' | 'confirm' | false; /** A fact that holds only from a later day. */ later: boolean; /** Such a one once it is agreed to. `old`: another one goes on until that day. `starts`: both in words, null where something else stands in its way. */ plan: { starts: string | null; old: boolean } | null; /** An agent put it down as the person's word. */ inChat: boolean; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null; /** One that works without an approval, and what stopping it for good would show. */ first: FirstUse | null; stop: string | null; /** Another one says something else, and which one stays is not decided yet. `issue`: where this person could decide it. */ dispute: { issue: string | null } | null; /** The version before it, where everybody could go back to that one. `seen`: for a keeper, what doing so would show. */ back: { ref: string; title: string; seen: string } | null }
 /**
  * One fixed version with everything this person may do about it. Numbers are per organization, so where several of theirs have this one, they choose.
  * `asked`: to approve without a check of their own. Until then nothing is worked out that would show what others said, because reading that is kept.
@@ -517,7 +520,9 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
     const row = first && first.state !== 'ended' && (own || keeper) ? await assetVersion(c, node.id, node.revision, 'can_see') : null, way = row && await wayBackFrom(c, row)
     const back = way && { ...way, seen: (await shownFor(c, 'suspend_version', { ref, reason: 'wrong_content', go_back_to: way.ref }))?.digest ?? '' }
     // Whoever has yet to check a new one that they do not look after is told nothing of it, as before.
+    const later = startsLater(c, String(version['kind']), (version['payload'] ?? {}) as Row), planned = later && version['status'] === 'verified' ? await assetVersion(c, node.id, node.revision, 'can_see') : null, on = planned && await fromLater(c, planned)
+    const plan = on && { old: on.old, starts: planned!.access.reason === 'not_effective_yet' ? on.says : null }
     const open = keeper || version['status'] !== 'candidate' ? await c.tx.one(`SELECT issue_id FROM issues WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND issue_type='conflict' AND status<>'closed' ORDER BY created_at, issue_id LIMIT 1`, [node.id, node.revision]) : undefined
-    return { place, version, dispute: open && ['verified', 'candidate'].includes(version['status']) ? { issue: keeper ? open['issue_id'] : null } : null, first, stop, back, own, did, shown, keeper, owner, told, said, start: await mayStart(c, node), later: startsLater(c, String(version['kind']), (version['payload'] ?? {}) as Row), inChat: await recordedInChat(c, node.id, node.revision), alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
+    return { place, version, dispute: open && ['verified', 'candidate'].includes(version['status']) ? { issue: keeper ? open['issue_id'] : null } : null, first, stop, back, own, did, shown, keeper, owner, told, said, start: await mayStart(c, node), later, plan, inChat: await recordedInChat(c, node.id, node.revision), alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
 })

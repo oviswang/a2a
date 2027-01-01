@@ -21,7 +21,7 @@ import { notSaid } from '../capabilities/outcome.ts'
 import { aboutStopped } from '../assets/stop.ts'
 import { lookAt, requestsHere, saysNews } from '#domain/requests.ts'
 import { linesOf, offerOnce, toldByLook, toTell, type Waiting } from '#domain/reminders.ts'
-import { becameHere, overHere, reportsHere, waitingFor } from '#domain/waiting.ts'
+import { becameHere, onlyOne, overHere, reportsHere, waitingFor } from '#domain/waiting.ts'
 import { recheckAmong, type Correction, type State } from './learning.ts'
 
 type Group = 'decide' | 'act' | 'waiting'
@@ -58,8 +58,8 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
   const act = (kind: string, ref: string, title: string, reason: string, page: string, duty: Duty = 'yours') => out.push({ kind, ref, group: 'act', duty, title, why: reason, url: at(page) })
   const wait = (kind: string, ref: string, title: string, reason: string, page: string) => out.push({ kind, ref, group: 'waiting', duty: 'yours', title, why: reason, url: at(page) })
   for (const v of w.held) decide('held_method', v.ref, mine(v.ref) && '有同事说它不对，已经暂停。你负责维护它，请决定让它继续使用、改正还是停用', v.title, `version/${v.ref}`, '有同事说它不对，已经暂停', nobodys(v.ref))
-  const why = (title: string): string => `和你维护的“${title}”说法不同，只能留一份`, chat = w.proposals.length > 0 && await inChatNow(ctx)
-  for (const p of w.proposals) { const s = named.get(p.id), against = chat && s?.['rule'] && await theirsToSettle(ctx, p.id); decide('proposal', p.id, against ? why(against) : s?.['reviewer_id'] === me ? '提交的人请你检查' : !!s && kept.has(s['asset_id']) && '你维护的内容有修改建议', p.title, `proposal/${p.id}`, '等一位维护人接受或退回', p.change && !!s && left.has(s['asset_id'])) }
+  const chat = w.proposals.length > 0 && await inChatNow(ctx)
+  for (const p of w.proposals) { const s = named.get(p.id), against = chat && s?.['rule'] && await theirsToSettle(ctx, p.id); decide('proposal', p.id, against ? onlyOne(against) : s?.['reviewer_id'] === me ? '提交的人请你检查' : !!s && kept.has(s['asset_id']) && '你维护的内容有修改建议', p.title, `proposal/${p.id}`, '等一位维护人接受或退回', p.change && !!s && left.has(s['asset_id'])) }
   for (const v of w.approvals) decide('approval', v.ref, mine(v.ref) && '检查已经通过，由你维护，可以批准', v.title, `version/${v.ref}`, '检查已经通过，等一位维护人批准', nobodys(v.ref))
   for (const v of w.undecided) decide('undecided', v.ref, mine(v.ref) && '都检查完了还不能定，由你维护', v.title, `version/${v.ref}`, '都检查完了，还不能定', nobodys(v.ref))
   for (const v of w.checks) act('check', v.ref, v.title, v.waited ? `等人检查，作者已经等了 ${v.waited} 天` : '等人检查', `version/${v.ref}`, 'can_help')
@@ -150,8 +150,8 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
     marks.set(`own_version:${x.ref}`, { mark: x.mark, news: why })
   }
   const stuck = await unattended(ctx, w.own.flatMap((x) => (x.id ? [x.id] : [])))
-  // Of their own, what stands against a rule of theirs is theirs to settle: nobody else is asked about that.
-  for (const x of w.own) { const against = x.id && await theirsToSettle(ctx, x.id); if (against) decide('own_proposal', x.id!, why(against), x.title, `proposal/${x.id}`, ''); else wait(x.id ? 'own_proposal' : 'own_version', x.id ?? x.ref!, x.title, x.id ? stuck.has(x.id) ? '你提交的，但现在没有人能处理它。请告诉所有者' : '你提交的，等一位维护人处理' : '你的内容，等别人检查和批准', x.id ? `proposal/${x.id}` : `version/${x.ref}`) }
+  for (const x of w.mine) decide('own_proposal', x.id, onlyOne(x.against), x.title, `proposal/${x.id}`, '')
+  for (const x of w.own) wait(x.id ? 'own_proposal' : 'own_version', x.id ?? x.ref!, x.title, x.id ? stuck.has(x.id) ? '你提交的，但现在没有人能处理它。请告诉所有者' : '你提交的，等一位维护人处理' : '你的内容，等别人检查和批准', x.id ? `proposal/${x.id}` : `version/${x.ref}`)
   const once = [...new Map(out.map((x) => [keyOf(x), x])).values()]
   return { items: ORDER.flatMap((g) => once.filter((x) => x.group === g).sort((a, b) => DUTY.indexOf(a.duty) - DUTY.indexOf(b.duty))), complete: !w.later && follow.all && stopped.all && again.all && past.length < MOST_USES, marks }
 }
