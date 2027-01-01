@@ -15,15 +15,15 @@ import { confirmedAs } from './confirmed.ts'
 import { keeperConfirms, NEW_METHOD, startUse, usedFirst } from './first-use.ts'
 import { input, REF, bodyFor, refOf } from './common.ts'
 import { movedOn } from './accept.ts'
-import { endAgainst, factOf, narrower, onlyAgainst, type Against } from './conflicts.ts'
+import { endAgainst, onlyAgainst, takesPlaceOf, type Against } from './conflicts.ts'
 import { otherwise } from './find.ts'
 import { askOrGoOn, digestNow, holdYes, noteYes, onlyOnPage, SAID, shownAs, talks, type Before, type OnPage, type Said } from './in-chat.ts'
 import { readiness } from './share.ts'
-import { fromWhen, holdsNow, holdsToday, inForce, startsOn, stopVersion, TAKE_BACK, undoOf } from './stop.ts'
+import { fromWhen, holdsNow, holdsToday, inForce, startsOn, stopVersion, TAKE_BACK, tookPlace, undoOf } from './stop.ts'
 import { PAST_WORDS, pastOf } from './stop-words.ts'
 
-/** The proposal, if it is of a kind that is used first, nobody was asked by name to look at it and this person may decide on it. `confirmed`: they look after it and answer for it, also where it changes what is in use. */
-async function proposed(ctx: Ctx, id: string, lock = false): Promise<{ s: Row; confirmed: boolean; against?: Against } | null> {
+/** The proposal, if it is of a kind that is used first, nobody was asked by name to look at it and this person may decide on it. `confirmed`: they look after it and answer for it, also where it changes what is in use. `page`: as the page of it would have it, whoever asks. */
+async function proposed(ctx: Ctx, id: string, lock = false, page = !ctx.connection.id): Promise<{ s: Row; confirmed: boolean; against?: Against } | null> {
   const s = await ctx.tx.one(`SELECT * FROM submissions WHERE org_id=app_org() AND submission_id=$1 AND status='submitted'${lock ? ' FOR UPDATE' : ''}`, [id])
   if (!s?.['content']?.payload || s['submitter_id'] !== ctx.user.id && !isKeeper(ctx)) return null
   if (!await ctx.tx.one(`SELECT 1 FROM memberships WHERE org_id=app_org() AND user_id=$1 AND status='active'`, [s['submitter_id']])) return null
@@ -31,7 +31,7 @@ async function proposed(ctx: Ctx, id: string, lock = false): Promise<{ s: Row; c
   const p = { kind: s['kind'] as Kind, audience: s['audience'], regression_refs: s['regression_refs'], asset_id: s['asset_id'], base_revision: s['base_revision'], reviewer_id: s['reviewer_id'], content: c }, found = { ready: !problems.length && !unverified, copy: false, runs: runsUnasked(JSON.stringify([c.payload, c.details])) }
   if (!s['base_revision'] && await usedFirst(ctx, p, found)) return { s, confirmed: false }
   // In a conversation they hear both, and one yes puts the new one in its place. On a page each of the two is read and decided by itself, but for one's own: nobody can take that in themselves, so it would wait for ever.
-  const against = !s['base_revision'] && s['kind'] === 'knowledge' && (talks(ctx) || own && !ctx.connection.id) ? await onlyAgainst(ctx, { asset_id: s['asset_id'], payload: c.payload, details: c.details, applicability: c.applicability }) : undefined
+  const against = !s['base_revision'] && s['kind'] === 'knowledge' && (talks(ctx) || own && page) ? await onlyAgainst(ctx, { asset_id: s['asset_id'], payload: c.payload, details: c.details, applicability: c.applicability }) : undefined
   return await keeperConfirms(ctx, { ...p, ...(own && s['approval_first'] ? { review_first: true as const } : {}) }, found, against?.ends) ? { s, confirmed: true, ...(against ? { against } : {}) } : null
 }
 /** The same for one that was accepted and never approved. Whatever somebody found wrong with it is for the check to settle. `over`: the contradictions that end with the same press, and what is stopped then. */
@@ -72,27 +72,34 @@ async function look(ctx: Ctx, what: What, lock = false): Promise<Look | null> {
   // The colleague who sent it said that the one before is wrong. Whoever looks after both reads that and takes it on, so those who worked with it hear of it, as when the keeper corrects it alone.
   const why = c.stops_base, stops = why && on === null && holds && (why.of ?? s!['base_revision']) === old!['revision'] && confirmed && isKeeper(ctx) ? { ...why, ...(planned ? { past_work: 'not_affected' as const } : {}), ref: refOf(old!) } : undefined
   const read = (v: NonNullable<typeof old>) => ({ title: v['title'], ...bodyFor(ctx, v), applicability: v['applicability'] }), before = old && read(today ?? old), now = { title: c.title, payload: c.payload, details: c.details, applicability: c.applicability }, shown = shownAs(kind, c)
-  const far = against ? narrower({ asset_id: '', payload: c.payload, details: c.details, applicability: c.applicability }, factOf(ctx, against.v)) : {}, words = said(why?.why, c.change)
+  const beside = against && takesPlaceOf(ctx, { asset_id: '', payload: c.payload, details: c.details, applicability: c.applicability }, against), words = said(why?.why, c.change)
   // What stands side by side above is not said twice. Of something new all of it is shown, also under which license. That its origin is not known stands on the page under the technical details, of a new one as of a change, and not here: hardly any agent can give it, so it would be said every time and mean nothing.
   const more = before ? otherwise(kind, before, now) : [], license = old ? null : (await ctx.tx.one('SELECT label FROM licenses WHERE org_id=app_org() AND license_id=$1', [(s ?? v!)['license_id']]))?.['label']
   return { ...(s ? { s } : {}), confirmed, own, page: await onlyOnPage(ctx, (s ?? v!) as never, old), ...(against ? { against } : {}), ...(stops ? { stops } : {}), bound: [s ? [s['submission_id'], s['version'], s['digest'], c] : [refOf(v!), v!['digest']], old ? [refOf(newest!), refOf(old), old['status'], old['digest'], planned ? today?.['digest'] ?? null : null] : null, against ? [against.ends, against.v['digest']] : null],
     preview: {
-      ...(against ? { 现在用的: { ...shownAs(kind, { title: against.v['title'], ...bodyFor(ctx, against.v) }, refOf(against.v)), ...far.ends } } : {}), ...(today ? { 现在用的: { ...shownAs(kind, before!, refOf(today)), ...(holds ? {} : { 说明: '已经停用' }) } } : {}), ...(planned ? { 原来打算换成: shownAs(kind, read(old!), refOf(old!)), 原来打算从哪天起: planned } : {}), [old ? '换成' : '要用起来的']: before ? shown : { ...shown, payload: c.payload, details: c.details, applicability: c.applicability }, ...(more.length ? { 差异: more } : {}), ...(license ? { 许可: license } : {}),
-      谁提出的: own ? '本人自己' : '一位同事，名字在决定以后才显示', ...(words ? { '对方说旧的哪里不对（原话）': words } : {}), ...(against ? { 说明: '两份说法不同，只能留一份。', ...(far.less ? { 提醒: far.less } : {}) } : {}), 什么时候能用: fromWhen(on, inUse), ...(stops || against ? { 同时停用: stops?.ref ?? (against!.ends.length > 1 ? against!.ends : refOf(against!.v)) } : {}), ...(against ? { 以前的工作: PAST_WORDS.look_again } : {}),
-      ...(why ? { 以前的工作: stops ? planned ? PAST_WORDS.not_affected : why.past_work === 'not_affected' ? FINE_THEY_SAY : PAST_WORDS[pastOf('wrong_content', why.past_work)!] : '旧的没有停用，所以不会请同事回头看以前的工作。' } : {}), 同事会看到: confirmed ? confirmedAs(own) : NEW_METHOD,
+      ...(beside ? { 现在用的: beside.now } : {}), ...(today ? { 现在用的: { ...shownAs(kind, before!, refOf(today)), ...(holds ? {} : { 说明: '已经停用' }) } } : {}), ...(planned ? { 原来打算换成: shownAs(kind, read(old!), refOf(old!)), 原来打算从哪天起: planned } : {}), [old ? '换成' : '要用起来的']: before ? shown : { ...shown, payload: c.payload, details: c.details, applicability: c.applicability }, ...(more.length ? { 差异: more } : {}), ...(license ? { 许可: license } : {}),
+      谁提出的: own ? '本人自己' : '一位同事，名字在决定以后才显示', ...(words ? { '对方说旧的哪里不对（原话）': words } : {}), ...(beside ? { 说明: beside.note, ...(beside.less ? { 提醒: beside.less } : {}) } : {}), 什么时候能用: fromWhen(on, inUse), ...(stops || beside ? { 同时停用: stops?.ref ?? beside!.stops } : {}), ...(beside ? { 以前的工作: beside.past } : {}),
+      ...(why ? { 以前的工作: planned ? PAST_WORDS.not_affected : stops ? why.past_work === 'not_affected' ? FINE_THEY_SAY : PAST_WORDS[pastOf('wrong_content', why.past_work)!] : '旧的没有停用，所以不会请同事回头看以前的工作。' } : {}), 同事会看到: confirmed ? confirmedAs(own) : NEW_METHOD,
     } as Record<string, Json> }
 }
 /** Why the old one is wrong, in the words of whoever sent the change: a sentence, or the example that they gave, what they expect of the new one and when to go back. */
 const said = (why: string | undefined, change: { counterexample: Json; expected_change: string; rollback_when?: string } | undefined): Json | undefined => (change ? { ...(why ? { why } : {}), counterexample: change.counterexample, expected_change: change.expected_change, ...(change.rollback_when ? { rollback_when: change.rollback_when } : {}) } : why)
-const STEP = 'start_use'
+const STEP = 'start_use', STOP_THEIRS = '不想让同事再用它，就用 suspend_version 停用它。它是同事写的，所以本人要在网页上确认一次。'
 const LOOK_THERE: Record<OnPage, string> = { marked: '提交的人写明了要先审批，例如它是合同，或者是对客户的承诺。请本人在网页上看过再决定。', other_terms: '它的许可、可见范围或者能不能导出，和现在用的不一样。请本人在网页上看过再决定。', exports: '它允许带出组织。请本人在网页上看过再决定。' }
 /** That is the view of whoever sent it, and it decides who hears of the change. */
 const FINE_THEY_SAY = '对方认为以前的工作不用回头看，所以不会请用过它的同事再看。'
-/** What ends with the same press, for the page of one's own new rule that stands against another of theirs: the person reads that one as well. `refs`: what the press is for. */
+/** What ends with the same press, for the page: another rule of theirs that their own new one stands against, or what was planned for a later day. The person reads that one as well. `refs`: the rules that the press is for. */
 export async function endsWith(ctx: Ctx, submission: string): Promise<{ refs: string; shown: Record<string, Json> } | undefined> {
-  const x = await look(ctx, { submission }); if (!x?.against) return undefined
+  const x = await look(ctx, { submission }); if (!x) return undefined
+  if (!x.against) { const { 现在用的: now, 原来打算换成: plan, 原来打算从哪天起: from } = x.preview; return plan === undefined ? undefined : { refs: '', shown: { ...(now ? { 现在用的: now } : {}), 原来打算换成: plan, 原来打算从哪天起: from! } } }
   const { 现在用的: now, 说明: note, 提醒: less, 同时停用: stops, 以前的工作: past } = x.preview; return { refs: x.against.ends.join(), shown: { 现在用的: now!, 说明: note!, ...(less ? { 提醒: less } : {}), 同时停用: stops!, 以前的工作: past! } }
 }
+/** The title of the rule of theirs that this proposal contradicts, where one answer of theirs settles both: of their own on its page, of a colleague's in the conversation. Nobody else is asked about that. */
+export async function theirsToSettle(ctx: Ctx, submission: string): Promise<string | undefined> {
+  const x = await proposed(ctx, submission, false, true); return x?.against && await keeps(ctx, x.against) ? plainTitle(x.against.v['title']) : undefined
+}
+/** Whether they look after it themselves. An owner may decide on it too, but then somebody else is asked as well. */
+export const keeps = async (ctx: Ctx, { v }: Against): Promise<boolean> => !!await ctx.tx.one('SELECT 1 FROM assets WHERE org_id=app_org() AND asset_id=$1 AND maintainer_id=$2', [v['asset_id'], ctx.user.id])
 /** The other answer, where it goes back to a colleague. */
 const backWith = (s: Row): IfNo => ({ run: 'send_reply', input: { to: 'proposal', id: s['submission_id'], version: s['version'] as number, ...(s['purpose'] === 'change' ? { reason_code: 'other' } : {}) } })
 /** The same for one that can only go back. Undefined: it is their own, or not for them to decide. */
@@ -100,11 +107,11 @@ export async function sendBack(ctx: Ctx, submission: string): Promise<IfNo | und
   const s = isKeeper(ctx) ? await ctx.tx.one(`SELECT submission_id, version, purpose FROM submissions WHERE org_id=app_org() AND submission_id=$1 AND status='submitted' AND audience='org' AND submitter_id<>$2`, [submission, ctx.user.id]) : undefined; return s && backWith(s)
 }
 /** What an agent needs to settle one of these in the conversation: the input, and what the person is told with its digest. */
-export async function startInChat(ctx: Ctx, submission: string): Promise<{ input: Record<string, string>; digest: string; preview: Before['preview']; if_no?: IfNo; /** The title of theirs that it contradicts. */ against?: { title: string; mine: boolean } } | null> {
+export async function startInChat(ctx: Ctx, submission: string): Promise<{ input: Record<string, string>; digest: string; preview: Before['preview']; if_no?: IfNo; /** It contradicts a rule that they look after themselves. */ theirs?: boolean } | null> {
   const x = await look(ctx, { submission }); if (!x || x.page) return null
   // Of their own there is nobody to send it back to.
   const if_no = x.own ? undefined : backWith(x.s!)
-  return { input: { submission_id: submission }, digest: digestNow(ctx, STEP, x), preview: x.preview, ...(if_no ? { if_no } : {}), ...(x.against ? { against: { title: plainTitle(x.against.v['title']), mine: !!await ctx.tx.one('SELECT 1 FROM assets WHERE org_id=app_org() AND asset_id=$1 AND maintainer_id=$2', [x.against.v['asset_id'], ctx.user.id]) } } : {}) }
+  return { input: { submission_id: submission }, digest: digestNow(ctx, STEP, x), preview: x.preview, ...(if_no ? { if_no } : {}), ...(x.against ? { theirs: await keeps(ctx, x.against) } : {}) }
 }
 
 export interface IfNo { run: string; input: Record<string, string | number> }
@@ -130,8 +137,9 @@ const start = defineOp<Start, unknown>({
     if (!s) await startAccepted(ctx, at!.id, at!.revision, inChat)
     if (against) { await endAgainst(ctx, against.ends); await ctx.audit('conflict.resolved', ref) }
     else if (stops && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [s!['asset_id'], parseRef(stops.ref)!.revision])) await stopVersion(ctx, s!['asset_id'], parseRef(stops.ref)!.revision, 'wrong_content', { why: stops.why, past_work: stops.past_work, swapped: true })
+    await tookPlace(ctx, parseRef(ref)!.id, parseRef(ref)!.revision)
     if (inChat) await noteYes(ctx, 'started', ref, against?.ends ?? (stops ? [stops.ref] : []))
-    return { ref, status: 'in_use', confirmed, ...(confirmed ? await inForce(ctx, ref, confirmedAs(own)) : { notice: '同事现在就能用。它标为新方法，还没有经过验证。' }), ...(inChat ? { ...(stops ? { stopped: stops.ref } : {}), next: confirmed ? TAKE_BACK(against ? refOf(against.v) : await undoOf(ctx, ref)) : '不想让同事再用它，本人随时说一声就行：用 suspend_version 停用它。' } : {}) }
+    return { ref, status: 'in_use', confirmed, ...(confirmed ? await inForce(ctx, ref, confirmedAs(own)) : { notice: '同事现在就能用。它标为新方法，还没有经过验证。' }), ...(inChat ? { ...(stops ? { stopped: stops.ref } : {}), next: confirmed ? TAKE_BACK(against ? refOf(against.v) : await undoOf(ctx, ref)) : own ? '不想让同事再用它，本人随时说一声就行：用 suspend_version 停用它。' : STOP_THEIRS } : {}) }
   },
 })
 export const startOps: Op[] = [start]

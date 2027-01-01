@@ -13,7 +13,7 @@ import { againNews, holdsAgain, noteListed, noteTold, type Again } from '../asse
 import { chatYesLeft, inChatNow } from '../assets/in-chat.ts'
 import { replacedAmong, settleInChat } from '../assets/conflicts.ts'
 import { movedOn } from '../assets/accept.ts'
-import { sendBack, startInChat, type IfNo } from '../assets/start.ts'
+import { sendBack, startInChat, theirsToSettle, type IfNo } from '../assets/start.ts'
 import { followAmong, stoppedAmong } from '#domain/attention.ts'
 import { accessParams } from '../access.ts'
 import { inLines, keyOfStop, nothingToSay, pastUses, stillOpen, stopsToTell, unsure } from '../assets/past-work.ts'
@@ -52,13 +52,14 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
   const page = (now: { ref: string } | null | undefined): string => (now ? `version/${now.ref.replace(/^asset:/, '')}` : NO_PAGE)
   const kept = new Set((await ctx.tx.rows('SELECT asset_id FROM assets WHERE org_id=app_org() AND maintainer_id=$1', [me])).map((a) => a['asset_id'] as string)), mine = (ref: string): boolean => kept.has(parseRef(ref)!.id)
   const left = new Set((await ctx.tx.rows(`SELECT asset_id FROM assets a WHERE org_id=app_org() AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=a.org_id AND m.user_id=a.maintainer_id AND m.status='active')`)).map((a) => a['asset_id'] as string)), nobodys = (ref: string): boolean => left.has(parseRef(ref)!.id)
-  const named = new Map((w.proposals.length ? await ctx.tx.rows('SELECT submission_id, asset_id, reviewer_id FROM submissions WHERE org_id=app_org() AND submission_id=ANY($1)', [w.proposals.map((p) => p.id)]) : []).map((s) => [s['submission_id'] as string, s]))
+  const named = new Map((w.proposals.length ? await ctx.tx.rows(`SELECT submission_id, asset_id, reviewer_id, kind='knowledge' AND base_revision=0 AS rule FROM submissions WHERE org_id=app_org() AND submission_id=ANY($1)`, [w.proposals.map((p) => p.id)]) : []).map((s) => [s['submission_id'] as string, s]))
   /** For what one person has to decide: theirs only where it is on record, otherwise something they could help with. */
   const decide = (kind: string, ref: string, theirs: string | false, title: string, page: string, shared: string, unclear = false) => out.push({ kind, ref, group: theirs ? 'decide' : 'act', duty: theirs ? 'yours' : unclear ? 'unclear' : 'can_help', title, why: theirs || (unclear ? NOBODY : shared), url: at(page) })
   const act = (kind: string, ref: string, title: string, reason: string, page: string, duty: Duty = 'yours') => out.push({ kind, ref, group: 'act', duty, title, why: reason, url: at(page) })
   const wait = (kind: string, ref: string, title: string, reason: string, page: string) => out.push({ kind, ref, group: 'waiting', duty: 'yours', title, why: reason, url: at(page) })
   for (const v of w.held) decide('held_method', v.ref, mine(v.ref) && '有同事说它不对，已经暂停。你负责维护它，请决定让它继续使用、改正还是停用', v.title, `version/${v.ref}`, '有同事说它不对，已经暂停', nobodys(v.ref))
-  for (const p of w.proposals) { const s = named.get(p.id); decide('proposal', p.id, s?.['reviewer_id'] === me ? '提交的人请你检查' : !!s && kept.has(s['asset_id']) && '你维护的内容有修改建议', p.title, `proposal/${p.id}`, '等一位维护人接受或退回', p.change && !!s && left.has(s['asset_id'])) }
+  const why = (title: string): string => `和你维护的“${title}”说法不同，只能留一份`, chat = w.proposals.length > 0 && await inChatNow(ctx)
+  for (const p of w.proposals) { const s = named.get(p.id), against = chat && s?.['rule'] && await theirsToSettle(ctx, p.id); decide('proposal', p.id, against ? why(against) : s?.['reviewer_id'] === me ? '提交的人请你检查' : !!s && kept.has(s['asset_id']) && '你维护的内容有修改建议', p.title, `proposal/${p.id}`, '等一位维护人接受或退回', p.change && !!s && left.has(s['asset_id'])) }
   for (const v of w.approvals) decide('approval', v.ref, mine(v.ref) && '检查已经通过，由你维护，可以批准', v.title, `version/${v.ref}`, '检查已经通过，等一位维护人批准', nobodys(v.ref))
   for (const v of w.undecided) decide('undecided', v.ref, mine(v.ref) && '都检查完了还不能定，由你维护', v.title, `version/${v.ref}`, '都检查完了，还不能定', nobodys(v.ref))
   for (const v of w.checks) act('check', v.ref, v.title, v.waited ? `等人检查，作者已经等了 ${v.waited} 天` : '等人检查', `version/${v.ref}`, 'can_help')
@@ -149,7 +150,8 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
     marks.set(`own_version:${x.ref}`, { mark: x.mark, news: why })
   }
   const stuck = await unattended(ctx, w.own.flatMap((x) => (x.id ? [x.id] : [])))
-  for (const x of w.own) wait(x.id ? 'own_proposal' : 'own_version', x.id ?? x.ref!, x.title, x.id ? stuck.has(x.id) ? '你提交的，但现在没有人能处理它。请告诉所有者' : '你提交的，等一位维护人处理' : '你的内容，等别人检查和批准', x.id ? `proposal/${x.id}` : `version/${x.ref}`)
+  // Of their own, what stands against a rule of theirs is theirs to settle: nobody else is asked about that.
+  for (const x of w.own) { const against = x.id && await theirsToSettle(ctx, x.id); if (against) decide('own_proposal', x.id!, why(against), x.title, `proposal/${x.id}`, ''); else wait(x.id ? 'own_proposal' : 'own_version', x.id ?? x.ref!, x.title, x.id ? stuck.has(x.id) ? '你提交的，但现在没有人能处理它。请告诉所有者' : '你提交的，等一位维护人处理' : '你的内容，等别人检查和批准', x.id ? `proposal/${x.id}` : `version/${x.ref}`) }
   const once = [...new Map(out.map((x) => [keyOf(x), x])).values()]
   return { items: ORDER.flatMap((g) => once.filter((x) => x.group === g).sort((a, b) => DUTY.indexOf(a.duty) - DUTY.indexOf(b.duty))), complete: !w.later && follow.all && stopped.all && again.all && past.length < MOST_USES, marks }
 }
@@ -176,21 +178,21 @@ async function oneMatter(ctx: Ctx, items: Item[]): Promise<Item[]> {
 }
 /** Where a yes in the conversation is enough, everything that the agent needs for it, so that the person only hears the matter. The address is left out then. Every other decision stays as it is. */
 async function withChat(ctx: Ctx, items: Item[]): Promise<{ items: Item[]; in_chat_how?: string }> {
-  const may = items.some((x) => ['proposal', 'own_proposal', 'conflict'].includes(x.kind)) && await inChatNow(ctx) ? await chatYesLeft(ctx) : 0
-  let room = ROOM, n = 0
+  const chat = items.some((x) => ['proposal', 'own_proposal', 'conflict'].includes(x.kind)) && !!ctx.connection.chatRulesAt, may = chat ? await chatYesLeft(ctx) : 0
+  let room = ROOM, n = 0, told = false
   const out: Item[] = []
   for (const x of items) {
     // Answering a colleague takes send_reply and their yes, and what came back is in my_feedback_receipts.
     if (['request', 'own_request'].includes(x.kind) && ctx.connection.chatRulesAt) { out.push({ ...x, url: '' }); continue }
-    // Nobody can take it in any more, so a page would offer nothing but to send it back, and that takes a word as well.
-    const moved = may && x.kind === 'proposal' ? await movedOn(ctx, x.ref) : undefined, if_no = moved && await sendBack(ctx, x.ref); if (moved && if_no) { n++; out.push({ ...x, why: moved, url: '', in_chat: { run: 'start_use', choices: [], if_no } }); continue }
+    // Nobody can take it in any more, so a page would offer nothing but to send it back, and that takes a word as well. It uses up none of the yeses of the day.
+    const moved = chat && x.kind === 'proposal' ? await movedOn(ctx, x.ref) : undefined, if_no = moved && await sendBack(ctx, x.ref); if (moved && if_no) { told = true; out.push({ ...x, why: moved, url: '', in_chat: { run: 'start_use', choices: [], if_no } }); continue }
     // Of their own only what stands against a rule of theirs: nobody else is asked about that.
-    const own = x.kind === 'own_proposal', began = n < may && (own || x.kind === 'proposal') ? await startInChat(ctx, x.ref) : null, start = own && !began?.against?.mine ? null : began, found: Choice[] = n >= may ? [] : start ? [{ input: start.input, digest: start.digest, preview: start.preview }] : x.kind === 'conflict' ? await settleInChat(ctx, x.ref) : []
+    const own = x.kind === 'own_proposal', began = n < may && (own || x.kind === 'proposal') ? await startInChat(ctx, x.ref) : null, start = own && !began?.theirs ? null : began, found: Choice[] = n >= may ? [] : start ? [{ input: start.input, digest: start.digest, preview: start.preview }] : x.kind === 'conflict' ? await settleInChat(ctx, x.ref) : []
     if (!found.length) { out.push(x); continue }
     const size = JSON.stringify(found).length, whole = size <= room; if (whole) room -= size
-    n++; out.push({ ...x, ...(start?.against?.mine ? { group: 'decide' as const, duty: 'yours' as const, why: `和你维护的“${start.against.title}”说法不同，只能留一份` } : {}), url: '', in_chat: { run: start ? 'start_use' : 'resolve_conflict', choices: whole ? found : found.map(({ input }) => ({ input })), ...(start?.if_no ? { if_no: start.if_no } : {}) } })
+    n++; out.push({ ...x, url: '', in_chat: { run: start ? 'start_use' : 'resolve_conflict', choices: whole ? found : found.map(({ input }) => ({ input })), ...(start?.if_no ? { if_no: start.if_no } : {}) } })
   }
-  return { items: out, ...(n ? { in_chat_how: IN_CHAT } : {}) }
+  return { items: out, ...(n || told ? { in_chat_how: IN_CHAT } : {}) }
 }
 /** What they read here when they asked themselves is no reminder used up. It is kept only for the case that what was stopped comes back, see again.ts. */
 const noteStops = (ctx: Ctx, shown: Item[]): Promise<void> => noteListed(ctx, shown.flatMap((x) => (x.kind === 'stopped_use' && x.instead && x.ref !== `asset:${x.instead.ref}` ? [x.ref] : [])))

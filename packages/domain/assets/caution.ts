@@ -6,11 +6,14 @@ import { accessParams, requiredLinks, type Closure, type Node, type RequiredLink
 import { NODES, nodeParams, nodeRef } from '../capabilities/graph.ts'
 import { contested, contestedAmong, SAID, stoppedAll } from '../capabilities/state.ts'
 
-/** A newer version was approved and then stopped, and no maintainer has gone back to this one since: neither by confirming it again nor by making it part of a current recommendation. For `v` and `a`, with $3 = now. */
-export const NEWER_STOPPED = `(a.newer_stopped AND NOT EXISTS (SELECT 1 FROM defaults p JOIN links k ON k.org_id=p.org_id AND k.src_type='capability' AND k.src_id=p.capability_id AND k.src_rev=p.capability_revision AND k.requirement='required'
+/** SQL: the last stop of `v` came before the day from which it was to hold: nobody ever went by it. */
+export const NEVER_BEGAN = (v: string): string => `coalesce(${v}.kind='knowledge' AND (SELECT y.at FROM version_stops y WHERE y.org_id=${v}.org_id AND y.asset_id=${v}.asset_id AND y.revision=${v}.revision ORDER BY y.id DESC LIMIT 1)<as_start(${v}.payload->>'valid_from'),false)`
+const STOPPED_SINCE = `SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='suspended' AND n.verified_at IS NOT NULL AND NOT ${NEVER_BEGAN('n')}`
+/** A newer version was approved and then stopped, and no maintainer has gone back to this one since: neither by confirming it again nor by making it part of a current recommendation. One that was called off before its day does not count: what people go by goes on past that day. For `v` and `a`, with $3 = now. */
+export const NEWER_STOPPED = `(a.newer_stopped AND EXISTS (${STOPPED_SINCE}) AND NOT EXISTS (SELECT 1 FROM defaults p JOIN links k ON k.org_id=p.org_id AND k.src_type='capability' AND k.src_id=p.capability_id AND k.src_rev=p.capability_revision AND k.requirement='required'
   WHERE p.org_id=v.org_id AND p.status='active' AND (p.revalidate_at IS NULL OR p.revalidate_at>$3) AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision)
   AND NOT EXISTS (SELECT 1 FROM restorations r WHERE r.org_id=v.org_id AND r.asset_id=v.asset_id AND r.revision=v.revision
-    AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='suspended' AND n.verified_at IS NOT NULL AND n.revision<>ALL(r.past))))`
+    AND NOT EXISTS (${STOPPED_SINCE} AND n.revision<>ALL(r.past))))`
 
 /** `reason` is for keepers. `stop`: work under way has to stop too. A disagreement, and a newer version that was stopped, only keep new work away. */
 export interface Aside { reason?: string; notice: string; stop?: true }
