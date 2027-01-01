@@ -45,7 +45,7 @@ test('every Chinese text in the operations and in the answers has an English one
 })
 
 test('an English text keeps every hole, says nothing in Chinese, and stands for one Chinese text', () => {
-  const holes = (s: string) => (s.match(/\{[tnl]?\}/g) ?? []).sort()
+  const holes = (s: string) => (s.match(/\{[tnls]?\}/g) ?? []).sort()
   for (const table of [MESSAGES, LABELS, PARTS]) for (const [zh, en] of Object.entries(table)) { assert.deepEqual(holes(en), holes(zh), zh); assert.doesNotMatch(en, HAN, zh); assert.ok(en.trim(), zh) }
   for (const zh of [...Object.keys(LABELS), ...Object.keys(PARTS)]) assert.ok(!Object.hasOwn(MESSAGES, zh), `${zh} stands in two tables`)
 })

@@ -10,8 +10,8 @@ import { plain, Said } from './texts.ts'
 import { problem, sentenceOf } from './words.ts'
 
 const own = (o: Record<string, string>, k: string): string | undefined => (Object.hasOwn(o, k) ? o[k] : undefined)
-const HOLE = /\{[tnl]?\}/g, escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const FORMS: Record<string, string> = { '{}': '([^]+?)', '{n}': '([\\d.]+)', '{l}': '([^。]+?)', '{t}': '([^。]+?)' }
+const HOLE = /\{[tnls]?\}/g, escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const FORMS: Record<string, string> = { '{}': '([^]+?)', '{n}': '([\\d.]+)', '{l}': '([^。]+?)', '{t}': '([^。]+?)', '{s}': '([^]+?)' }
 /** Most words first, so that the more exact of two is tried first. */
 const PATTERNS = Object.entries(MESSAGES).filter(([zh]) => zh.search(HOLE) >= 0).sort(([a], [b]) => b.replace(HOLE, '').length - a.replace(HOLE, '').length).map(([zh, en]) => {
   const marks = zh.match(HOLE)!, words = zh.split(HOLE).map(escaped)
@@ -19,12 +19,14 @@ const PATTERNS = Object.entries(MESSAGES).filter(([zh]) => zh.search(HOLE) >= 0)
 })
 /** A time as core/util.ts writes it, and nothing else. */
 const CLOCKED = /^(\d{4}-\d\d-\d\d \d\d:\d\d)（北京时间）$/
-const inside = (mark: string, s: string): unknown => (mark === '{l}' ? s.split('、').map((x) => own(PARTS, x) ?? x).join(', ') : mark === '{t}' ? telling(s) ?? Object.entries(PARTS).reduce((x, [zh, en]) => (x.endsWith(zh) ? x.slice(0, -zh.length) + en : x), s) : s.replace(CLOCKED, '$1 (UTC+8)'))
+/** {s}: whole sentences of ours, as they stand alone. */
+const inside = (mark: string, s: string): unknown => (mark === '{s}' ? telling(s) ?? s : mark === '{l}' ? s.split('、').map((x) => own(PARTS, x) ?? x).join(', ') : mark === '{t}' ? telling(s) ?? Object.entries(PARTS).reduce((x, [zh, en]) => (x.endsWith(zh) ? x.slice(0, -zh.length) + en : x), s) : s.replace(CLOCKED, '$1 (UTC+8)'))
 /** What somebody else says, up to its end. It may be of any length and hold anything, so it is taken as one before the text is cut into sentences. */
 const QUOTES = PATTERNS.filter(({ zh }) => zh.startsWith('作者说明：'))
 /** One text of ours, as it stands in messages.ts or words.ts. */
 function whole(s: string, among = PATTERNS): Said | undefined {
   const known = own(MESSAGES, s); if (known !== undefined) return new Said([known], [])
+  if (CLOCKED.test(s)) return new Said(['', ''], [inside('{}', s)])
   for (const { re, marks, parts } of among) { const found = re.exec(s); if (found) return new Said(parts, marks.map((m, i) => inside(m, found[i + 1]!))) }
   return among === QUOTES ? undefined : sentenceOf(s)
 }
@@ -53,7 +55,7 @@ const all = (parts: string[], join: string): Said | undefined => { const en = pa
 const clauses = (s: string): Said | undefined => whole(s) ?? (s.includes('；') ? all(s.split('；'), '; ') : s.includes('，') ? all(s.split('，'), ', ') : undefined)
 
 /** Where our own texts stand in the answers. A field of the same name elsewhere, such as the note of some feedback, is a person's. */
-export const TOLD = ['before_sending.method.why[]', 'before_sending.method.limits[]', 'offer.ask', 'old_and_new.starts', 'past_work', 'message', 'note', 'record_note', 'notice', 'next', 'next_step', 'kept', 'limits', 'readers_notice', 'opinions_note', 'comparison_note', 'attention.message', 'attention.stopped[].wrong', 'claim.reason', 'in_progress.notice', 'already_there.not_now', 'newer_basis.notice', 'notices[]', 'limits[]', 'cards[].why[]', 'cards[].limits[]',
+export const TOLD = ['before_sending.method.why[]', 'before_sending.method.limits[]', 'offer.ask', 'old_and_new.starts', 'starts', 'past_work', 'message', 'note', 'record_note', 'notice', 'next', 'next_step', 'kept', 'limits', 'readers_notice', 'opinions_note', 'comparison_note', 'attention.message', 'attention.stopped[].wrong', 'claim.reason', 'in_progress.notice', 'already_there.not_now', 'newer_basis.notice', 'notices[]', 'limits[]', 'cards[].why[]', 'cards[].limits[]',
   'items[].notice', 'items[].why', 'items[].wrong', 'uses[].why', 'items[].answer', 'stopped.items[].why', 'waits.first[].why', 'items[].opinions_note', 'items[].newer_basis.notice', 'items[].recommendation.why', 'items[].recommendation.reasons[].text', 'items[].evidence[].notices[]', 'items[].due[].text', 'items[].due[].reviews[].text', 'between_environments[].message', 'groups[].comparison_note', 'groups[].methods[].notes[]',
   'notices[].text', 'reasons[].text', 'receipts[].message', 'questions[].message', 'requests[].message', 'questions[].limits[]', 'questions[].entries[].note', 'answered.message', 'uses[].message', 'versions[].reuse.reason', 'versions[].check.text', 'versions[].check.next', 'dropped[].name', 'checked_by.title', ...['label', 'title', 'steps', 'usual_mistake', 'exception', 'how'].map((k) => `example.${k}`)].map((p) => p.split(/\.|(?=\[\])/))
 /** Where one of our short words stands alone. */

@@ -24,6 +24,8 @@ export function readsInEnglish(op: string, data: unknown): unknown {
   for (const [path, text] of texts(en)) {
     if (!HAN.test(text) || path.startsWith('preview.') || path.includes('.preview.') || THEIRS.some(([p, t]) => p === path && t === text)) continue
     assert.ok(!(told.has(path) || named.has(path)) || MIXED.has(path) || texts(sent).some(([p, t]) => p === path && t !== text && (tell(t) ?? LABELS[t]) === text), `${op}: no English at ${path}: ${text}`)
+    // One of ours may be left in the middle of what is English already, where a person's own words could stand.
+    assert.ok(!told.has(path) || MIXED.has(path) || !(text.match(/[^\s.:,"'“”(]*\p{Script=Han}[^。]*。/gu) ?? []).some((x) => tell(x) !== undefined), `${op}: one of ours was passed on as somebody's words at ${path}: ${text}`)
     assert.ok(MIXED.has(path) || Object.hasOwn(LABELS, text) === false && tell(text) === undefined, `${op}: ours, but not named in answers.ts: ${path}: ${text}`)
   }
   for (const [before, after] of previews(sent, en)) {

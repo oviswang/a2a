@@ -98,13 +98,13 @@ test('whether earlier work needs another look is corrected with a yes, and the s
   assert.match((await mei.call('suspend_version', said)).past_work, /不用回头看/); await yes(mei, 'suspend_version', { ...input, past_work: 'look_again' }); await rejects(mei.call('suspend_version', said), 'CONFLICT')
 })
 test('ten a day, over all of it together, and two at once do not count past each other', async () => {
-  await fresh(); const q = fact(), old = await keep(mei, q), three = await keep(mei, changed(q, old['ref'], '加急费 60 元')), p = fact(), one = await keep(ann, p), two = await keep(ann, changed(p, one['ref'], '加急费 80 元')); await yes(ann, 'suspend_version', { ref: two['ref'], reason: 'wrong_content', why: '没有涨价', go_back_to: one['ref'] })
+  await fresh(); const q = fact(), about = { kind: 'knowledge', title: q['title'], payload: q['payload'], details: q['details'], about: q['applicability'], keeper: 'ann' }, old = await put(w, `fee-many-${made()}@1`, about), three = await put(w, old.replace('@1', '@2'), about), p = fact(), one = await keep(ann, p), two = await keep(ann, changed(p, one['ref'], '加急费 80 元')); await yes(ann, 'suspend_version', { ref: two['ref'], reason: 'wrong_content', why: '没有涨价', go_back_to: one['ref'] })
   for (let i = 0; i < 6; i++) await keep(ann, fact())
   const a = { submission_id: (await keep(lin, fact()))['submission_id'] }, b = { submission_id: (await keep(lin, fact()))['submission_id'] }, other = await on('ann'); await agreed()
   const x = await ask(ann, 'start_use', a), y = await ask(ann, 'start_use', b), both = await Promise.allSettled([ann.call('start_use', { ...a, digest: x['digest'], person_said_yes: true }), other.call('start_use', { ...b, digest: y['digest'], person_said_yes: true })])
   assert.equal(both.filter((r) => r.status === 'fulfilled').length, 1, JSON.stringify(both)); const left = (both.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason as Obj; assert.equal(left['code'], 'CONFIRMATION_REQUIRED'); assert.match(left['details'].page, /\/do\/proposal\//)
   // Above it everything goes to the page, and there it goes on.
-  assert.equal((await ann.call('prepare_share', fact())).status, 'confirmation_required'); assert.equal((await ann.call('suspend_version', { ref: three['ref'], reason: 'wrong_content', why: '又错了', go_back_to: old['ref'] }).catch((e: Obj) => ({ status: e['code'] })))['status'].toLowerCase(), 'confirmation_required')
+  assert.equal((await ann.call('prepare_share', fact())).status, 'confirmation_required'); assert.equal((await ann.call('suspend_version', { ref: three, reason: 'wrong_content', why: '又错了', go_back_to: old }).catch((e: Obj) => ({ status: e['code'] })))['status'].toLowerCase(), 'confirmation_required')
 })
 test('what cannot be taken back, leaves the organization or needs a second person stays off the conversation', async () => {
   await fresh(); const p = fact(), one = await keep(ann, p), two = await keep(ann, changed(p, one['ref'], '加急费 80 元')), said = { digest: 'x'.repeat(64), person_said_yes: true }, asset_id = String(one['ref']).split('@')[0]!
