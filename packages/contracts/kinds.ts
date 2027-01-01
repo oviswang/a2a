@@ -30,9 +30,10 @@ const obj = (properties: Obj, required: string[] = Object.keys(properties)) => (
 
 /** A fact that rests on nothing but the word of the person who shared it. Said so wherever it is shown. */
 export const OWN_WORD = 'own_word'
+/** `document` of a fact: what stands in it is a whole table or a long text, which only keep_document writes. */
 const DETAILS: Record<Kind, ReturnType<typeof obj>> = {
   knowledge: obj({ statement: says(text, 'The fact itself. How something is to be done is no fact but a skill, even in one sentence.'), source_digest: { type: 'string', pattern: '^[0-9a-f]{64}$', description: 'SHA-256 of the source, 64 small hex digits. Make it from the source itself; nobody checks it, and the page says so. Only for a document or file that you have: never ask the person for it, and never make one up. Left out, it is written down that the person themselves confirmed the fact.' },
-    source_basis: { const: OWN_WORD, description: 'Filled in here when there is no source_digest: the person said so themselves, and there is no outside evidence.' }, valid_until: instant }, ['statement']),
+    source_basis: { const: OWN_WORD, description: 'Filled in here when there is no source_digest: the person said so themselves, and there is no outside evidence.' }, valid_until: instant, document: obj({ form: { enum: ['table', 'text'] } }) }, ['statement']),
   skill: obj({ goal: says(text, 'What the person wants to have at the end.'), capability_ref: says(short, 'Only if it belongs to a capability here: one fixed version of that.'), template_rev: says(short, 'Leave it out for something new: it is filled in.'), input_schema: { type: 'object', description: 'JSON Schema of what goes in: {"type":"string"} for plain text or a file.' }, output_schema: { type: 'object', description: 'JSON Schema of what comes out, the same way.' } }, ['template_rev', 'input_schema', 'output_schema']),
   workflow: obj({
     ordered_steps: list(obj({ id: short, action: text, confirm: text, by: short, reveal_after: says(short, 'Id of an earlier required check. Until that check is recorded for a use, members read only that this step comes later; maintainers and reviewers always see it. The other fields, such as the sequence, are shown in full, so do not repeat it there.') }, ['id', 'action'])),   // `confirm`: what a person (`by`) must check before this step
@@ -87,7 +88,7 @@ export const example = (k: Kind) => ({ audience: 'org' as const, applicability: 
 /** What one share of this kind consists of, so that an agent writes all of it at once. */
 export const fieldGuide = (k: Kind) => ({
   payload: MEANS[k],
-  details: Object.fromEntries(Object.entries(DETAILS[k].properties).map(([n, s]) => [n, { required: DETAILS[k].required.includes(n), schema: n === 'search_words' ? { ...s, items: PLAIN_TEXT } : s }])),
+  details: Object.fromEntries(Object.entries(DETAILS[k].properties).filter(([n]) => n !== 'document').map(([n, s]) => [n, { required: DETAILS[k].required.includes(n), schema: n === 'search_words' ? { ...s, items: PLAIN_TEXT } : s }])),
   applicability: { task_kinds: 'Short codes such as subtitle_check for the kind of work: the one in use here if there is one.',
     languages: `Codes such as zh or en: the language of the work this comes from${k === 'success' ? '' : ', or "*" if the language makes no difference'}. Do not ask.`, markets: `Codes such as sg: the market that work was for${k === 'success' ? '' : ', or "*" if the market makes no difference'}. Do not ask.` },
 })

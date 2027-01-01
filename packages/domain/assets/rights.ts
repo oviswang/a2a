@@ -284,7 +284,10 @@ const suspend = defineOp<Suspend, unknown>({
     // Nothing of it changes any more between what the person saw and what is done: whatever puts a version in force or ends one waits here for the others.
     if (talked) await holdYes(ctx)
     await lockGraph(ctx)
-    const v = await assetVersion(ctx, id, revision, 'can_see'); if (!mayStop(ctx, v)) return fail('FORBIDDEN', NOT_YOURS)
+    let v = await assetVersion(ctx, id, revision, 'can_see')
+    // A colleague may be changing this table right now. Then it is no longer its keeper's alone, and that is read once they are done.
+    if (v['details']?.document && !isKeeper(ctx)) { await ctx.tx.one('SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [id, revision]); v = await assetVersion(ctx, id, revision, 'can_see') }
+    if (!mayStop(ctx, v)) return fail('FORBIDDEN', NOT_YOURS)
     const other = i.go_back_to !== undefined && fixedRef(i.go_back_to).id !== id, later = other ? v['status'] === 'candidate' : i.go_back_to !== undefined && !!startsOn(ctx, v['kind'], v['payload']), x = talked && !await isBack(ctx, v, i.go_back_to) ? await inTalk(ctx, i, v) : undefined, asks = x && await askOrGoOn(ctx, STEP, i, x, doUrl(ctx.env, `version/${i.ref}`)); if (asks) return asks
     /** With what is said about finished work now, whatever was asked for. `later`: nobody worked by it, so there is none. */
     const stopped = async () => { const past = later ? null : (await lastStop(ctx, id, revision))?.past; return { ref: i.ref, status: 'suspended', ...(past ? { past_work: PAST_WORDS[past] } : {}), note: COPIES_REMAIN } }

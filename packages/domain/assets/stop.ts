@@ -87,8 +87,8 @@ export async function endWrongBefore(ctx: Ctx, id: string, revision: number): Pr
   await tookPlace(ctx, id, revision)
   return ends ? formatRef(id, b.base) : undefined
 }
-/** Whether the person wrote it and nobody else ever approved or confirmed it: what they put in use they may end. */
-export const ownOrdinary = (ctx: Ctx, v: Row): boolean => v['author_id'] === ctx.user.id && !!v['first_use_at'] && (!v['confirmed_by'] || v['confirmed_by'] === ctx.user.id)
+/** Whether the person wrote it and nobody else ever approved, confirmed or changed it: what they put in use they may end. */
+export const ownOrdinary = (ctx: Ctx, v: Row): boolean => v['author_id'] === ctx.user.id && !!v['first_use_at'] && (!v['confirmed_by'] || v['confirmed_by'] === ctx.user.id) && !v['others_changed']
 export const mayStop = (ctx: Ctx, v: Row): boolean => isKeeper(ctx) || ownOrdinary(ctx, v)
 
 const NOT_IN_PAUSE = '组织已暂停写入，目前只能停用，不能恢复旧版本。', NOT_YOURS_TO_RETURN = '恢复这个旧版本，要由没有参与制作的维护人决定。'

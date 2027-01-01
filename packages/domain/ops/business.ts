@@ -90,7 +90,7 @@ const giveFeedback = defineOp<{ use_id: string; outcome?: 'worked' | 'wrong'; no
     if (!u) return notFound()
     const again = i.issue_id ? await ctx.tx.one('SELECT i.* FROM issues i WHERE i.org_id=app_org() AND i.issue_id=$1 AND EXISTS (SELECT 1 FROM learning_events_now e WHERE e.org_id=i.org_id AND e.issue_id=i.issue_id AND e.reported_by=$2)', [i.issue_id, ctx.user.id]) ?? notFound() : null
     if (again && (again['target_type'] !== u['ref_type'] || again['target_id'] !== u['ref_id'] || again['target_rev'] > u['ref_rev'])) fail('PRECONDITION', '这次使用的不是出问题的那份内容，或者比它更旧。请换成对应的 use_id。')
-    const id = newId('fb'), type = again?.['issue_type'] ?? i.issue_type ?? (i.outcome === 'wrong' && !i.counterexample ? 'said_to_be_wrong' : undefined)
+    const id = newId('fb'), shared = u['ref_type'] === 'asset' && i.outcome === 'wrong' && !!await ctx.tx.one('SELECT 1 FROM asset_texts WHERE org_id=app_org() AND asset_id=$1', [u['ref_id']]), type = again?.['issue_type'] ?? i.issue_type ?? (i.outcome === 'wrong' && !i.counterexample && !shared ? 'said_to_be_wrong' : undefined)
     if (i.outcome || i.counterexample || type) await holdUsed(ctx, u)
     await ctx.tx.run('INSERT INTO feedback(org_id,feedback_id,use_id,note,counterexample,export_allowed,author_id,created_at,outcome) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
       [ctx.org.id, id, i.use_id, i.note ?? '', i.counterexample ?? null, i.export_allowed ?? false, ctx.user.id, ctx.now, i.outcome ?? null])
@@ -98,7 +98,7 @@ const giveFeedback = defineOp<{ use_id: string; outcome?: 'worked' | 'wrong'; no
     const issue = i.counterexample || type ? await recordLearning(ctx, { source: 'feedback', eventId: id, target: { type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }, envId: u['env_id'] ?? again?.['env_id'], again: again?.['issue_id'],
       issueType: type ?? 'counterexample', severity: 'normal', attemptAlias: `use-${sha256(u['repeat_of'] ?? i.use_id).slice(0, 16)}`, trait: again?.['trait'] ?? (type ? undefined : id), evidence: { reproducer_ref: `feedback:${id}` } }) : null
     const now = i.outcome ? await heard(ctx, u, i.outcome) : null
-    return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null, ...(now ? { method_now: now, notice: now === 'held' ? '已经暂停，同事不会再用到它。它的作者、负责维护的人和组织所有者会看到。' : '至少两位同事都说有效，它现在标为“已验证”。' } : {}) }
+    return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null, ...(now ? { method_now: now, notice: now === 'held' ? '已经暂停，同事不会再用到它。它的作者、负责维护的人和组织所有者会看到。' : '至少两位同事都说有效，它现在标为“已验证”。' } : shared ? { notice: ctx.env.keepDocuments ? '已经记下。大家共用的表格和长文不会因为一句话就停用。哪里不对，可以直接改那几行：问清楚该改成什么，再用 keep_document。' : '已经记下。' } : {}) }
   },
 })
 

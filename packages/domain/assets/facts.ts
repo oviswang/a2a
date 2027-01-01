@@ -32,7 +32,7 @@ export async function contradicting(ctx: Ctx, f: Fact, all = false): Promise<str
     `SELECT v.asset_id, v.revision, v.payload, v.applicability, d.details, ${NEEDED('v')} AS needed FROM asset_access($1,$2,$3) a
      JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
      LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
-     WHERE v.kind='knowledge' AND v.status IN ('verified','candidate') AND v.asset_id<>$4 AND (a.can_see OR ($7 AND v.scope='org'))
+     WHERE v.kind='knowledge' AND (d.details ? 'document') IS NOT TRUE AND v.status IN ('verified','candidate') AND v.asset_id<>$4 AND (a.can_see OR ($7 AND v.scope='org'))
        AND ${AS_SAID("v.payload->>'scope'")}=${AS_SAID('$5')} AND ${AS_SAID("d.details->>'statement'")} IS DISTINCT FROM ${AS_SAID('$6')} ORDER BY 1,2`,
     [...accessParams(ctx), f.asset_id, f.payload['scope'] ?? '', f.details?.['statement'] ?? null, all]) as unknown as (Fact & { revision: number; needed: boolean })[]).filter((r) => meets(f, r))
   const since = (hits.length ? await ctx.tx.rows(`SELECT n.asset_id, n.revision, n.payload, n.applicability, d.details FROM asset_versions n LEFT JOIN asset_details d USING (org_id, asset_id, revision) WHERE n.org_id=app_org() AND n.asset_id=ANY($1) AND n.status='verified' AND n.scope='org' AND n.held_at IS NULL AND (as_start(n.payload->>'valid_from')>$2) IS NOT TRUE AND ${AS_SAID("n.payload->>'scope'")}=${AS_SAID('$3')}`, [hits.map((r) => r.asset_id), ctx.now, f.payload['scope'] ?? '']) : []) as unknown as (Fact & { revision: number })[], refs = new Set(hits.map(refOf))
@@ -48,7 +48,7 @@ export async function pairsOver(ctx: Pick<Ctx, 'tx' | 'now'>, id: string | null 
     FROM issues i JOIN issues o ON o.org_id=i.org_id AND o.trait=i.trait AND o.issue_type='conflict' AND o.status<>'closed' AND o.target_type='asset' AND o.target_id<>i.target_id
       JOIN asset_versions v ON v.org_id=i.org_id AND v.asset_id=i.target_id AND v.revision=i.target_rev ${details('v', 'd')} JOIN asset_versions w ON w.org_id=o.org_id AND w.asset_id=o.target_id AND w.revision=o.target_rev ${details('w', 'e')}
       JOIN asset_versions n ON ${LATER('n', 'v', '$1')} AND n.scope='org' AND n.held_at IS NULL ${details('n', 'f')}
-    WHERE i.org_id=app_org() AND i.issue_type='conflict' AND i.status<>'closed' AND i.target_type='asset' AND ($2::text IS NULL OR i.target_id=$2) AND v.kind='knowledge' AND w.kind='knowledge' AND n.kind='knowledge'
+    WHERE i.org_id=app_org() AND i.issue_type='conflict' AND i.status<>'closed' AND i.target_type='asset' AND ($2::text IS NULL OR i.target_id=$2) AND v.kind='knowledge' AND w.kind='knowledge' AND n.kind='knowledge' AND (d.details ? 'document' OR e.details ? 'document') IS NOT TRUE
       AND ${scope('v')}=${scope('w')} AND ${scope('n')}=${scope('w')} AND ${says('d')} IS DISTINCT FROM ${says('e')} AND NOT ${NEEDED('v')}
       AND NOT EXISTS (SELECT 1 FROM links l WHERE l.org_id=v.org_id AND l.relation='contradicted_by' AND l.src_type='asset' AND l.dst_type='asset' AND ARRAY[l.src_id||'@'||l.src_rev,l.dst_id||'@'||l.dst_rev] <@ ARRAY[v.asset_id||'@'||v.revision,w.asset_id||'@'||w.revision])`, [ctx.now, id])
   return rows.filter(({ v, w, n, agrees }) => meets(v, w) && covers(n, v) && (agrees || !meets(n, w))).map((r) => ({ trait: r['trait'], old: r['old'] }))

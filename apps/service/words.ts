@@ -40,6 +40,7 @@ export const HEADINGS: Record<string, string> = {
   要达成的目标: 'Goal', 例外情况: 'Exceptions', 之后回到哪一步: 'Step to go back to', 确认哪一步后才能看: 'Shown only after this check', 尚未解决的问题: 'Open questions', 选择的理由: 'Why it was chosen', 没有选的方案: 'Options not chosen', 方案: 'Option', 没选的原因: 'Why not', 建议: 'Suggestions',
   复验日期: 'Review again on', 原复验日期: 'Date until now', 应测样本: 'Known failures that have to be tested', 理由给谁看: 'Who can read the reasons', 意见: 'Opinion', 结果不同的用例: 'Cases with different results', 各方判断: 'What each side found', 作废的独立复验: 'Independent reviews that stop counting', 受影响的版本: 'Versions affected',
   由其维护: 'Looks after', 由你维护: 'You look after', 维护的内容: 'What that is', 未列出名称的项数: 'More, not named here', 再次加入: 'Coming back',
+  '作什么用（原文）': 'What it is for (exact text)', 行数: 'Rows', '整张表或长文（原文）': 'Table or text (exact text)', '改动（原文）': 'Changes (exact text)',
   '内容（原文）': 'Feedback (exact text)', 应该怎样: 'What should have happened', 接着: 'Goes with your feedback of', 智能体类别: 'Kind of agent', '问题（原文）': 'Question (exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 转给维护人和所有者的回访数: 'Follow-ups you promised that go to the maintainer and the owners', 一起撤回的提问数: 'Your questions, taken back with you',
   谁能看到反例: 'Who sees the counterexample', 谁能看到你的名字: 'Who sees your name', 批准后和新版本一起显示: 'Shown with the new version once approved',
   发给: 'Goes to', '请对方决定的事（原文）': 'What is asked (exact text)', '对方请你决定的事（原文）': 'What you are asked (exact text)', 最晚答复: 'Answer wished by', 答复给: 'Answer goes to',
@@ -73,6 +74,9 @@ export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?
 export const OURS = new Set(['says', 'sent_to', 'becomes', 'starts', '什么时候能用', 'only_one', 'left_without', 'planned_from', '请特别留意', '原来打算从哪天起', '同意以后', '谁提出的', '同事会看到', '原来说的', 'limits', '适用限制', '类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', 'past_work', '以前的工作', '用过旧版本的同事', 'until_then', '旧版本还在用', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 export const SAYS: Record<string, string> = {
+  // a whole table or long text that colleagues share
+  '里面有 {} 行带电话或邮箱，同事都会看到。': 'It has phone numbers or mail addresses in {} rows, and colleagues see them all.', '这会删掉 {} 行，其中 {} 行最后是同事写的或改的。': 'This removes {} rows, {} of them last written or changed by colleagues.', '这会删掉 {} 行。': 'This removes {} rows.', '这会删掉“{}”这一列，里面有内容。': 'This removes the column “{}”, and something stands in it.', '这会删掉 {} 段。': 'This removes {} sections.',
+  '同事马上能看到，也看得到是你留下或改的。每位同事都可以改其中的行，写上自己的名字，能退回去。': 'Colleagues see it at once, and that you kept or changed it. Every colleague may change rows in it, under their own name, and changes can be taken back.',
   // a request to one colleague
   '只有你和这位同事，所有者和维护人也看不到': 'Only you and this colleague, no owner or maintainer',
   '对方会看到你的名字。对方可以同意、不同意、用自己的话答复或说应该找谁，也可以不答复。答复只对这件事有效。你可以随时撤回，文字会清除。': 'They see your name. They may agree or not, answer in their own words, say who should be asked instead, or not answer at all. The answer is for this matter only. You can take it back at any time, and the text is erased.',
@@ -322,7 +326,7 @@ export const TITLES: Record<string, string> = {
   请一位同事决定一件事: 'Ask one colleague to decide', 答复同事请你决定的事: 'Answer what a colleague asks of you',
   '答复同事，或退回、拒绝提案': 'Answer a colleague, or send back or reject a proposal', 收回一次退回: 'Undo sending a proposal back',
   让暂停的方法继续使用: 'Resume a held version',
-  把还在等的用起来: 'Put in use what still waits', 检查和批准: 'Check and approve', 替所有者填好一件事: 'Fill in something for an owner to press',
+  把还在等的用起来: 'Put in use what still waits', 留下整张表或长文: 'Keep a table or long text', 检查和批准: 'Check and approve', 替所有者填好一件事: 'Fill in something for an owner to press',
   创建组织: 'Create an organization', 接受邀请: 'Accept an invitation', 拒绝邀请: 'Decline an invitation', 邀请成员: 'Invite a member', 撤销邀请: 'Withdraw an invitation', 调整成员权限: 'Change a member\'s permissions', 移除成员: 'Remove a member', 退出组织: 'Leave an organization', 选择内容由谁维护: 'Choose who looks after an item', 调整组织开关: 'Change organization switches',
   申请注销组织: 'Request closure of the organization', 取消注销组织: 'Cancel closure of the organization', 为本次会话选择或换一个组织: "Choose or switch this session's organization", 启用已批准的组织会话: 'Start the approved organization session', 结束本次组织会话: 'End this organization session', 结束留下的组织会话: 'End an organization session that was left open', 停用一个客户端连接: 'Disconnect a client', 停止自动查找: 'Stop looking things up automatically',
   预览要共享的内容: 'Preview what will be shared', 用反例提出修改: 'Propose a change with a counterexample', 取消共享: 'Cancel sharing', 提交已确认的提案: 'Submit a confirmed proposal', 提交提案: 'Submit a proposal', 撤回提案: 'Withdraw a proposal', 处理提案: 'Decide on a proposal', 处理相互矛盾的依据: 'Settle contradicting evidence', 管理许可: 'Manage a license',

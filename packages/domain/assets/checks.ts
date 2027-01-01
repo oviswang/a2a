@@ -17,12 +17,13 @@ const MAX_BYTES = 64 * 1024
  * Deterministic signs that text came from another org: a declared origin, "org:x", an org id,
  * "x/skill@1", or an X-ONLY marker. Other orgs cannot be looked up from here, so anything that
  * names an org other than this one counts. Text without a sign is "unknown", not "ours".
+ * `marks`: also by X-ONLY, which in a table is the name of goods more often than not.
  */
-export function foreignText(body: string, own: ReadonlySet<string>): boolean {
+export function foreignText(body: string, own: ReadonlySet<string>, marks = true): boolean {
   const other = (s: string | undefined) => !!s && !own.has(s.toLowerCase())
   const hit = (re: RegExp, allow = (_: string) => false) => [...body.matchAll(re)].some((m) => other(m[1]) && !allow(m[1]!))
   return hit(/\borg[:=：]([A-Za-z0-9][\w-]+)/g) || hit(/\b(org_[0-9a-f]{24})\b/g) || hit(/(?<![\w./@-])([A-Za-z0-9][\w-]*)\/[a-z0-9][a-z0-9._-]*@[1-9]\d*\b/g)
-    || hit(/\b([A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+){0,59})-ONLY\b/g, (s) => EVERYDAY.has(s))
+    || marks && hit(/\b([A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+){0,59})-ONLY\b/g, (s) => EVERYDAY.has(s))
 }
 
 /** Throws before anything is stored. The transaction rolls back, and errors never quote the text. */
@@ -33,7 +34,12 @@ export function refuseUnsafe(ctx: Ctx, content: Obj, origin?: Origin): void {
   const sensitive = unsafe(content, { executable: false }), all = unsafe(content)
   if (sensitive.length) fail('SENSITIVE_CONTENT', '内容里有密钥、本机文件路径或聊天原文，请删除后重试。', { problems: sensitive })
   if (all.length) fail('UNSUPPORTED_CONTENT', '目前只接收静态说明，不接收脚本或二进制内容。', { problems: all })
-  if (origin?.org_id && origin.org_id !== ctx.org.id || foreignText(body, new Set([ctx.org.id, ctx.org.name].map((s) => s.toLowerCase())))) fail('SENSITIVE_CONTENT', '内容带有其他组织的标记或引用，不能提交到当前组织。', { problems: [{ field: 'content', rule: 'foreign_org' }] })
+  if (origin?.org_id && origin.org_id !== ctx.org.id) fail('SENSITIVE_CONTENT', FOREIGN, { problems: [{ field: 'content', rule: 'foreign_org' }] })
+  refuseForeign(ctx, body)
+}
+const FOREIGN = '内容带有其他组织的标记或引用，不能提交到当前组织。'
+export function refuseForeign(ctx: Ctx, body: string, marks = true): void {
+  if (foreignText(body, new Set([ctx.org.id, ctx.org.name].map((s) => s.toLowerCase())), marks)) fail('SENSITIVE_CONTENT', FOREIGN, { problems: [{ field: 'content', rule: 'foreign_org' }] })
 }
 
 /** True when this person may read the asset, or see the capability, that a fixed reference names. */

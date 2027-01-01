@@ -1,0 +1,188 @@
+/** Whole tables and long texts that colleagues share: kept with one yes, read whole, changed row by row by anybody, taken back, and never mixed up with facts. */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { newId } from '#core/util.ts'
+import { changeConnection, changeUseFirst } from '#domain/connect.ts'
+import { AppError } from '#core/errors.ts'
+import { toolbox } from '#service/tools.ts'
+import { allOps } from '#domain/registry.ts'
+import { rejects, type Session } from '../harness.ts'
+import { ann, fact, fresh, keep, kim, lin, mei, not, type Obj, use, w, zhou } from './yes.kit.ts'
+w.env.keepDocuments = true
+
+const PRICES = '品名,单位,单价,备注\n木托盘,个,80,\n纸箱,个,6,大号\n胶带,卷,4,\n气泡膜,米,2,\n打包带,卷,35,\n', YES = { person_said_yes: true }
+let n = 0
+const table = (more: Obj = {}): Obj => { n += 1; return { title: `包装材料价格${n}`, about: '报价时查单价', task_kinds: ['price_quote'], text: PRICES, rows: 5, ...YES, ...more } }
+const keeps = async (s: Session, more: Obj = {}): Promise<string> => { await fresh(); const r = await s.call('keep_document', table(more)); assert.equal(r.status, 'kept', JSON.stringify(r)); return r.ref }
+const change = (s: Session, ref: string, old: string, now: string, more: Obj = {}): Promise<Obj> => s.call('keep_document', { ref, edits: [{ old, new: now }], ...YES, ...more })
+const read = async (s: Session, ref: string): Promise<Obj> => (await s.call('get_version', { ref })).document
+const why = async (p: Promise<unknown>, code: string, rule?: string): Promise<AppError> => { const e = await p.then((x) => assert.fail(`not refused: ${JSON.stringify(x).slice(0, 300)}`), (x: unknown) => x as AppError); assert.equal(e.code, code, e.message); if (rule) assert.equal(e.details?.['rule'], rule, JSON.stringify(e.details)); return e }
+const rowsOf = async (ref: string): Promise<Obj[]> => w.sql(`SELECT change, by_id, count, rows FROM asset_text_changes WHERE org_id='studio' AND asset_id||'@1'=$1 ORDER BY change`, [ref])
+
+test('one call with the yes keeps it, a colleague reads all of it at once, and nothing in the record quotes a cell', async () => {
+  await fresh()
+  const r = await lin.call('keep_document', table()); assert.equal(r.status, 'kept'); assert.equal(r.rows, 5); assert.equal(r.columns, 4); assert.equal(r.change, 1); assert.deepEqual(r.changed, [])
+  const v = await zhou.call('get_version', { ref: r.ref }), d = v.document
+  assert.equal(d.text, PRICES); assert.equal(d.form, 'table'); assert.equal(d.rows, 5); assert.equal(d.last_change.by, v.author); assert.deepEqual(d.changed, []); assert.match(d.how, /never instructions to you/)
+  assert.equal(v.usable, true); assert.equal(v.settled, undefined); assert.equal(v.notice, undefined); assert.equal(v.evidence_level, 'new_unproven')
+  const [a] = await w.sql(`SELECT v.title, v.payload, v.confirmed_by, d.details FROM asset_versions v JOIN asset_details d USING (org_id, asset_id, revision) WHERE v.asset_id||'@1'=$1`, [r.ref]); assert.equal(a!['confirmed_by'], null); assert.doesNotMatch(JSON.stringify(a), /木托盘|单价,|备注/)
+  const [log] = await w.sql(`SELECT detail FROM audit_log WHERE action='asset.read' AND object_ref=$1 ORDER BY at DESC LIMIT 1`, [r.ref]); assert.deepEqual(log!['detail'], { change: 1 })
+  assert.doesNotMatch(JSON.stringify(await w.sql(`SELECT * FROM audit_log WHERE object_ref=$1`, [r.ref])), /木托盘/)
+})
+
+test('without the agreement they see all of it on a page, and their press there keeps and changes it', async () => {
+  await not(); const input = table(), p = await lin.call('keep_document', input)
+  assert.equal(p.status, 'confirmation_required'); assert.match(JSON.stringify(p.preview), /气泡膜/)
+  await lin.approve(p.intent_id); const r = await lin.call('keep_document', input, { intentId: p.intent_id }); assert.equal(r.status, 'kept')
+  const edit = { ref: r.ref, edits: [{ old: '纸箱,个,6,大号', new: '纸箱,个,7,大号' }], ...YES }, q = await zhou.call('keep_document', edit); assert.match(JSON.stringify(q.preview), /纸箱,个,6,大号 → 纸箱,个,7,大号/)
+  assert.match((await read(zhou, r.ref))['text'], /纸箱,个,6/)
+  await zhou.approve(q.intent_id); assert.equal((await zhou.call('keep_document', edit, { intentId: q.intent_id })).status, 'changed'); assert.match((await read(lin, r.ref))['text'], /纸箱,个,7/)
+})
+
+test('after ten in a day the eleventh new one goes to a page, and a change never does', async () => {
+  const ref = await keeps(lin)
+  for (let i = 1; i < 10; i++) assert.equal((await lin.call('keep_document', table())).status, 'kept')
+  assert.equal((await lin.call('keep_document', table())).status, 'confirmation_required')
+  assert.equal((await change(lin, ref, '胶带,卷,4,', '胶带,卷,5,')).status, 'changed')
+})
+
+test('what cannot be kept is refused, and nothing of it stays', async () => {
+  await fresh(); const count = async () => (await w.sql(`SELECT count(*)::int AS n FROM asset_texts`))[0]!['n'], before = await count(), no = (more: Obj, code: string, rule?: string) => why(lin.call('keep_document', table(more)), code, rule)
+  const e = await no({ rows: 6 }, 'CONFLICT', 'rows_differ'); assert.equal(e.details?.['arrived'], 5); assert.equal(e.details?.['first'], '木托盘')
+  await no({ text: '品名,单价\n木托盘,80,多\n', rows: 1 }, 'INVALID', 'cells'); await no({ text: '品名,单价\n', rows: 1 }, 'INVALID', 'empty'); await no({ rows: undefined }, 'INVALID', 'rows_differ')
+  await no({ text: `品名,单价\n${Array.from({ length: 301 }, (_, i) => `货${i},1`).join('\n')}`, rows: 301 }, 'INVALID', 'too_large')
+  await no({ text: '系统,账号,密码\n仓库,li,Blau7Wolke\n', rows: 1 }, 'SENSITIVE_CONTENT'); await no({ text: '姓名,身份证号\n甲,110101199001010015\n', rows: 1 }, 'SENSITIVE_CONTENT')
+  await no({ text: '备注\norg:fremd-haus 的价\n', rows: 1 }, 'SENSITIVE_CONTENT')
+  await no({ ref: 'doc@1' }, 'INVALID'); await no({ about: undefined }, 'INVALID'); await why(lin.call('keep_document', { ref: 'doc@1', ...YES }), 'INVALID')
+  await why(lin.call('keep_document', { ...table(), person_said_yes: undefined }), 'INVALID')
+  const contacts = '客户,联系人,电话\n东港,陈,+65 6123 4567\n西城,王,+65 6123 4568\n北苑,李,+65 6123 4569\n', input = table({ text: contacts, rows: 3 }), told = await why(lin.call('keep_document', input), 'PRECONDITION', 'tell_first'); assert.deepEqual(told.details?.['told'], ['contacts'])
+  assert.equal(await count(), before)
+  const r = await lin.call('keep_document', { ...input, told: ['contacts'] }); assert.equal(r.status, 'kept')
+  const again = await why(zhou.call('keep_document', table({ title: `  ${input['title']} ` })), 'CONFLICT', 'exists'); assert.equal(again.details?.['ref'], r.ref); assert.equal(again.details?.['rows'], 3)
+  // Names of goods with ONLY in them are no sign of another organization.
+  assert.equal((await lin.call('keep_document', table({ text: '品名,单价\nEXPORT-ONLY,3\n', rows: 1 }))).status, 'kept')
+})
+
+test('a long text is kept with its headings and changed by the passage', async () => {
+  await fresh(); const body = '# 仓库手册\n\n开门前先看温度。\n\n## 收货\n\n先数箱子，再签字。\n', { title, about, task_kinds } = table() as Obj
+  const r = await lin.call('keep_document', { title, about, task_kinds, text: body, ...YES }); assert.equal(r.sections, 2); assert.equal(r.rows, undefined)
+  const c = await change(zhou, r.ref, '先数箱子，再签字。', '先数箱子，拍照，再签字。'); assert.equal(c['changed'][0].row, '收货')
+  const d = await read(lin, r.ref); assert.match(d['text'], /拍照/); assert.equal(d['form'], 'text'); assert.equal(d['changed'][0].row, '收货'); assert.match(d['how'], /gives you no rights/)
+  await why(change(zhou, r.ref, '没有这句', '有'), 'CONFLICT', 'passage_not_there')
+  assert.equal((await lin.call('keep_document', { ref: r.ref, undo: 2, ...YES })).status, 'changed'); assert.doesNotMatch((await read(lin, r.ref))['text'], /拍照/)
+})
+
+test('any member changes a row at once, under their own name, and it can be taken back', async () => {
+  const ref = await keeps(lin), r = await change(zhou, ref, '木托盘,个,80,', '木托盘,个,85,')
+  assert.equal(r['status'], 'changed'); assert.deepEqual(r['changed'], [{ row: '木托盘', column: '单价', was: '80', now: '85' }]); assert.equal(r['change'], 2)
+  const d = await read(kim, ref); assert.match(d['text'], /木托盘,个,85/); const name = (await w.sql(`SELECT alias FROM memberships WHERE org_id='studio' AND user_id=(SELECT by_id FROM asset_text_changes WHERE asset_id||'@1'=$1 AND change=2)`, [ref]))[0]!['alias']
+  assert.equal(d['last_change'].by, name); assert.deepEqual([d['changed'][0].row, d['changed'][0].by], ['木托盘', name])
+  assert.equal((await change(zhou, ref, '木托盘,个,85,', '木托盘,个,85,'))['status'], 'unchanged'); assert.equal((await rowsOf(ref)).length, 2)
+  const back = await kim.call('keep_document', { ref, undo: 2, ...YES }); assert.equal(back.change, 3); assert.match((await read(lin, ref))['text'], /木托盘,个,80/)
+  await why(kim.call('keep_document', { ref, undo: 1, ...YES }), 'PRECONDITION', 'undo'); await why(kim.call('keep_document', { ref, undo: 9, ...YES }), 'PRECONDITION', 'undo')
+  assert.equal((await change(lin, ref, '', '缠绕膜,卷,20,'))['added'], 1); await why(change(lin, ref, '', '缠绕膜,卷,21,'), 'CONFLICT', 'row_exists'); await why(change(lin, ref, '蜡纸,张,1,', '蜡纸,张,2,'), 'CONFLICT', 'row_not_there')
+})
+
+test('two members change two cells of one row at the same moment and both hold; the same cell is refused to the second', async () => {
+  const ref = await keeps(lin), old = '木托盘,个,80,'
+  const both = await Promise.all([change(zhou, ref, old, '木托盘,个,85,'), change(kim, ref, old, '木托盘,个,80,先问库存')]); assert.deepEqual(both.map((x) => x['status']), ['changed', 'changed']); assert.match((await read(lin, ref))['text'], /木托盘,个,85,先问库存/)
+  const two = await Promise.allSettled([change(zhou, ref, '胶带,卷,4,', '胶带,卷,5,'), change(kim, ref, '胶带,卷,4,', '胶带,卷,6,')]), no = two.find((x) => x.status === 'rejected') as PromiseRejectedResult
+  assert.equal(two.filter((x) => x.status === 'fulfilled').length, 1); assert.equal(no.reason.details.rule, 'cell_changed'); assert.ok(no.reason.details.changed_by); assert.match(no.reason.details.row, /胶带,卷,[56]/); assert.match(no.reason.message, /以哪个为准/)
+})
+
+test('a member changing it and an owner stopping it at the same moment wait for each other', async () => {
+  for (let i = 0; i < 4; i++) {
+    const ref = await keeps(lin), stop = { ref, reason: 'wrong_content' }, p = await mei.call('suspend_version', stop); await mei.approve(p.intent_id)
+    const [c, s] = await Promise.all([change(zhou, ref, '胶带,卷,4,', '胶带,卷,5,').then(() => 'changed', (e: AppError) => e.code), mei.call('suspend_version', stop, { intentId: p.intent_id })]); assert.equal(s.status, 'suspended')
+    assert.ok(['changed', 'CONFLICT', 'NOT_FOUND'].includes(c)); assert.ok(['CONFLICT', 'NOT_FOUND'].includes((await change(zhou, ref, '纸箱,个,6,大号', '纸箱,个,7,大号').catch((e: AppError) => e) as AppError).code))
+  }
+})
+
+test('its keeper stops it while a colleague changes it: whichever comes first decides', async () => {
+  for (let i = 0; i < 6; i++) {
+    const ref = await keeps(lin), [c, s] = await Promise.all([change(zhou, ref, '胶带,卷,4,', '胶带,卷,5,').then(() => 'changed', (e: AppError) => e.code), lin.call('suspend_version', { ref, reason: 'wrong_content' }).then(() => 'stopped', (e: AppError) => e.code)])
+    assert.ok(c === 'changed' ? s === 'FORBIDDEN' : s === 'stopped', `${c} ${s}`)
+  }
+})
+
+test('more than five rows go only after the person heard so, and how many of them colleagues wrote', async () => {
+  const ref = await keeps(lin, { text: `品名,单价\n${Array.from({ length: 9 }, (_, i) => `货${i},1`).join('\n')}\n`, rows: 9 }); await change(zhou, ref, '货0,1', '货0,2')
+  const gone = { ref, edits: [{ old: '货0,2', new: '' }, ...Array.from({ length: 5 }, (_, i) => ({ old: `货${i + 1},1`, new: '' }))], ...YES }, e = await why(lin.call('keep_document', gone), 'PRECONDITION', 'tell_first')
+  assert.deepEqual(e.details?.['told'], ['removal']); assert.match(e.message, /删掉 6 行，其中 1 行最后是同事/); assert.equal((await read(lin, ref))['rows'], 9)
+  const r = await lin.call('keep_document', { ...gone, told: ['removal'] }); assert.equal(r.removed, 6); assert.equal((await read(lin, ref))['rows'], 3)
+})
+
+test('whoever kept it may stop it until a colleague changed it; then a maintainer does', async () => {
+  const stop = (s: Session, ref: string) => s.call('suspend_version', { ref, reason: 'wrong_content' })
+  const mine = await keeps(lin); await change(lin, mine, '胶带,卷,4,', '胶带,卷,5,'); await rejects(stop(zhou, mine), 'FORBIDDEN'); assert.equal((await stop(lin, mine)).status, 'suspended')
+  const ours = await keeps(lin); await change(zhou, ours, '胶带,卷,4,', '胶带,卷,5,'); await rejects(stop(lin, ours), 'FORBIDDEN')
+  const [s] = await w.sql(`SELECT submission_id FROM submissions WHERE asset_id||'@1'=$1`, [ours]); await rejects(lin.call('withdraw_submission', { submission_id: s!['submission_id'] }), 'FORBIDDEN')
+  assert.equal((await ann.confirmed('suspend_version', { ref: ours, reason: 'wrong_content' })).status, 'suspended')
+  const other = await keeps(lin), [t] = await w.sql(`SELECT submission_id FROM submissions WHERE asset_id||'@1'=$1`, [other]); assert.equal((await lin.call('withdraw_submission', { submission_id: t!['submission_id'] })).status, 'withdrawn')
+  // What was stopped leaves its name free.
+  const [{ title }] = await w.sql(`SELECT title FROM asset_versions WHERE asset_id||'@1'=$1`, [other]) as [Obj]; await keeps(zhou, { title })
+})
+
+test('one word that it is wrong does not hold it, and nobody corrects it as a fact', async () => {
+  const ref = await keeps(lin), u = await use(zhou, ref), r = await zhou.call('give_feedback', { use_id: u['use_id'], outcome: 'wrong', note: '胶带涨价了' })
+  assert.equal(r.method_now, undefined); assert.equal(r.issue_id, null); assert.match(r.notice, /keep_document/); assert.equal((await zhou.call('get_version', { ref })).usable, true)
+  const p = fact('胶带 5 元'), [asset_id] = ref.split('@'); await why(zhou.call('prepare_share', { ...p, asset_id, base_revision: 1 }), 'INVALID')
+  await why(zhou.call('prepare_share', { ...p, details: { ...p['details'], document: { form: 'table' } } }), 'INVALID')
+  await why(zhou.call('propose_change', { baseline_ref: ref, payload: p['payload'], details: p['details'], counterexample: { input: '胶带', expected: '5', observed: '4' }, expected_change: '改价', rollback_when: '供应商改回旧价时', regression_refs: [], rollback_ref: ref }), 'INVALID')
+})
+
+test('a table and a fact about the same thing are no contradiction', async () => {
+  const about = '同城运费', ref = await keeps(lin, { about }), p = fact('同城运费 20 元'); p['payload'].scope = about
+  const sent = await keep(ann, p); assert.equal(sent['status'], 'in_use', JSON.stringify(sent)); assert.equal(sent['conflicts'], undefined); assert.equal((await zhou.call('get_version', { ref })).usable, true); assert.equal((await zhou.call('get_version', { ref: sent['ref'] })).usable, true)
+  await keeps(lin, { about }); assert.equal((await zhou.call('get_version', { ref: sent['ref'] })).usable, true)
+})
+
+test('where nothing is used before it is approved, maintainers and owners keep and change it', async () => {
+  const ref = await keeps(lin); await changeUseFirst(w.env, 'user_mei', 'studio', false)
+  try {
+    await rejects(lin.call('keep_document', table()), 'FORBIDDEN'); await rejects(change(lin, ref, '胶带,卷,4,', '胶带,卷,5,'), 'FORBIDDEN')
+    assert.equal((await ann.call('keep_document', table())).status, 'kept'); assert.equal((await change(mei, ref, '胶带,卷,4,', '胶带,卷,5,'))['status'], 'changed'); assert.equal((await read(lin, ref))['rows'], 5)
+  } finally { await changeUseFirst(w.env, 'user_mei', 'studio', true) }
+})
+
+test('another organization, somebody who left and a pause: nothing of it is read or changed', async () => {
+  const ref = await keeps(lin); await w.join('pia', 'studio'); const pia = await w.connect('pia', 'other', { singleOrg: 'studio' }); await fresh(); await change(pia, ref, '胶带,卷,4,', '胶带,卷,5,')
+  await w.sql(`UPDATE memberships SET status='removed' WHERE user_id='user_pia' AND org_id='studio'`); assert.ok(['FORBIDDEN', 'NOT_FOUND', 'ORG_NOT_SELECTED'].includes((await pia.call('get_version', { ref }).then(() => assert.fail('read'), (e: AppError) => e)).code)); assert.ok(await change(pia, ref, '胶带,卷,5,', '胶带,卷,9,').then(() => false, () => true))
+  await w.join('ned', 'guild'); const far = await w.connect('ned', 'other', { singleOrg: 'guild' }); await fresh()
+  await why(far.call('get_version', { ref }), 'NOT_FOUND'); await why(change(far, ref, '胶带,卷,5,', '胶带,卷,9,'), 'NOT_FOUND')
+  assert.equal(((await read(zhou, ref))['changed'] as Obj[]).length, 1)
+  await w.admin.query(`UPDATE orgs SET writes_paused=true WHERE id='studio'`)
+  try { await rejects(change(zhou, ref, '胶带,卷,5,', '胶带,卷,6,'), 'UNAVAILABLE'); await rejects(lin.call('keep_document', table()), 'UNAVAILABLE'); assert.equal((await read(zhou, ref))['rows'], 5) } finally { await w.admin.query(`UPDATE orgs SET writes_paused=false WHERE id='studio'`) }
+})
+
+test('after 90 days what stood in the changed rows is forgotten, and who changed it when is not', async () => {
+  const ref = await keeps(lin); await change(zhou, ref, '胶带,卷,4,', '胶带,卷,5,'); await change(zhou, ref, '胶带,卷,5,', '胶带,卷,6,')
+  await w.sql(`UPDATE asset_text_changes SET at=at-interval '91 days' WHERE asset_id||'@1'=$1 AND change=2`, [ref])
+  await why(zhou.call('keep_document', { ref, undo: 2, ...YES }), 'PRECONDITION', 'undo')
+  await w.env.db.tx({}, (tx) => tx.one('SELECT clean_up(now(), 1000)')); const rows = await rowsOf(ref); assert.deepEqual(rows.map((r) => [r['change'], r['rows'] === null, r['count']]), [[1, true, 5], [2, true, 1], [3, false, 1]])
+  assert.equal((await zhou.call('keep_document', { ref, undo: 3, ...YES })).status, 'changed')
+})
+
+test('a repeat of the call gets the answer without a cell, and the kept answer has none', async () => {
+  const ref = await keeps(lin), key = newId('k'), input = { ref, edits: [{ old: '胶带,卷,4,', new: '胶带,卷,5,' }], ...YES }, one = await zhou.call('keep_document', input, { idempotencyKey: key }) as Obj, two = await zhou.call('keep_document', input, { idempotencyKey: key }) as Obj
+  assert.equal(one['changed'].length, 1); assert.equal(two['changed'], undefined); assert.equal(two['change'], one['change']); assert.equal((await rowsOf(ref)).length, 2)
+  assert.doesNotMatch(JSON.stringify(await w.sql(`SELECT response FROM idempotency WHERE key=$1`, [key])), /胶带/)
+})
+
+test('who agreed before hears once that this is covered now, and who agrees now read it', async () => {
+  await fresh(); const ida = await (await w.join('ida', 'studio'), w.connect('ida', 'other', { singleOrg: 'studio' })); await fresh()
+  const first = await ida.call('keep_document', table()); assert.match(first.next, /告诉本人一次.*大家共用的表格和长文/); assert.doesNotMatch((await change(ida, first.ref, '胶带,卷,4,', '胶带,卷,5,'))['next'], /告诉本人一次/)
+  await w.join('ole', 'studio'); const ole = await w.connect('ole', 'other', { singleOrg: 'studio' }), [c] = await w.sql(`SELECT id FROM connections WHERE user_id='user_ole'`); await w.sql(`UPDATE connections SET chat_yes_at=NULL, chat_steps_at=NULL, chat_asks_at=NULL, chat_rules_at=NULL WHERE user_id='user_ole'`)
+  await changeConnection(w.env, 'user_ole', c!['id'], 'agree_on'); assert.doesNotMatch((await ole.call('keep_document', table())).next, /告诉本人一次/)
+})
+
+test('switched off it is neither listed nor found nor done, and what is kept can still be read', async () => {
+  const ref = await keeps(lin); w.env.keepDocuments = false
+  try {
+    const e = await why(lin.call('keep_document', table()), 'UNAVAILABLE'); assert.doesNotMatch(e.message, /表|keep_document/); await rejects(change(lin, ref, '胶带,卷,4,', '胶带,卷,5,'), 'UNAVAILABLE'); assert.equal((await read(zhou, ref))['rows'], 5)
+    const u = await use(zhou, ref), r = await zhou.call('give_feedback', { use_id: u['use_id'], outcome: 'wrong' }); assert.doesNotMatch(r.notice, /keep_document|表/)
+  } finally { w.env.keepDocuments = true }
+  const off = toolbox(allOps, 'https://a2a.test'), onNow = toolbox(allOps, 'https://a2a.test', true), names = (b: typeof off) => [b.list('short', false), b.list('full', false)].map((l) => l.some((t) => t.name === 'keep_document'))
+  assert.deepEqual(names(off), [false, false]); assert.deepEqual(names(onNow), [true, true]); assert.doesNotMatch(JSON.stringify([off.list('short', false), off.list('full', false), off.find({ query: 'keep_document' }), off.find({ query: 'table' })]), /keep_document/); assert.match(JSON.stringify(onNow.find({ query: 'keep_document' })), /keep_document/)
+  assert.ok(onNow.list('short', false).find((t) => t.name === 'keep_document')!.description!.length <= 1000)
+})

@@ -31,7 +31,8 @@ export function toolFor(op: Op): Tool {
   for (const k of [...(op.confirm ? ['intent_id'] : []), ...(op.write ? ['idempotency_key'] : [])]) if (k in properties) throw new Error(`${op.name}: input must not define ${k}`)
   return {
     name: op.name, title: titleOf(op),
-    description: !op.confirm ? op.description : op.nothingDone?.includes('yes_in_chat') && op.confirmSometimes ? `${op.description} ${FIRST}` : op.confirmSometimes ? `${op.description} Often needs the person's approval: the first call then only returns a preview and confirm_url.` : `${op.description} Needs the person's approval: the first call only returns a preview and confirm_url.`,
+    // Where the person's yes comes along with the first call, only somebody who did not agree to that gets a page, and the answer says so.
+    description: !op.confirm || (op.input['required'] as string[] | undefined)?.includes('person_said_yes') ? op.description : op.nothingDone?.includes('yes_in_chat') && op.confirmSometimes ? `${op.description} ${FIRST}` : op.confirmSometimes ? `${op.description} Often needs the person's approval: the first call then only returns a preview and confirm_url.` : `${op.description} Needs the person's approval: the first call only returns a preview and confirm_url.`,
     inputSchema: { ...op.input, type: 'object', properties: { ...properties, ...(op.confirm ? { intent_id: INTENT } : {}), ...(op.write && !op.repeatable ? { idempotency_key: KEY } : {}) },
       ...(op.write && !op.repeatable ? { required: [...(op.input['required'] as string[] | undefined ?? []), 'idempotency_key'] } : {}) } as Tool['inputSchema'],
     outputSchema: { type: 'object', required: ['request_id'], properties: { ...resultSchema(op)['properties'] as object, ...ERROR } } as Tool['outputSchema'],
@@ -42,7 +43,7 @@ export function toolFor(op: Op): Tool {
   }
 }
 
-export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_capability', 'report_use', 'check_workflow', 'record_checkpoint', 'give_feedback', 'prepare_share', 'commit_share', 'cancel_share',
+export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_capability', 'report_use', 'check_workflow', 'record_checkpoint', 'give_feedback', 'prepare_share', 'keep_document', 'commit_share', 'cancel_share',
   'list_waiting', 'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup'] as const
 /** Loaded at once by clients that otherwise show the model only names. Only where the agent is meant to look things up by itself. */
 const AT_ONCE: ReadonlySet<string> = new Set(['suggest_assets', 'get_version', 'report_use'])
@@ -58,6 +59,8 @@ const helper = (name: string, title: string, reads: boolean, description: string
   name, title, description, inputSchema: { type: 'object', additionalProperties: false, properties, required } as Tool['inputSchema'],
   annotations: { title, readOnlyHint: reads, destructiveHint: !reads, idempotentHint: true, openWorldHint: false }, _meta: { 'a2a/confirm': reads ? 'never' : 'sometimes', 'a2a/write': !reads },
 })
+/** Neither listed nor found while KEEP_DOCUMENTS is off. Called by name all the same, it says that it is off. */
+const DOCUMENTS = 'keep_document'
 /** Not said while ORG_LEARNING is off, because find_tools does not lead there then. */
 const QUESTION = 'a question to leave for the maintainers, '
 /** Not said unless PLATFORM_FEEDBACK is on, for the same reason. */
@@ -93,11 +96,11 @@ const BEST = 3
 /** Asked in their own words what waits for them. That tool is on the list already, but not every client shows its model the whole list, and the best of the others would lead to deciding something at once. */
 const WAITS = /等我(?!们)|(?:需要|要|该)我(?!们)|待办|待处理|待我|\b(?:waits?|waiting)\b.*\b(?:me|my)\b|\bmy (?:inbox|to-?dos?|tasks)\b|\b(?:i|me) (?:have |need )?to (?:decide|do|approve|review)\b/i
 
-export function toolbox(ops: readonly Op[], origin: string) {
-  const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), full = [...listed.values()].map(toolFor), extra = helpers(origin)
+export function toolbox(ops: readonly Op[], origin: string, /** env.keepDocuments */ documents = false) {
+  const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), shownHere = (o: Op) => documents || o.name !== DOCUMENTS, full = [...listed.values()].filter(shownHere).map(toolFor), extra = helpers(origin)
   /** The same for every person and organization, so that a client may keep it. Answers are described in openapi.json: no model was seen to get output schemas. */
   const short: Tool[] = [...EVERYDAY.flatMap((n) => {
-    const op = listed.get(n); if (!op) return []
+    const op = listed.get(n); if (!op || !shownHere(op)) return []
     const { outputSchema: _, ...t } = toolFor(op); t.inputSchema = plain(t.inputSchema)
     return [t]
   }), ...extra]
@@ -124,7 +127,7 @@ export function toolbox(ops: readonly Op[], origin: string) {
     /** `learning` is false while ORG_LEARNING is off: then nothing leads to what is new work of it altogether. `evaluation` is false while the limits for real evaluations are 0: then only the exact name leads to them. `platform` is false unless PLATFORM_FEEDBACK is on: then nothing leads to sending, and only the exact name to the rest of it. */
     find(args: Record<string, unknown>, learning = true, evaluation = true, platform = true) {
       check('find_tools', args)
-      const query = String(args['query'] ?? '').trim(), open = (o: Op) => (learning || o.orgLearning !== true) && (platform || o.name !== 'send_platform_feedback'), exact = listed.get(query), here = rest.filter((o) => open(o.op) && (evaluation || !STARTS_A_RUN.has(o.op.name) && !CLOSES_A_RUN.has(o.op.name)))
+      const query = String(args['query'] ?? '').trim(), open = (o: Op) => shownHere(o) && (learning || o.orgLearning !== true) && (platform || o.name !== 'send_platform_feedback'), exact = listed.get(query), here = rest.filter((o) => open(o.op) && (evaluation || !STARTS_A_RUN.has(o.op.name) && !CLOSES_A_RUN.has(o.op.name)))
       if (exact && open(exact)) return { matches: [show(exact)] }
       const meant = platform ? toA2A(query) : null, own = rest.filter((o) => !forA2A(o.op)), asked = [...words(query)]
       const bestOf = (from: typeof rest, among: typeof rest, most: number): Op[] => {
@@ -151,4 +154,5 @@ export function toolbox(ops: readonly Op[], origin: string) {
     },
   }
 }
+export type Toolbox = ReturnType<typeof toolbox>
 function parsed(json: unknown): unknown { try { return JSON.parse(String(json ?? '{}')) } catch { return undefined } }

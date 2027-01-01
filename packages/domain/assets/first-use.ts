@@ -66,9 +66,10 @@ export async function startUse(ctx: Ctx, s: Row, confirmed = false): Promise<Row
   return done!
 }
 
+const IS_DOCUMENT = `EXISTS (SELECT 1 FROM asset_texts t WHERE t.org_id=v.org_id AND t.asset_id=v.asset_id)`
 /** Their latest recorded use of an ordinary method that is in use, by which their word that it is wrong counts. */
 export const usedOrdinary = async (ctx: Ctx, id: string, revision: number): Promise<Row | undefined> => ctx.tx.one(`SELECT u.* FROM uses u JOIN asset_versions v ON v.org_id=u.org_id AND v.asset_id=u.ref_id AND v.revision=u.ref_rev WHERE u.org_id=app_org() AND u.user_id=$1 AND NOT u.trial AND u.ref_type='asset' AND u.ref_id=$2 AND u.ref_rev=$3
-  AND v.status='verified' AND v.first_use_at IS NOT NULL AND v.confirmed_by IS NULL AND v.held_at IS NULL ORDER BY u.created_at DESC, u.use_id LIMIT 1`, [ctx.user.id, id, revision])
+  AND v.status='verified' AND v.first_use_at IS NOT NULL AND v.confirmed_by IS NULL AND v.held_at IS NULL AND NOT ${IS_DOCUMENT} ORDER BY u.created_at DESC, u.use_id LIMIT 1`, [ctx.user.id, id, revision])
 /** Whoever says something of a version waits here for whoever stops it, goes back from it or only asks what that would do: always the version first and then what was reported about it, or the two would stop each other. */
 export const holdUsed = async (ctx: Ctx, use: Row): Promise<void> => { if (use['ref_type'] === 'asset') await ctx.tx.one('SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [use['ref_id'], use['ref_rev']]) }
 /** With a correction of it they said that it is wrong. That is the same word as give_feedback with outcome wrong, so it does the same. */
@@ -80,10 +81,10 @@ export async function saysWrong(ctx: Ctx, use: Row, note: string): Promise<void>
   await heard(ctx, use, 'wrong')
 }
 
-/** What somebody who used it says of it. Returns what that changed. A version that a person approved is not touched. */
+/** What somebody who used it says of it. Not of a table or long text that colleagues share: what is wrong there is put right at once. Returns what that changed. A version that a person approved is not touched. */
 export async function heard(ctx: Ctx, use: Row, outcome: 'worked' | 'wrong'): Promise<'held' | 'proven' | null> {
   if (use['ref_type'] !== 'asset') return null
-  const v = await ctx.tx.one('SELECT author_id, status, first_use_at, proven_at, held_at, confirmed_by FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [use['ref_id'], use['ref_rev']]), ref = formatRef(use['ref_id'], use['ref_rev'])
+  const v = await ctx.tx.one(`SELECT v.author_id, v.status, v.first_use_at, v.proven_at, v.held_at, v.confirmed_by FROM asset_versions v WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND NOT ${IS_DOCUMENT} FOR UPDATE`, [use['ref_id'], use['ref_rev']]), ref = formatRef(use['ref_id'], use['ref_rev'])
   if (!v?.['first_use_at'] || v['status'] !== 'verified') return null
   const set = (sql: string) => ctx.tx.run(`UPDATE asset_versions SET ${sql} WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [use['ref_id'], use['ref_rev'], ctx.now])
   if (outcome === 'wrong') {

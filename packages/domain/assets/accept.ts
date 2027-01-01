@@ -49,7 +49,7 @@ export async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conf
   for (const [user, { read, review }] of access.people) for (const [actions, until] of review === undefined ? [[['read'], read]] : +read! === +review! ? [[['read', 'review'], read]] : [[['read'], read], [['review'], review]])
     await ctx.tx.run(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,valid_until,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,'submission',$7,$8,$9)`, [ctx.org.id, newId('grant'), id, revision, user, actions, until, ctx.user.id, ctx.now])
   const skipped = access.skipped
-  if (kind !== 'knowledge') return { revision, conflicts: [], skipped }
+  if (kind !== 'knowledge' || c.details['document']) return { revision, conflicts: [], skipped }
   const fact = { asset_id: id, payload: c.payload, details: c.details, applicability: c.applicability }, visible = await contradicting(ctx, fact)
   // Opening a contradiction stops the other side for everyone who relies on it, so a member's word alone does not do that to an approved version.
   if (!isKeeper(ctx) && visible.length && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=$1 AND status='verified' AND asset_id||'@'||revision=ANY($2) LIMIT 1`, [ctx.org.id, visible])) return fail('FORBIDDEN', '内容与已批准的依据矛盾，需要由维护人决定。请退回，并请提交人改由维护人审核。')

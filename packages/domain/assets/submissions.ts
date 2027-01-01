@@ -4,7 +4,7 @@ import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { brief, COPIES_REMAIN, doUrl, formatRef, FROM_OTHERS, newId, parseRef } from '#core/util.ts'
 import { restsOn, type Kind } from '#contracts/kinds.ts'
-import { authorHidden, isKeeper, maintains, mayDecide, OPENED, OPENS, type Node } from '../access.ts'
+import { assetVersion, authorHidden, isKeeper, maintains, mayDecide, OPENED, OPENS, type Node } from '../access.ts'
 import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
 import { mayName } from '../capabilities/state.ts'
 import { refReadable, refuseUnsafe } from './checks.ts'
@@ -97,6 +97,7 @@ const withdraw = defineOp<{ submission_id: string; expected_version?: number; re
       const v = await ctx.tx.one('SELECT status, first_use_at, confirmed_by FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [s['asset_id'], s['result_revision']]), ref = formatRef(s['asset_id'], s['result_revision'])
       if (v?.['first_use_at'] && (!v['confirmed_by'] || v['confirmed_by'] === ctx.user.id)) {
         if (v['status'] === 'verified') {
+          if (!isKeeper(ctx) && (await assetVersion(ctx, s['asset_id'], s['result_revision'], 'can_see'))['others_changed']) return fail('FORBIDDEN', '同事已经改过它，所以只有维护人或所有者可以停用。什么都没有改。')
           // Shared by mistake, it may hold what nobody should have read: then not even its name is told.
           await stopVersion(ctx, s['asset_id'], s['result_revision'], i.reason ? 'leaked_content' : 'taken_back', { why: i.why && !i.reason ? oneLine(ctx, i.why) : null })
         }

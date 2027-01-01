@@ -15,7 +15,7 @@ import { toldAuthor } from '../capabilities/outcome.ts'
 import { lockGraph } from '../capabilities/graph.ts'
 import { CONCERNS } from '../capabilities/state.ts'
 import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
-import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, LATER_EN, latestVisible, licensesNow, readable, refOf, text, type Obj, type Version } from './common.ts'
+import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, LATER_EN, latestVisible, licensesNow, readable, refuseDocument, refOf, text, type Obj, type Version } from './common.ts'
 import { endAgainst, onlyAgainst, takesPlaceOf } from './conflicts.ts'
 import { contradicting } from './facts.ts'
 import { differences, kindsInUse, similar, thereAlready, type There } from './find.ts'
@@ -388,6 +388,8 @@ const prepare = defineOp<Prepare, unknown>({
     const base = i.base_revision ?? 0
     // The service names new assets. Accepting a chosen id would reveal whether a hidden one exists.
     if ((i.asset_id === undefined) !== (base === 0)) return i.asset_id === undefined ? fail('INVALID', '修改已有内容时请同时给出 asset_id。') : (await latestVisible(ctx, i.asset_id)) ? fail('BASELINE_CONFLICT', '这项内容已有版本，请给出你能看到的最新版本号。') : notFound()
+    refuseDocument(ctx, base ? await latestVisible(ctx, i.asset_id!) : undefined)
+    refuseDocument(ctx, { details: i.details })
     const read = i.skill_md === undefined ? null : readSkillMd(i.skill_md)
     if (read && (i.kind ?? 'skill') !== 'skill') return fail('INVALID', 'SKILL.md 只能整理成一项技能。')
     if (read && 'problem' in read) return fail('INVALID', read.problem)
@@ -438,6 +440,8 @@ const propose = defineOp<Change, unknown>({
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when }, i.origin)
     const base = await readable(ctx, i.baseline_ref)
+    refuseDocument(ctx, base)
+    refuseDocument(ctx, { details: i.details })
     if (i.counterexample['expected'].trim() === i.counterexample['observed'].trim()) return fail('INVALID', '反例的预期和实际相同，说明不了问题。')
     if (!substantive(i.rollback_when)) return fail('INVALID', '请写明出现什么情况就回退。')
     const missing = (await affectedFailures(ctx, i.baseline_ref)).filter((r) => !i.regression_refs.includes(r))

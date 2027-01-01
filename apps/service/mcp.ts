@@ -10,7 +10,7 @@ import { answer } from './answers.ts'
 import { runInTurn, type InTurn } from './api.ts'
 import type { Caller } from './oauth.ts'
 import { errorBody, toAppError } from './respond.ts'
-import { isCompanion, toolbox } from './tools.ts'
+import { isCompanion, toolbox, type Toolbox } from './tools.ts'
 
 export const VERSION = '9.2.3'
 /** Messages in one batch. */
@@ -49,7 +49,7 @@ const connectionOf = (env: Env, caller: Caller, inTurn: InTurn): Promise<Connect
 const instructionsFor = (c: Connection | undefined, full: boolean): string => INSTRUCTIONS[c?.mode === 'single_org' && !c.org ? 'none' : c?.auto ? 'auto' : 'ask'].replace(full ? FIND : '', '')
 
 export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: Request, res: Response, caller: Caller) => Promise<void> {
-  const box = toolbox(ops, env.appOrigin)
+  const boxes = [false, true].map((documents) => toolbox(ops, env.appOrigin, documents)) as [Toolbox, Toolbox], toolsNow = () => boxes[env.keepDocuments ? 1 : 0]
   /** Without both limits every real evaluation is refused, see checkPlan(). */
   const evaluates = env.evalLimits.maxCalls > 0 && env.evalLimits.maxCostMinor > 0
   const icons = [{ src: `${env.appOrigin}/assets/icon-512.png`, mimeType: 'image/png', sizes: ['512x512'] }]
@@ -68,7 +68,7 @@ export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: 
     })
   }
   const call = async (caller: Caller, name: string, args: Record<string, unknown>): Promise<CallToolResult> => {
-    const requestId = newId('req'), op = box.get(name)
+    const box = toolsNow(), requestId = newId('req'), op = box.get(name)
     if (!op && !box.helps(name)) throw new McpError(ErrorCode.InvalidParams, 'unknown tool')
     try {
       let result: Result
@@ -90,7 +90,7 @@ export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: 
   return async (req, res, caller) => {
     const asks = (method: string) => [req.body].flat().some((m) => m?.method === method), begins = asks('initialize')
     const connection = begins || asks('tools/list') ? await connectionOf(env, caller, inTurn) : undefined
-    const server = new Server({ name: 'a2a', title: 'A2A.FUN', version: VERSION, icons }, { capabilities: { tools: {} }, ...(begins ? { instructions: instructionsFor(connection, env.toolList === 'full') } : {}) })
+    const box = toolsNow(), server = new Server({ name: 'a2a', title: 'A2A.FUN', version: VERSION, icons }, { capabilities: { tools: {} }, ...(begins ? { instructions: instructionsFor(connection, env.toolList === 'full') } : {}) })
     // It depends on the kind of client, on TOOL_LIST, and in one hint on automatic lookup, never on a role: clients keep it, and it says nothing about any organization.
     server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: !connection || isCompanion(connection.mode, connection.name) ? box.list('full', false, true, evaluates) : box.list(env.toolList ?? 'short', !!connection.auto, env.orgLearning !== 'off', evaluates, env.platformFeedback === 'on') }))
     server.setRequestHandler(CallToolRequestSchema, ({ params }) => call(caller, params.name, params.arguments ?? {}))

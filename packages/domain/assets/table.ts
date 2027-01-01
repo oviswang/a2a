@@ -40,6 +40,8 @@ export function readTable(text: string): { head: string[]; rows: string[][] } | 
   if (!head?.some(Boolean) || !full.length) return { refused: 'empty' }
   return odd >= 0 ? { refused: 'cells', row: odd + 1, cells: rows[odd]!.length, expected: n } : { head, rows: full }
 }
+/** What writeTable wrote. */
+export const storedTable = (body: string, marks: number[]): Table => { const [head, ...rows] = parseCsv(body)!; return { head: head!, rows, marks } }
 const cell = (c: string): string => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
 export const writeRow = (r: string[]): string => r.map(cell).join(',')
 /** The one form in which a table is kept and given out. */
