@@ -47,8 +47,8 @@ test('an invitation is shown as list_invites shows it, nothing is preselected, a
   const id = await invite('ana@demo.invalid', { permissions: ['maintainer'] }), a = await begin('ana'), listed = (await (await w.connect('ana')).call('list_invites')).invitations[0]
   assert.deepEqual(choices(a.page), [[`invite:${id}`, false], ['new', false], ['none', false]])
   for (const text of [listed.org_name, `<dt>邀请人</dt><dd>${listed.invited_by}</dd>`, `<dt>邀请人邮箱</dt><dd>${listed.invited_by_email}</dd>`, '<dd>成员、维护人</dd>', '2026年12月27日 16:00（北京时间）', '只有自动查找要等这个组织的所有者开启后才会生效']) assert.ok(a.page.text.includes(text), text)
-  // Two ways to connect, each a button of its own. Nothing else on the page agrees to automatic lookup.
-  assert.deepEqual([...a.page.text.matchAll(/name="decision" value="(\w+)"/g)].map((m) => m[1]), ['lookup', 'approve', 'deny']); assert.doesNotMatch(a.page.text, /checkbox/)
+  // Two ways to connect, each a button of its own. Nothing else on the page agrees to automatic lookup: the one box there is about saying yes in the conversation, see one-agreement.test.ts.
+  assert.deepEqual([...a.page.text.matchAll(/name="decision" value="(\w+)"/g)].map((m) => m[1]), ['lookup', 'approve', 'deny']); assert.deepEqual([...a.page.text.matchAll(/type="checkbox" name="(\w+)"/g)].map((m) => m[1]), ['chat'])
   const token = await a.token(await a.choose(`invite:${id}`)), me = await ask(token, 'whoami')
   assert.deepEqual([me.connection.fixed_org.org_id, me.connection.automatic_lookup], ['studio', { agreed: false, agreed_at: null, allowed_by_org: false }])
   assert.deepEqual((await ask(token, 'search_assets', { query: '字幕' })).code, undefined)

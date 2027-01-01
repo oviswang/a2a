@@ -195,7 +195,7 @@ test('030 leaves automatic lookup off for every connection and organization that
   await migrate(url, 'down', later)
   await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,epoch,status) VALUES ('c-hosted','user_zhou','t','g1','other','single_org','studio',1,1,'active'), ('c-local','user_zhou','t','g2','claude_code','session',NULL,NULL,3,'active'), ('c-gone','user_lin','t','g3','codex','session',NULL,NULL,2,'revoked');
     UPDATE orgs SET auto_suggest=true WHERE id='guild'`)
-  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at'-'agent'-'chat_yes_at'-'chat_steps_at'-'chat_asks_at' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(o)-'platform_feedback'-'use_first'-'ask_colleagues' ORDER BY id) FROM orgs o) AS orgs`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at'-'agent'-'chat_yes_at'-'chat_steps_at'-'chat_asks_at'-'chat_rules_at' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(o)-'platform_feedback'-'use_first'-'ask_colleagues' ORDER BY id) FROM orgs o) AS orgs`)
   const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
   assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }])
   // The lookup by grant returns the whole row, whatever columns it has by now.
@@ -210,7 +210,7 @@ test('031 records agreements from then on, keeps the ones that are there, and co
   await migrate(url, 'down', later)
   await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,epoch,status,auto_lookup_at) VALUES ('c-on','user_zhou','t','g1','codex','session',1,'active','2026-12-20T00:00:00Z'), ('c-off','user_zhou','t','g2','codex','session',1,'active',NULL);
     INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_email,permissions,expires_at,created_by) VALUES ('studio','i-old','工作室','mei','new@demo.invalid','{member}','2027-01-01T00:00:00Z','user_mei')`)
-  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'agent'-'chat_yes_at'-'chat_steps_at'-'chat_asks_at' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(i)-'inviter_email' ORDER BY invitation_id) FROM invitations i) AS invitations`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'agent'-'chat_yes_at'-'chat_steps_at'-'chat_asks_at'-'chat_rules_at' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(i)-'inviter_email' ORDER BY invitation_id) FROM invitations i) AS invitations`)
   const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
   assert.deepEqual(await query(url, 'SELECT user_id, connection_id, agreed, at FROM lookup_agreements'), [{ user_id: 'user_zhou', connection_id: 'c-on', agreed: true, at: new Date('2026-12-20T00:00:00Z') }])
   assert.deepEqual(await query(url, 'SELECT inviter_email FROM invitations'), [{ inviter_email: null }])
@@ -270,6 +270,19 @@ test('057: what docs/deploy.md has for the way back ends the previews of request
   const left = async (): Promise<unknown[]> => { const sql = /```sql\n-- corrections approved meanwhile[^\n]*\n([^`]+)```/.exec(readFileSync(at('docs/deploy.md'), 'utf8'))![1]!, c = new pg.Client({ connectionString: u.toString() }); await c.connect(); try { return (await c.query(sql) as unknown as pg.QueryResult[]).find((r) => r.command === 'SELECT')!.rows } finally { await c.end() } }
   assert.deepEqual(await left(), [{ org_id: 'studio', old: 'cut@1', new: 'cut@2', why: '漏了结尾' }]); await query(all, `UPDATE asset_versions SET status='suspended' WHERE asset_id='cut' AND revision=1`); assert.deepEqual(await left(), []); assert.deepEqual(await query(all, `SELECT DISTINCT relforcerowsecurity AS f FROM pg_class WHERE relname IN ('submissions','asset_versions')`), [{ f: true }])
   await assert.rejects(migrate(u.toString(), 'down', later), /members have asked colleagues here/); assert.equal((await query(all, 'SELECT count(*)::int AS n FROM requests'))[0].n, 2)
+})
+
+test('060: what docs/deploy.md has for upgrading again takes the agreement on rules from whoever switched off a part of it in between, and from nobody else', async () => {
+  const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app, a2a_desk TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
+  u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
+  // whole: untouched. off: one part switched off. again: switched off and on again, on a page that said that rules need a page. before: never agreed to rules.
+  await query(all, `INSERT INTO connections(id,user_id,client_id,client_kind,mode,chat_yes_at,chat_steps_at,chat_asks_at,chat_rules_at) VALUES ('whole','user_mei','x','other','session','2026-12-01','2026-12-20','2026-12-20','2026-12-20'),('off','user_mei','x','other','session',NULL,'2026-12-20','2026-12-20','2026-12-20'),
+    ('again','user_mei','x','other','session','2026-12-22','2026-12-20','2026-12-20','2026-12-20'),('before','user_mei','x','other','session','2026-12-01',NULL,NULL,NULL)`)
+  const sql = /```sql\n-- forget the agreement on rules[^\n]*\n([^`]+)```/.exec(readFileSync(at('docs/deploy.md'), 'utf8'))![1]!, c = new pg.Client({ connectionString: u.toString() }); await c.connect()
+  try { assert.equal((await c.query(sql) as unknown as pg.QueryResult[]).find((r) => r.command === 'UPDATE')!.rowCount, 2) } finally { await c.end() }
+  assert.deepEqual((await query(all, 'SELECT id FROM connections WHERE chat_rules_at IS NOT NULL')).map((r) => r.id), ['whole']); assert.equal((await query(all, `SELECT chat_yes_at IS NOT NULL AS kept FROM connections WHERE id='again'`))[0].kept, true); assert.deepEqual(await query(all, `SELECT relforcerowsecurity AS f FROM pg_class WHERE relname='connections'`), [{ f: true }])
 })
 
 test('before an upgrade from 022 the operator can list what will be stopped by the rules on purposes and start dates, and exactly that is', async () => {

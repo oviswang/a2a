@@ -75,7 +75,7 @@ export interface Ctx {
   now: Date
   requestId: string
   user: { id: string; alias: string; email: string | null }
-  connection: { id: string; epoch: number; clientKind: ClientKind; mode: 'session' | 'single_org'; /** The same for a request to a colleague: sending one, and answering one. */ chatAsksAt: Date | null; /** When the person agreed that this client may look things up by itself. */ autoLookupAt: Date | null; /** When they agreed that their yes in the conversation is enough for an ordinary method. */ chatYesAt: Date | null; /** The same for answering a question, asking back and sending a proposal back. */ chatStepsAt: Date | null }
+  connection: { id: string; epoch: number; clientKind: ClientKind; mode: 'session' | 'single_org'; /** The same for a request to a colleague: sending one, and answering one. */ chatAsksAt: Date | null; /** When the person agreed that this client may look things up by itself. */ autoLookupAt: Date | null; /** When they agreed that their yes in the conversation is enough for an ordinary method. */ chatYesAt: Date | null; /** The same for answering a question, asking back and sending a proposal back. */ chatStepsAt: Date | null; /** The same for facts, prices and rules, and for choosing between two that contradict each other. Null for whoever agreed only before this was part of it. */ chatRulesAt: Date | null }
   /** Present iff the operation declared org scope. */
   org: OrgScope
   /** True only while running an input a person approved on the trusted page. */

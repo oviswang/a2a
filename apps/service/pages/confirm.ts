@@ -11,7 +11,7 @@ import { execute, MOST_TEXTS, OWN_TEXTS, OWNERS_ONLY, pageKey, TICKED, type Laps
 import { goesOn, refuseWhenStopped, STOPPED, writesStopped } from '#core/stop.ts'
 import { decideConfirmation, endConfirmation, handedIn, RIGHTS_CHANGED, viewConfirmation, viewOpen, worksAlready, type Confirmation, type Decision } from '#core/trusted.ts'
 import { stillPossible, viewClosing } from '#domain/act.ts'
-import { viewConnections } from '#domain/connect.ts'
+import { CHAT, viewConnections } from '#domain/connect.ts'
 import { EFFECTS } from '#domain/effects.ts'
 import { NOBODY, UNFINISHED } from '#domain/assets/share.ts'
 import { getOp } from '#domain/registry.ts'
@@ -125,6 +125,14 @@ export async function waitsCard(env: Env, res: Response, me: WebSession): Promis
   return { ...(n ? { now: { href: '/confirm', title: t(z`${n} 项等你确认`, many(n, e`1 waits for your yes`, e`${n} wait for your yes`)) as Html, note: apart([names(open), gone], tagOf(res)) } } : {}), later: (!n && !!gone || !!k || !!last) && html`${!n && gone && card(t('等你确认', 'Waiting for your yes'), gone)}
     ${!!k && card(t(z`${k} 项你已同意，等智能体提交`, many(k, e`1 you agreed to, for your agent to hand in`, e`${k} you agreed to, for your agent to hand in`)), names(kept))}
     ${!!last && quiet(t(z`${last} 份内容没有提交，已经清除`, many(last, e`1 text was not handed in and is erased`, e`${last} texts were not handed in and are erased`)), t('打开看看原因', 'open it to see why'))}` }
+}
+
+/** What a yes in the conversation is enough for and what it is not, in the same words wherever somebody can agree to it. */
+export const chatCovers = (res: Response): Html => { const t = inLang(res); return html`${t('留下方法、问同事、答复同事、更新价格和规定，都先给你看内容，你说“好”才生效，说错了可以改回去。', 'Keeping a method, asking or answering a colleague, updating a price or a rule: you see it first, it counts once you say yes, and a mistake can be put right.')}<br>${t('合同、邀请成员、权限、导出和删除，仍然在网页上确认。', 'Contracts, invitations, rights, exports and deletion stay on a page.')}` }
+/** The same with the button, for a connection that lacks any part of it. False where nothing is left to agree to. */
+export async function chatOffer(env: Env, res: Response, me: WebSession, csrf: Html, connection: string): Promise<Html | false> {
+  const t = inLang(res), c = (await viewConnections(env, me.userId)).connections.find((x) => x['id'] === connection)
+  return !!c?.['ready'] && !CHAT.every((k) => c[k]) && html`<h2>${t('以后小事在对话里说“好”就行？', 'Say yes in the conversation next time?')}</h2><p>${chatCovers(res)}</p><p>${t('随时可以在“我的连接”关闭。', 'You can switch this off at any time under “My connections”.')}</p><form method="post" action="/connections">${csrf}<input type="hidden" name="back" value="confirm"><input type="hidden" name="connection" value="${connection}"><div class="actions"><button name="change" value="agree_on">${t('以后在对话里确认', 'Confirm in the chat')}</button></div></form><p class="muted">${t('不需要的话，关闭这个页面就可以。', 'If you do not want that, just close this page.')}</p>`
 }
 
 export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, client, decision, decide }: PageKit): express.Router {
@@ -351,9 +359,8 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   const doneHere = async (res: Response, me: WebSession, c: Confirmation, first?: Row): Promise<void> => {
     if (!first && c.action === 'commit_share') { const status = await worksAlready(env, me.userId, c); if (status) first = { status: 'in_use', ...(status === 'confirmed' ? { confirmed_by: 'you' } : {}) } }
     const t = inLang(res), lang = tagOf(res), joined = !!first && ['create_org', 'accept_invite'].includes(c.action), connect = joined && !first?.['in_use'], note = c.action === 'commit_share' ? adds(first) : null, left = await rest(res, me, c), then = (nowIn(first) ?? DONE[c.action])?.then, see = becomes(res, c.action, first)
-    // Asked where it would have saved them this page, and only until they answered yes.
-    const asks = c.action === 'ask_colleague' && !!first, offer = (inUse(first) || asks) && !left.n && (await viewConnections(env, me.userId)).connections.some((x) => x['id'] === c.connection && x['ready'] && !x[asks ? 'chat_asks_at' : 'chat_yes_at'])
-    const chat = offer && html`<h2>${t('以后不用再打开网页？', 'No page next time?')}</h2><p>${asks ? t('同意以后，请同事决定一件事，或答复同事请你决定的事时，在对话里看过原文、说一声“好”就行。每次仍然要你同意。随时可以在“我的连接”关闭。', 'If you agree, it is enough to read the text in the conversation and say yes there when you ask a colleague for something, or answer what a colleague asks you to decide. It still needs your yes each time. You can switch this off at any time under “My connections”.') : t('同意以后，留下普通方法时，在对话里看过原文、说一声“好”就行。价格、合同、公司规定和保密内容，仍然要在网页上确认。随时可以在“我的连接”关闭。', 'If you agree, it is enough to read an ordinary method in the conversation and say yes there. Prices, contracts, company rules and restricted content are still confirmed on a page. You can switch this off at any time under “My connections”.')}</p><form method="post" action="/connections">${csrf(me)}<input type="hidden" name="back" value="confirm"><input type="hidden" name="connection" value="${c.connection}"><div class="actions"><button name="change" value="${asks ? 'asks_on' : 'chat_on'}">${t('以后在对话里确认', 'Confirm in the chat')}</button></div></form><p class="muted">${t('不需要的话，关闭这个页面就可以。', 'If you do not want that, just close this page.')}</p>`
+    // Asked where it would have saved them this page, and only until they agreed to all of it.
+    const chat = (nowIn(first) || c.action === 'ask_colleague' && !!first) && !left.n && await chatOffer(env, res, me, csrf(me), c.connection)
     send(res, headline(doneHead(c.action, lang, first)), html`${!!first?.['answered'] && html`<p>${t('已经答复提问的同事。他下次查看有什么等他处理时，就会看到。', 'The colleague who asked has been answered, and sees it the next time they look at what waits for them.')}</p>`}${then && (!note || note.routine) && html`<p>${inTag(then, lang)}</p>`}${joined && html`<p>${!connect ? askYourself(lang) : html`<strong>${t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</strong>`}</p>`}${note && !note.routine && added(res, note.text)}${joined && firstMethod(lang)}${left.left}
       ${chat || left.on() || (connect || left.left || note && !note.routine ? html`<p>${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>` : nothingMore(lang))}
       ${see && html`<p class="quiet">${see}</p>`}${note?.routine && html`<details><summary>${t('由谁决定，怎么提醒对方', 'Who decides, and how to remind them')}</summary>${added(res, note.text)}</details>`}`)

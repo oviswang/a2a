@@ -166,6 +166,28 @@ bash scripts/check-limits.sh
 
 ## 五、日常发布
 
+### 9.16 一次同意，小事在对话里说“好”就行
+
+迁移 `060_chat_rules`：连接表（`connections`）加一列 `chat_rules_at`，可以为空，不改动已有内容。
+
+- 以前分三次同意（留下普通方法；答复问题和退回提案；同事之间的请求），现在只同意一次，四样一起：加上事实、价格、规定，以及两条矛盾时选哪一条。关闭也是一起关闭。
+- 以前同意过的不会自动变多。当时的页面写明价格和公司规定仍要在网页上确认，所以这一列留空，等本人重新同意。“我的连接”会写明以前同意了哪几样。
+- 连接新的智能体时，授权页上有一个已经勾好的选项，写明包括什么、不包括什么。去掉勾就什么都不记。没有选组织时不显示，也不记录。同一个智能体重新连接时会重新问，以这次为准。
+- 开启和关闭都记在组织的操作记录里（`connection.chat_on`、`connection.chat_off`）。
+
+回退到旧版：不用退结构，旧版不认识这一列，价格和规定照旧在网页上确认。回退期间本人在旧版页面上关闭过的，新版不知道。所以**再升级时，新版开始服务以前**，用 `psql "$MIGRATE_DATABASE_URL"` 执行：
+
+```sql
+-- forget the agreement on rules where somebody switched off any part of it meanwhile
+BEGIN;
+ALTER TABLE connections NO FORCE ROW LEVEL SECURITY;
+UPDATE connections SET chat_rules_at=NULL WHERE chat_rules_at IS NOT NULL AND (chat_yes_at IS NULL OR chat_steps_at IS NULL OR chat_asks_at IS NULL OR greatest(chat_yes_at, chat_steps_at, chat_asks_at)>chat_rules_at);
+ALTER TABLE connections FORCE ROW LEVEL SECURITY;
+COMMIT;
+```
+
+`UPDATE` 后面的数字是有几个连接，0 表示没有。这些连接的价格和规定回到网页上确认，本人可以重新同意。
+
 ### 9.15 方法因为有错被停用或替换以后，以前的工作逐条看
 
 迁移 `059_past_work`：停用记录（`version_stops`）加一列（停用的人说以前的工作要不要回头看），重看记录（`use_rechecks`）加两列（回答的是哪一次停用、当时能用的是哪一版），问题编号改为可以为空。不改动已有内容。本机试过上一版服务在它上面运行。

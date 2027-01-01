@@ -7,7 +7,7 @@ import type { Env } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { COPIES_REMAIN, plainName, safeEqual, sameName } from '#core/util.ts'
 import { decideBinding, viewBinding, type Decision } from '#core/trusted.ts'
-import { changeConnection, changeOrgLookup, changeAskColleagues, changeUseFirst, disconnectAll, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
+import { changeConnection, CHAT, changeOrgLookup, changeAskColleagues, changeUseFirst, disconnectAll, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
 import { changeOrgFeedback } from '#domain/platform.ts'
 import { FOUNDER, LABEL, lookingUp, looksItself } from '#ops/identity.ts'
 import { viewClosing } from '#domain/act.ts'
@@ -19,7 +19,7 @@ import { beforeYes, closingNote, CSS, day, describe, howTo, html, page, when, st
 import { inLang, tagOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
 import { actPages, type PageKit } from './pages/act.ts'
-import { answered, confirmPages, ending, nothingMore, outcome } from './pages/confirm.ts'
+import { answered, chatCovers, confirmPages, ending, nothingMore, outcome } from './pages/confirm.ts'
 import { joinPages } from './pages/join.ts'
 import { keepingPages } from './pages/keeping.ts'
 import { peoplePages } from './pages/people.ts'
@@ -130,7 +130,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   const requestedScopes = (i: { params: Record<string, unknown> }) => new Set(String(i.params['scope'] ?? '').split(' '))
 
   /** What the person had chosen when it could not be done, and why not. */
-  interface Tried { message: AppError; choice: string; name: string; /** It is the name that has to be changed. */ named: boolean }
+  interface Tried { message: AppError; choice: string; name: string; /** It is the name that has to be changed. */ named: boolean; /** Whether they left the tick. */ chat: boolean }
   async function consentPage(res: Response, me: WebSession, i: { uid: string; params: Record<string, unknown> }, tried?: Tried): Promise<void> {
     const client = await provider.Client.find(String(i.params['client_id']))
     if (!client) return notFound()
@@ -157,7 +157,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       ${tried && html`<p class="warn" role="alert" id="problem"${!tried.named && html` tabindex="-1" autofocus`}>${why}<br>${t('这次没有授权，也没有加入或创建组织。请在下面重新选择。', 'Nothing was authorized, and no organization was joined or created. Choose again below.')}</p>`}
       <div class="facts"><dl><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${through(agent, name, lang) ?? (name === UNNAMED ? t('没有写名称', 'It gave no name') : name)}</dd><dt>${t('授权后返回', 'After approval it returns to')}</dt><dd>${local ? t(z`本机（${redirect.host}）`, e`This computer (${redirect.host})`) : redirect.host ? `${redirect.protocol}//${redirect.host}` : redirect.protocol}</dd><dt>${t('你登录的邮箱', 'You are signed in as')}</dt><dd>${email ?? t('没有已验证的邮箱', 'No verified address')}</dd></dl></div>
       <p>${t('名称由智能体自己填写。如果这不是你刚刚发起的连接，请拒绝。', 'The agent chose this name itself. If you did not just start this connection, refuse it.')}</p>${named ? unsaid.some(isHelper) && html`<p class="note">${t('你原来通过辅助程序的连接会保留。不再需要时，请在“我的连接”断开。', 'Your earlier connection through a helper program stays. If you no longer need it, disconnect it on My connections.')}</p>` : isHelper(name) && helperNote(res)}
-      <details><summary>${t('它可以做什么', 'What it can do')}</summary><ul><li>${t('查看你的账号名称、你加入的组织和收到的邀请', 'See your account name, the organizations you belong to and the invitations you received')}</li><li>${t('在所选组织内，按你的权限查找和读取资料', 'In the organization you choose, find and read assets within your permissions')}</li><li>${session ? t('为你准备提交、邀请、导出等操作。需要确认的操作，只有你在安全页面点确认后才会执行', 'Prepare actions for you, such as proposals, invitations and exports. An action that needs confirmation runs only after you confirm it on a secure page') : t('为你准备分享等操作。需要确认的操作，只有你在安全页面点确认后才会执行', 'Prepare actions for you, such as sharing something. An action that needs confirmation runs only after you confirm it on a secure page')}</li><li>${t('固定使用一个组织的连接只能访问那个组织，看不到受限资料，也不能替你邀请成员、批准内容或导出。这些由你自己在这个网站完成。', 'A connection that always uses one organization can access only that one. It cannot see restricted assets, and it cannot invite members, approve content or export for you. You do that yourself on this website.')}</li><li>${t('它不会得到你的登录密码，也不能使用其他智能体的授权', 'It does not get your sign-in password, and it cannot use the authorization of other agents')}</li></ul></details>
+      <details><summary>${t('它可以做什么', 'What it can do')}</summary><ul><li>${t('查看你的账号名称、你加入的组织和收到的邀请', 'See your account name, the organizations you belong to and the invitations you received')}</li><li>${t('在所选组织内，按你的权限查找和读取资料', 'In the organization you choose, find and read assets within your permissions')}</li><li>${session ? t('为你准备提交、邀请、导出等操作', 'Prepare actions for you, such as proposals, invitations and exports') : t('为你准备分享等操作', 'Prepare actions for you, such as sharing something')}</li><li>${t('需要确认的操作，只有你同意后才会执行：在安全页面点确认；小事如果你在下面同意，也可以在对话里说“好”', 'An action that needs confirmation runs only after your yes: on a secure page or, for small things and only if you agree to it below, in the conversation')}</li><li>${t('固定使用一个组织的连接只能访问那个组织，看不到受限资料，也不能替你邀请成员、批准内容或导出。这些由你自己在这个网站完成。', 'A connection that always uses one organization can access only that one. It cannot see restricted assets, and it cannot invite members, approve content or export for you. You do that yourself on this website.')}</li><li>${t('它不会得到你的登录密码，也不能使用其他智能体的授权', 'It does not get your sign-in password, and it cannot use the authorization of other agents')}</li></ul></details>
       <form method="post">${csrf(me)}<fieldset${tried && !tried.named && html` aria-describedby="problem"`}><legend>${t('这个连接使用哪个组织', 'Which organization this connection uses')}</legend>
         ${uninvited && !orgs.length && html`<p class="muted">${uninvited}</p>`}
         ${first && each}
@@ -172,6 +172,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
         ${!first && each}${uninvited && !!orgs.length && html`<details><summary>${t('没有看到你的邀请？', 'Is an invitation missing?')}</summary><p>${uninvited}</p></details>`}
       </fieldset>
       ${ends && ends.map((x) => html`<p class="note">${x}</p>`)}${(last !== undefined || shared) && html`<p class="note${shared ? '' : ' moved'}">${known === undefined ? t('连接好以后，请在这个智能体新开一个对话。旧对话里还留着原来组织的内容。', 'Once connected, open a new conversation in this agent. The old one still holds content of the previous organization.') : t(z`连接好以后，请在 ${known} 新开一个对话。旧对话里还留着原来组织的内容。`, e`Once connected, open a new conversation in ${known}. The old one still holds content of the previous organization.`)}</p>`}
+      <label class="option lookup"><input type="checkbox" name="chat" value="yes"${(tried?.chat ?? true) && html` checked`} autocomplete="off"> ${t('小事在对话里说“好”就行', 'My yes in the chat is enough for small things')}<small>${chatCovers(res)}</small></label>
       <div class="lookup"><p>${t('工作时，让智能体自己查找组织的好方法？组织的所有者也要允许才会生效。随时可以在“我的连接”关闭。', 'Shall your agent look up methods by itself while you work? An owner must allow it too. Switch it off any time on My connections.')}</p>${lookupFacts(res)}</div>
       ${beforeYes(lang)}<div class="actions ways-in"><button class="lookup" name="decision" value="lookup">${t('连接，并自动查找方法（推荐）', 'Connect with automatic lookup')}</button><button class="plain only" name="decision" value="approve"><span class="lookup">${t('只连接，需要时我再让它找', 'Connect only, ask when needed')}</span><span class="bare">${t('同意连接', 'Allow connection')}</span></button><button class="plain" name="decision" value="deny" formnovalidate>${t('拒绝', 'Refuse')}</button></div></form>`,
       // Browsers apply form-action to every redirect that follows. A hosted client may pass the person on to a second site of its own, so any https
@@ -182,7 +183,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   r.post('/consent/:uid', ...posted(async (req, res, me) => {
     const i = await interaction(req, res)
     if (i.result) return res.redirect(303, i.returnTo)
-    const autoLookup = field(req, 'decision') === 'lookup'
+    const autoLookup = field(req, 'decision') === 'lookup', chat = field(req, 'chat') === 'yes'
     if (!autoLookup && decision(req) === 'deny') return provider.interactionFinished(req, res, { error: 'access_denied', error_description: 'the person declined' }, { mergeWithLastSubmission: false })
     const requested = requestedScopes(i), name = field(req, 'org_name'), wanted = field(req, 'choice')
     let grantId: string | undefined
@@ -191,10 +192,10 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       // Someone who typed a name meant to create it. Which of the two they want is not ours to guess.
       if (kind !== 'new' && name.trim()) return fail('INVALID', '你填写了新组织的名称，但没有选中“创建新组织”。请选中它，或者清空名称。')
       const choice: Choice = kind === 'session' && requested.has(SESSION_SCOPE) ? { kind } : kind === 'none' ? { kind } : kind === 'new' ? { kind, name } : kind === 'org' || kind === 'invite' ? { kind, id } : fail('INVALID', '请选择这个连接使用哪个组织。')
-      grantId = await grantConnection(env, provider, config, { uid: i.uid, userId: me.userId, clientId: String(i.params['client_id']), requested, choice, autoLookup, agent: knownAgent([i.params['agent'] ?? []].flat() as string[]) })
+      grantId = await grantConnection(env, provider, config, { uid: i.uid, userId: me.userId, clientId: String(i.params['client_id']), requested, choice, autoLookup, chat, agent: knownAgent([i.params['agent'] ?? []].flat() as string[]) })
     } catch (e) {
       // Nothing was done, so the page comes back with what is open now and with the person's own entries. A choice that is gone is simply not there.
-      if (e instanceof AppError && e.code !== 'INTERNAL') return consentPage(res, me, i, { message: e, choice: wanted, name, named: wanted === 'new' && ['INVALID', 'CONFLICT'].includes(e.code) })
+      if (e instanceof AppError && e.code !== 'INTERNAL') return consentPage(res, me, i, { message: e, choice: wanted, name, named: wanted === 'new' && ['INVALID', 'CONFLICT'].includes(e.code), chat })
       res.locals['back'] = html`<p>${inLang(res)('这次没有授权，也没有加入或创建组织。', 'Nothing was authorized, and no organization was joined or created.')}</p><p><a class="button" href="/consent/${i.uid}">${inLang(res)('重新选择', 'Choose again')}</a></p>`
       throw e
     }
@@ -236,10 +237,15 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const said = (c: Row): boolean => isHelper(c['called']) && !c['agent'] && newer(c, (o) => !!o['agent'] && isHelper(o['called'])), named = (c: Row): boolean => !!c['called'] && c['called'] !== UNNAMED && newer(c, (o) => o['called'] === c['called'] && o['agent'] === c['agent']), replaced = (c: Row): boolean => said(c) || named(c)
     /** Works, or only lacks an organization, and no newer one stands in its place. The rest is folded: whoever connects again and again would otherwise look for the one in use among all that they left behind. */
     const inUse = (c: Row): boolean => !!c['ready'] && (c['mode'] === 'session' || !!c['org_name'] || !c['bound_org']) && !replaced(c)
-    /** Not a word about it where no organization of this connection has it, unless they agreed to it before. */
-    const mayAsk = (c: Row): boolean => !!c['chat_asks_at'] || orgs.some((o) => o.ask_colleagues && (c['mode'] === 'session' || o.id === c['bound_org']))
+    /** One line and one switch for all that a yes in the conversation is enough for. Who agreed to a part of it before sees which, and can take that back without agreeing to the rest first. */
+    const inChat = (c: Row, usable: boolean): { line: Html | false; change: Html | false } => {
+      const has = CHAT.filter((k) => c[k]), all = has.length === CHAT.length; if (!has.length && !usable) return { line: false, change: false }
+      const since = all && day(new Date(Math.max(...has.map((k) => c[k].getTime()))), lang), parts = { chat_yes_at: t('留下普通方法', 'Keeping an ordinary method'), chat_steps_at: t('答复问题、退回提案', 'Answering questions, sending proposals back'), chat_asks_at: t('问同事、答复同事的请求', 'Asking a colleague, answering what one asks you'), chat_rules_at: t('更新价格和规定', 'Updating prices and rules') }
+      return { line: html`<dt>${t('小事', 'Small things')}</dt><dd>${since ? t(z`在对话里说“好”就行，${since}同意`, e`Your yes in the conversation is enough, agreed ${since}`) : has.length ? html`${t('一部分在对话里说“好”就行：', 'Your yes in the conversation is enough only for:')}<ul>${has.map((k) => html`<li>${parts[k]}</li>`)}</ul>${t('其他的在网页上确认。', 'The others are confirmed on a page.')}` : t('在网页上确认', 'Confirmed on a page')}</dd>`,
+        change: html`${!all && usable && html`<p class="muted">${t('同意以后：', 'If you agree:')}<br>${chatCovers(res)}</p>`}<div class="actions">${!all && usable && button('agree_on', has.length ? t('小事都在对话里确认', 'Confirm all small things in the chat') : t('以后在对话里确认', 'Confirm in the chat'))} ${!!has.length && button('agree_off', t('改回在网页上确认', 'Confirm on a page again'))}</div>` }
+    }
     const row = (c: Row) => {
-      const name = c['called'] as string | null, ready = !!c['ready'], session = c['mode'] === 'session', on = !!c['auto_lookup_at'], usable = session || c['org_name'], dead = !usable && !!c['bound_org'], current = inUse(c), since = html`<dt>${t('连接时间', 'Connected since')}</dt><dd>${when(c['created_at'], lang)}</dd>`, quiet = on && (session ? orgs.length > 0 && asking.length === orgs.length : c['auto_suggest'] === false)
+      const name = c['called'] as string | null, ready = !!c['ready'], session = c['mode'] === 'session', on = !!c['auto_lookup_at'], usable = session || c['org_name'], dead = !usable && !!c['bound_org'], current = inUse(c), chat = inChat(c, !!usable), since = html`<dt>${t('连接时间', 'Connected since')}</dt><dd>${when(c['created_at'], lang)}</dd>`, quiet = on && (session ? orgs.length > 0 && asking.length === orgs.length : c['auto_suggest'] === false)
       const off = button('off', t('关闭自动查找', 'Switch automatic lookup off')), line = ready && on && !dead && FORGETFUL.test(agentName(c['agent']) ?? name ?? '') && html`<p class="muted">${t('可选：把这一行放进这个智能体的长期说明里。以后关闭自动查找时，请删掉它。', 'Optional: put this line into this agent\'s standing instructions. Remove it if you switch lookup off.')}</p><p><code>${STANDING}</code></p>`, end = html`<details><summary>${t('断开连接…', 'Disconnect…')}</summary><p>${t('断开后立即失效，要重新授权才能再用。你仍然是组织的成员。', 'It stops working at once and needs a new authorization to be used again. You remain a member of your organizations.')} ${t(COPIES_REMAIN, 'What has already been read, copied or downloaded cannot be taken back.')}</p><p>${t('只在智能体里删掉 A2A.FUN，不会结束它的访问。最好先在智能体里删掉，再在这里断开，它就不会又请你登录。', 'Removing A2A.FUN from the agent alone does not end its access. It is best to remove it there first and then disconnect here, so that it does not ask you to sign in again.')}</p><div class="actions">${button('disconnect', t('确定断开', 'Yes, disconnect'))}</div></details>`
       return html`<div class="facts"><dl><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd><strong>${through(c['agent'], name, lang) ?? saidName(c['client_kind'], name, lang)}</strong></dd>
         <dt>${t('组织', 'Organization')}</dt><dd>${session ? t('每次会话单独选择', 'Chosen separately for each session') : c['org_name'] ? theirs(titled(c['bound_org'], c['org_name']), lang) : c['back'] ? t('你仍是那个组织的成员，但这个连接不能再用。请在智能体里重新连接，再断开这个', 'You belong to that organization, but this connection no longer works. Connect again in the agent, then disconnect this one') : c['bound_org'] ? t('你已不在那个组织，这个连接不能再用', 'You are no longer in that organization, so this connection cannot be used') : t('没有选择组织', 'No organization chosen')}</dd>
@@ -248,7 +254,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
         ${!c['agent'] && isHelper(name) && helperNote(res)}
         ${said(c) ? html`<p class="note">${t('你有较新的连接，它说明了是哪个智能体。如果这个已经不用，可以断开。', 'You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.')}</p>` : named(c) && html`<p class="note">${t('有一个同名的较新连接。如果这个已经不用，可以断开。', 'There is a newer connection with the same name. If you no longer use this one, disconnect it.')}</p>`}
         <form method="post">${csrf(me)}<input type="hidden" name="connection" value="${c['id']}">${current && !on && !!usable && html`<div class="actions">${button('on', t('开启自动查找', 'Switch automatic lookup on'))}</div>`}
-        ${current ? html`<details><summary>${t('管理…', 'Manage…')}</summary><dl>${since}<dt>${t('留下普通方法', 'Keeping an ordinary method')}</dt><dd>${c['chat_yes_at'] ? t(z`在对话里说“好”就行，${day(c['chat_yes_at'], lang)}同意`, e`Your yes in the conversation is enough, agreed ${day(c['chat_yes_at'], lang)}`) : t('在网页上确认', 'Confirmed on a page')}</dd><dt>${t('答复问题、退回提案', 'Answering questions, sending proposals back')}</dt><dd>${c['chat_steps_at'] ? t(z`在对话里说“好”就行，${day(c['chat_steps_at'], lang)}同意`, e`Your yes in the conversation is enough, agreed ${day(c['chat_steps_at'], lang)}`) : t('在网页上确认', 'Confirmed on a page')}</dd>${mayAsk(c) && html`<dt>${t('请同事决定，答复同事请你决定的事', 'Asking a colleague, answering what one asks you to decide')}</dt><dd>${c['chat_asks_at'] ? t(z`在对话里说“好”就行，${day(c['chat_asks_at'], lang)}同意`, e`Your yes in the conversation is enough, agreed ${day(c['chat_asks_at'], lang)}`) : t('在网页上确认', 'Confirmed on a page')}</dd>`}</dl><div class="actions">${on && off} ${c['chat_yes_at'] ? button('chat_off', t('方法改回在网页上确认', 'Methods: confirm on a page')) : button('chat_on', t('方法以后在对话里确认', 'Methods: confirm in the chat'))} ${c['chat_steps_at'] ? button('replies_off', t('答复改回在网页上确认', 'Answers: confirm on a page')) : button('replies_on', t('答复以后在对话里确认', 'Answers: confirm in the chat'))}${mayAsk(c) && html` ${c['chat_asks_at'] ? button('asks_off', t('同事之间的请求改回在网页上确认', 'Requests: confirm on a page')) : button('asks_on', t('同事之间的请求以后在对话里确认', 'Requests: confirm in the chat'))}`}</div>${line}${end}</details>` : html`${ready && on && !dead && html`<div class="actions">${off}</div>`}${end}`}</form></div>`
+        ${current ? html`<details><summary>${t('管理…', 'Manage…')}</summary><dl>${since}${chat.line}</dl>${chat.change}${on && html`<div class="actions">${off}</div>`}${line}${end}</details>` : html`${ready && on && !dead && html`<div class="actions">${off}</div>`}${end}`}</form></div>`
     }
     // Members see who can change it: otherwise somebody who agreed for their own client waits for nothing.
     const whoCan = (off: boolean, who: Html, known: boolean) => off ? (known ? t(z`所有者可以关闭：${who}`, e`An owner can switch it off: ${who}`) : t('所有者可以关闭', 'An owner can switch it off'))
@@ -280,7 +286,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const change = field(req, 'change')
     if (change === 'org_on' || change === 'org_off') await changeOrgLookup(env, me.userId, field(req, 'org'), change === 'org_on')
     else if (change === 'on' || change === 'off' || change === 'disconnect') await changeConnection(env, me.userId, field(req, 'connection'), change)
-    else if (change === 'chat_on' || change === 'chat_off' || change === 'replies_on' || change === 'replies_off' || change === 'asks_on' || change === 'asks_off') {
+    else if (change === 'agree_on' || change === 'agree_off' || change === 'chat_on' || change === 'chat_off' || change === 'replies_on' || change === 'replies_off' || change === 'asks_on' || change === 'asks_off') {      // all but the first two come from a page that was open before there was one agreement
       await changeConnection(env, me.userId, field(req, 'connection'), change)
       if (change.endsWith('_on') && field(req, 'back') === 'confirm') { const t = inLang(res); return send(res, t('以后在对话里说“好”就行', 'From now on your yes in the conversation is enough'), html`<p>${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>`) }
     } else if (change === 'use_first_on' || change === 'use_first_off') await changeUseFirst(env, me.userId, field(req, 'org'), change === 'use_first_on')

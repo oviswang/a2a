@@ -16,7 +16,7 @@ export type Choice = { kind: 'session' } | { kind: 'none' } | { kind: 'org' | 'i
 type Connection = Ctx['connection']
 export const CHANGED = '内容刚刚有变化，还没有执行。请重新核对。'
 /** A page belongs to no client. What is done there stands in the ledger without a connection. */
-export const NO_CONNECTION: Connection = { id: '', epoch: 1, clientKind: 'other', mode: 'single_org', autoLookupAt: null, chatYesAt: null, chatStepsAt: null, chatAsksAt: null }
+export const NO_CONNECTION: Connection = { id: '', epoch: 1, clientKind: 'other', mode: 'single_org', autoLookupAt: null, chatYesAt: null, chatStepsAt: null, chatAsksAt: null, chatRulesAt: null }
 
 /** One transaction in which the shared functions see this person as their caller, in no organization yet: insideOwn enters one. */
 export const asPerson = <T>(env: Env, userId: string, connection: Connection, fn: (ctx: Ctx) => Promise<T>): Promise<T> => env.db.tx({ user: userId }, async (tx) => {
@@ -52,21 +52,24 @@ export const viewChoices = (env: Env, userId: string, clientId: string, local = 
  * Turns one approved authorization into one connection, and first joins or creates the organization it is for. All of it happens or
  * none, so after a refusal the person can choose again. Returns false when this authorization was already answered.
  */
-export function openConnection(env: Env, userId: string, a: { uid: string; clientId: string; clientKind: ClientKind; grantId: string; scopes: string[]; choice: Choice; autoLookup: boolean; agent?: string | undefined }): Promise<boolean> {
-  const { choice } = a, connection: Connection = { id: newId('conn'), epoch: 1, clientKind: a.clientKind, mode: choice.kind === 'session' ? 'session' : 'single_org', autoLookupAt: a.autoLookup && choice.kind !== 'none' ? env.now() : null, chatYesAt: null, chatStepsAt: null, chatAsksAt: null }
+export function openConnection(env: Env, userId: string, a: { uid: string; clientId: string; clientKind: ClientKind; grantId: string; scopes: string[]; choice: Choice; autoLookup: boolean; /** That a yes in the conversation is enough, see CHAT. */ chat: boolean; agent?: string | undefined }): Promise<boolean> {
+  const { choice } = a, chat = a.chat && choice.kind !== 'none' ? env.now() : null, connection: Connection = { id: newId('conn'), epoch: 1, clientKind: a.clientKind, mode: choice.kind === 'session' ? 'session' : 'single_org', autoLookupAt: a.autoLookup && choice.kind !== 'none' ? env.now() : null, chatYesAt: chat, chatStepsAt: chat, chatAsksAt: chat, chatRulesAt: chat }
   return asPerson(env, userId, connection, async (ctx) => {
     // A second submission waits here for the first, and goes on only if that one failed.
     if (!await ctx.tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ConsentGiven',$1,'{}',now()+interval '1 hour') ON CONFLICT DO NOTHING`, [sha256(a.uid)])) return false
     const org = await organization(ctx, choice)
     const m = org === null ? undefined : await ctx.tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [org, userId])
     if (org !== null && !m) fail('NOT_FOUND', '没有找到可访问的组织。')
-    await ctx.tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes,auto_lookup_at,agent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [connection.id, userId, a.clientId, a.grantId, connection.clientKind, connection.mode, org, m?.['epoch'] ?? null, a.scopes, connection.autoLookupAt, a.agent ?? null])
+    await ctx.tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes,auto_lookup_at,agent,${CHAT.join(',')}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,$12,$12)`,
+      [connection.id, userId, a.clientId, a.grantId, connection.clientKind, connection.mode, org, m?.['epoch'] ?? null, a.scopes, connection.autoLookupAt, a.agent ?? null, chat])
     if (connection.autoLookupAt) await noteLookup(ctx, connection.id, true)
     else if (org !== null && (await agreedBefore(ctx, a.clientId)).has(org)) {      // asked again, and this time the answer was no: at once, whether or not anybody collects this sign-in
       for (const c of await ctx.tx.rows(`SELECT id FROM connections WHERE user_id=$1 AND client_id=$2 AND bound_org=$3 AND auto_lookup_at IS NOT NULL AND status='active' ORDER BY id`, [userId, a.clientId, org])) await stopLookup(ctx, c['id'])
       await noteLookup(ctx, connection.id, false)
     }
+    if (chat) await noteChat(ctx, connection.id, 'connection.chat_on')
+    // Without the tick the earlier connection of the same client stops taking a yes as well, at once, for the same reason.
+    else if (choice.kind !== 'none') for (const c of await ctx.tx.rows(`SELECT id FROM connections WHERE user_id=$1 AND client_id=$2 AND mode=$3 AND bound_org IS NOT DISTINCT FROM $4 AND status='active' AND coalesce(${CHAT.join(',')}) IS NOT NULL ORDER BY id`, [userId, a.clientId, connection.mode, org])) await agreeInChat(ctx, c['id'], false, CHAT, 'connection.chat_off')
     return true
   })
 }
@@ -98,22 +101,29 @@ export const changeUseFirst = (env: Env, userId: string, orgId: string, on: bool
 /** Whether members may ask one colleague to decide something. Off until an owner switches it on; what was sent before can still be answered and taken back afterwards. */
 export const changeAskColleagues = (env: Env, userId: string, orgId: string, on: boolean): Promise<void> => asPerson(env, userId, NO_CONNECTION, (ctx) => switchAskColleagues(ctx, orgId, on))
 export const stopEverywhere = (env: Env, userId: string): Promise<void> => asPerson(env, userId, NO_CONNECTION, stopLookupEverywhere)
+/** What one agreement covers: that the person's yes in the conversation is enough for ordinary methods, for answering and sending back, for asking a colleague and answering one, and for facts and rules. */
+export const CHAT = ['chat_yes_at', 'chat_steps_at', 'chat_asks_at', 'chat_rules_at'] as const
+/** Three of these were agreed to one by one before. A page that was open then still sends one of them, and then means that one and no more: it said that prices and rules are confirmed on a page. */
+const PART = { chat: ['chat_yes_at', 'chat_yes'], replies: ['chat_steps_at', 'chat_replies'], asks: ['chat_asks_at', 'chat_asks'] } as const
+type Part = keyof typeof PART
+/** Goes to the ledger of each organization in which this connection can act, since it is there that an agent passes on a yes. */
+async function noteChat(ctx: Ctx, id: string, action: string): Promise<void> {
+  for (const m of await ctx.tx.rows(`SELECT m.org_id FROM connections c JOIN memberships m ON m.user_id=c.user_id AND m.status='active' AND (m.org_id=c.bound_org OR c.mode='session') WHERE c.id=$1 AND c.user_id=$2 ORDER BY m.org_id`, [id, ctx.user.id]))
+    await insideOwn(ctx, m['org_id'], true, (c) => c.audit(action, `connection:${id}`))
+}
+/** Only here, too: a client cannot give itself the right to say yes for somebody. What they agreed to before counts from then on. */
+async function agreeInChat(ctx: Ctx, id: string, on: boolean, columns: readonly string[], action: string): Promise<void> {
+  const whole = on && columns.length > 1      // without an organization there is nothing to say yes to
+  if (!await ctx.tx.run(`UPDATE connections SET ${columns.map((c) => `${c}=CASE WHEN $3 THEN coalesce(${c},$4) END`).join(', ')} WHERE id=$1 AND user_id=$2 AND status='active'${whole ? ` AND (mode='session' OR bound_org IS NOT NULL)` : ''}`, [id, ctx.user.id, on, ctx.now])) return notFound()
+  await noteChat(ctx, id, action)
+}
 /** Switching on is only here: it takes the person, on a page that says what is sent. A connection without an organization has nothing to look up. */
-export const changeConnection = (env: Env, userId: string, id: string, change: 'on' | 'off' | 'disconnect' | 'chat_on' | 'chat_off' | 'replies_on' | 'replies_off' | 'asks_on' | 'asks_off') => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
+export const changeConnection = (env: Env, userId: string, id: string, change: 'on' | 'off' | 'disconnect' | `agree_${'on' | 'off'}` | `${Part}_${'on' | 'off'}`) => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
   if (change === 'disconnect') return void await endConnection(ctx, id)
   if (change === 'off') return void await stopLookup(ctx, id)
-  if (change === 'chat_on' || change === 'chat_off') {
-    // Only here, too: a client cannot give itself the right to say yes for somebody.
-    if (!await ctx.tx.run(`UPDATE connections SET chat_yes_at=CASE WHEN $3 THEN coalesce(chat_yes_at,$4) END WHERE id=$1 AND user_id=$2 AND status='active'`, [id, userId, change === 'chat_on', ctx.now])) return notFound()
-    return void await ctx.audit(change === 'chat_on' ? 'connection.chat_yes_on' : 'connection.chat_yes_off', `connection:${id}`)
-  }
-  if (change === 'replies_on' || change === 'replies_off') {
-    if (!await ctx.tx.run(`UPDATE connections SET chat_steps_at=CASE WHEN $3 THEN coalesce(chat_steps_at,$4) END WHERE id=$1 AND user_id=$2 AND status='active'`, [id, userId, change === 'replies_on', ctx.now])) return notFound()
-    return void await ctx.audit(change === 'replies_on' ? 'connection.chat_replies_on' : 'connection.chat_replies_off', `connection:${id}`)
-  }
-  if (change === 'asks_on' || change === 'asks_off') {
-    if (!await ctx.tx.run(`UPDATE connections SET chat_asks_at=CASE WHEN $3 THEN coalesce(chat_asks_at,$4) END WHERE id=$1 AND user_id=$2 AND status='active'`, [id, userId, change === 'asks_on', ctx.now])) return notFound()
-    return void await ctx.audit(change === 'asks_on' ? 'connection.chat_asks_on' : 'connection.chat_asks_off', `connection:${id}`)
+  if (change !== 'on') {
+    const on = change.endsWith('_on'), what = change.slice(0, change.indexOf('_')) as 'agree' | Part, [columns, name] = what === 'agree' ? [CHAT, 'chat'] as const : [[PART[what][0]], PART[what][1]] as const
+    return agreeInChat(ctx, id, on, columns, `connection.${name}_${on ? 'on' : 'off'}`)
   }
   const c = await ctx.tx.one(`SELECT auto_lookup_at FROM connections WHERE id=$1 AND user_id=$2 AND status='active' AND (mode='session' OR bound_org IS NOT NULL) FOR UPDATE`, [id, userId])
   if (!c) return notFound()

@@ -46,20 +46,21 @@ for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and ag
   const pass = async () => { assert.deepEqual(await page.evaluate(OVERFLOW), []) }
   await pass(); await page.locator('button[name=person]').first().evaluate((b: any, u: string) => { b.value = u }, user); await page.locator('button[name=person]').first().click()
 
-  assert.equal(await page.locator('input[name=choice]:checked').count(), 0); assert.equal(await page.locator('main [type=checkbox]').count(), 0); await pass()
+  assert.equal(await page.locator('input[name=choice]:checked').count(), 0); assert.equal(await page.locator('main [type=checkbox]').count(), 1); assert.equal(await page.locator('input[name=chat]').isChecked(), true); await pass()
   const allow = page.getByRole('button', { name: t.lookup, exact: true })
   await allow.click(); assert.match(page.url(), /\/consent\//, 'the browser asks for a choice first'); assert.equal(code, null)
-  // What everybody has to read fits in three small screens, also with this long name; the rest opens on a tap, without scripts.
-  const height = await page.evaluate('document.documentElement.scrollHeight') as number; assert.ok(height < 2300, `${height}`)
+  // What everybody has to read fits in three small screens, also with this long name; the rest opens on a tap, without scripts. The question about saying yes in the chat comes on top of that, in a box of a third of a screen.
+  const height = await page.evaluate('document.documentElement.scrollHeight') as number, box = (await page.locator('div.lookup').boundingBox()).y - (await page.locator('label:has(input[name=chat])').boundingBox()).y; assert.ok(height - box < 2300, `${height} with ${box}`); assert.ok(box < 250, `${box}`)
   assert.equal(await page.locator('input[name=org_name]').isVisible(), false); await page.getByText(t.make).first().click(); await page.locator('input[name=org_name]').fill('Somewhere'); await page.locator('summary', { hasText: t.details }).click(); await pass()
   // A name without the choice it belongs to: said on the page, with the name still there.
-  await page.locator('input[value=none]').check(); assert.equal(await allow.isVisible(), false, 'without an organization there is nothing to look up'); await page.getByRole('button', { name: t.bare, exact: true }).click(); await page.getByRole('alert').waitFor(); await pass()
+  await page.locator('input[value=none]').check(); assert.equal(await allow.isVisible(), false, 'without an organization there is nothing to look up'); assert.equal(await page.locator('input[name=chat]').isVisible(), false, 'nor anything to say yes to'); await page.getByRole('button', { name: t.bare, exact: true }).click(); await page.getByRole('alert').waitFor(); await pass()
   assert.deepEqual([await page.locator('input[name=org_name]').inputValue(), await page.locator('input[value=none]').isChecked()], ['Somewhere', true]); await page.locator('input[name=org_name]').fill('')
   assert.deepEqual(problems.splice(0).filter((x) => !/status of 422/.test(x)), [])
   if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/consent-${lang}.png`, fullPage: true })
   // A tap on the words is enough, and every control is large enough for a thumb.
   for (const el of await page.locator('main label:has(input[type=radio]), button[name=decision]:visible').all()) assert.ok((await el.boundingBox())!.height >= 40, await el.textContent())
   await page.getByText(t.join).first().click(); await allow.click(); await page.waitForURL(`${CALLBACK}**`); assert.ok(code)
+  assert.deepEqual(await w.sql(`SELECT chat_yes_at IS NOT NULL AND chat_steps_at IS NOT NULL AND chat_asks_at IS NOT NULL AND chat_rules_at IS NOT NULL AS whole FROM connections WHERE user_id=$1 AND status='active'`, [`user_${user}`]), [{ whole: true }], 'the tick that the browser showed')
   const token = await s.token({ grant_type: 'authorization_code', client_id: id, code: code!, redirect_uri: CALLBACK, code_verifier: verifier, resource: s.config.mcpResource })
   const me = async () => (await s.http(token.body['access_token'] as string, 'whoami')), now = (await me()).body['data'].connection; assert.deepEqual([now.fixed_org.org_id, now.automatic_lookup.agreed], ['studio', true])
 
