@@ -90,3 +90,10 @@ test('a condition is named next to titles only where it kept away something near
   const near = await ask('soap_label_color', { market: 'SG' }); assert.deepEqual(near['not_matched'], { market: ['th'] }); assert.match(near['titles'].how, /A condition in not_matched kept others away/); assert.ok(!titles(near).includes('soap_th'))
   await change(w, `applicability=jsonb_set(applicability,'{markets}','["TH"]')`, `status='verified'`); assert.deepEqual((await ask('violin_tuning', { market: 'SG' }))['not_matched'], { market: ['th'] })
 })
+
+test('a method for the opposite direction is only named, also where the right one is there under another name, and the card says to look at the name it is filed under', async () => {
+  const back: Filed = { id: 'ko_fr', title: 'Song lyrics for the booklet', kinds: ['lyrics_translation_ko_fr'], words: ['lyrics translation'] }, { ask } = await shop([back]), both = await shop([back, { id: 'fr_ko', title: '把法语歌词译成韩语', kinds: ['lyrics_to_korean'], words: ['lyrics translation', 'French to Korean'] }])
+  for (const said of ['lyrics_translation_fr_ko', 'lyrics_translation_fr_to_ko', 'translate_lyrics_french_to_korean', 'lyrics_translation_fr']) { const r = await ask(said); assert.deepEqual([cards(r), titles(r)[0]], [[], 'ko_fr'], said); const two = await both.ask(said); assert.ok(!cards(two).includes('ko_fr'), said); assert.ok([...cards(two), ...titles(two)].includes('fr_ko'), said) }
+  assert.deepEqual([cards(await ask('lyrics_translation_ko_to_fr')), cards(await both.ask('lyrics_translation_ko_to_fr'))], [['ko_fr'], ['ko_fr']])
+  assert.match((await ask('lyrics_translation_ko_to_fr'))['cards'][0].near.how, /only if task_kind, title and limits show/)
+})

@@ -30,6 +30,12 @@ export function sameLanguages(asked: string[], used: string[]): Map<string, Set<
 }
 
 const NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' }), COUNTRIES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' })
+let byName: Map<string, string> | undefined
+/** The code of a language called by its English name, in small letters: japanese is ja. Nothing for any other word. */
+export function languageCalled(name: string): string | undefined {
+  if (!byName) { byName = new Map(); for (let n = 0; n < 676; n++) { const code = String.fromCharCode(97 + Math.floor(n / 26), 97 + n % 26), called = NAMES.of(code)?.toLowerCase(); if (called && /^[a-z]{4,}$/.test(called) && !byName.has(called)) byName.set(called, code) } }
+  return byName.get(name)
+}
 /** Codes that say that there is no one language, or no one country. */
 const NO_ONE = ['mul', 'und', 'zxx', 'mis', 'un', 'zz']
 /** Languages too, but hardly ever meant so: Kanuri, Twi and Sango, which can be told as knc, ak and sag. */

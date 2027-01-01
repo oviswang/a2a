@@ -597,7 +597,7 @@ async function settle(ctx: Ctx, rows: Row[], i: Conditions): Promise<{ closures:
 const calledOf = (v: Row): string[] => [v['title'], ...(v['words'] ?? v['details']?.search_words ?? [])]
 const called = (v: Row): Called => ({ kinds: kindsOf(v).filter((k) => k !== '*'), title: String(v['title']), words: calledOf(v).slice(1) }), saidOf = (i: Conditions): string[] => [i.language, i.market].filter((x) => x !== undefined)
 /** Under which name it was found, where nothing is filed under the asked one. A name that is no code is not passed on. */
-const nearOf = (v: Row): Obj => { const code = kindsOf(v).find((k) => CODE.test(k)); return { ...(code ? { task_kind: code } : {}), how: `Found by a near name: nothing is filed under the one you sent, and this is filed under ${code ? 'task_kind' : 'another'}. Follow it only if its title and limits show that it is for exactly this work. If not, leave it.` } }
+const nearOf = (v: Row): Obj => { const code = kindsOf(v).find((k) => CODE.test(k)); return { ...(code ? { task_kind: code } : {}), how: `Found by a near name: nothing is filed under the one you sent, and this is filed under ${code ? 'task_kind' : 'another'}. Follow it only if ${code ? 'task_kind, ' : 'its '}title and limits show that it is for exactly this work. If not, leave it.` } }
 /**
  * The one method to follow among these that is for the asked work by its own names, when nothing is filed under the asked name. What only informs gets no card this way. `others`: the nearest few with at least half of what was asked in their names, those for
  * the same work first, so that a wrong card is put right without another call: a handover at night and the list for it are called nearly the same. `still`: whether another version of it says so too.
