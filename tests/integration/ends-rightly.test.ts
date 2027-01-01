@@ -65,3 +65,19 @@ test('whoever corrects what they may not stop reads on the page that the old one
   assert.equal(ask['preview'].why_stopped, undefined); assert.equal(ask['preview'].why_wrong, '平台上个月改了'); assert.match(ask['preview'].until_then, /stays in use/)
   const page = await h.lin.page(ask['confirm_url'].replace(h.s.origin, '')); assert.doesNotMatch(page, /为什么停用旧的|Why the old one stops/); assert.match(page, /为什么旧的不对/); assert.ok(page.indexOf('为什么旧的不对') < page.indexOf('12 元'), 'before the text'); void way
 })
+test('why the old one is wrong is kept with the proposal only until it is used, and no title of one that changes nothing else', async () => {
+  const { w, ana, zhou, checks, sent } = await corrected(), mine = () => zhou.call('get_submission', { submission_id: sent.submission_id }); assert.equal((await mine()).content, null); assert.equal((await mine()).title, null)
+  await checks('asset:cut@2'); assert.equal((await ana.call('approve_version', { ref: 'cut@2', reason: '通过' })).preview['旧版本哪里不对'], WHY, 'whoever approves still reads it')
+  await ana.confirmed('approve_version', { ref: 'cut@2', reason: '通过' }); const b = await corrected(); await b.ana.confirmed('suspend_version', { ref: 'cut@2', reason: 'leaked_content' })
+  for (const one of [w, b.w]) assert.deepEqual(await one.sql(`SELECT content FROM submissions WHERE asset_id='cut' AND result_revision=2`), [{ content: null }])
+})
+test('whoever used an ordinary method and sends a correction because it is wrong pauses it, and its author hears of it; who never used it pauses nothing', async () => {
+  for (const used of [true, false]) {
+    const h = await house(), { lin, yang, zhou, mei, w } = h, k = 'complaint', p = way(k, '差评怎么回', '直接赔券'), { ref } = await lin.yes('prepare_share', p); if (used) await yang.works(k, 'y1'); await h.mornings(1)
+    const ask = await yang.call('prepare_share', then(p, ref, '先道歉再核实', '直接赔券会被恶意利用')); assert.match(ask['preview'].until_then, used ? /paused/ : /stays in use/); assert.match(ask['notice'], used ? /paused/ : /still in use/)
+    await yang.presses(ask['confirm_url']); await yang.call('commit_share', { intent_id: ask['intent_id'] }); assert.equal(refs(await zhou.call('suggest_assets', { task_kind: k })).length, used ? 0 : 1)
+    const heard = await h.mornings(2), held = (await lin.waits('held_method')).length; assert.equal(held, used ? 1 : 0); assert.equal(!!heard['lin'], used, JSON.stringify(heard)); assert.equal(heard['yang'], undefined)
+    assert.equal(heard['mei']?.length, 1, `one matter, one line: ${JSON.stringify(heard['mei'])}`); const s = (await mei.waits('proposal')).find((x) => x['title'] === '差评怎么回')!
+    if (used) { await mei.decides(`/do/proposal/${s['ref']}`, 'accept', { reason: '确实会被利用' }); assert.doesNotMatch(((await h.mornings(1))['mei'] ?? []).join(), /held_method/); await h.checked(ref.replace('@1', '@2'), 'mei', 'amy'); assert.equal(refs(await zhou.call('suggest_assets', { task_kind: k })).length, 1); assert.deepEqual(await lin.waits('held_method'), []); assert.equal(await status(w, ref), 'suspended') }
+  }
+})

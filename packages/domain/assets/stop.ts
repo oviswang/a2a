@@ -35,10 +35,13 @@ export async function sayPast(ctx: Ctx, id: string, revision: number, past_work:
   await ctx.tx.run(`INSERT INTO version_stops(org_id,asset_id,revision,actor,reason,why,swapped,past_work,at) SELECT org_id,asset_id,revision,actor,reason,coalesce($4,why),swapped,$3,at FROM version_stops WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 ORDER BY id DESC LIMIT 1`, [id, revision, past_work, why])
   await ctx.audit('version.past_work', formatRef(id, revision), { past_work })
 }
+/** What the proposal behind this version said of the one before is kept only until somebody decides by it: then it stands with that stop, or nobody needs it any more. */
+const forgetReason = (ctx: Ctx, id: string, revision: number): Promise<unknown> => ctx.tx.run(`UPDATE submissions SET content=CASE WHEN content ? 'change' THEN content-'stops_base' END WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted' AND content ? 'stops_base'`, [id, revision])
 export async function stopVersion(ctx: Ctx, id: string, revision: number, reason: string, more: Told = {}): Promise<void> {
   const ref = formatRef(id, revision)
   await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [id, revision])
   await noteStop(ctx, id, revision, reason, more)
+  await forgetReason(ctx, id, revision)
   await rightsNarrowed(ctx, 'version_suspended', ref)
   await settleDoubt(ctx, id, revision)
   await ctx.audit('version.suspended', ref, { reason })
@@ -59,6 +62,7 @@ export async function wrongBefore(ctx: Ctx, id: string, revision: number): Promi
 export async function endWrongBefore(ctx: Ctx, id: string, revision: number): Promise<string | undefined> {
   const b = await wrongBefore(ctx, id, revision), ends = b && !b.keeps && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [id, b.base])
   if (ends) await stopVersion(ctx, id, b.base, 'wrong_content', { why: b.why, past_work: b.past_work, swapped: true })
+  await forgetReason(ctx, id, revision)
   return ends ? formatRef(id, b.base) : undefined
 }
 /** Whether the person wrote it and nobody else ever approved or confirmed it: what they put in use they may end. */

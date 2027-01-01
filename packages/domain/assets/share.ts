@@ -23,7 +23,7 @@ import { offerOnce } from '../reminders.ts'
 import { answerBeside, answerWith, questionsAbout, questionsBefore, stillAnswers, type Answers, type Coming } from '../ops/questions.ts'
 import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
 import { CONFIRMED, TAKEN_OVER } from './confirmed.ts'
-import { CHAT_YES_A_DAY, startUse, keeperConfirms, usedFirst } from './first-use.ts'
+import { CHAT_YES_A_DAY, startUse, keeperConfirms, saysWrong, usedFirst, usedOrdinary } from './first-use.ts'
 import { lastStop, mayStop, oneLine, startsLater, stopVersion } from './stop.ts'
 import { PAST, PAST_WORDS, pastOf, WHY, type Past } from './stop-words.ts'
 
@@ -78,6 +78,8 @@ export interface Proposal {
   stops_base?: StopsBase
   /** Added by the preview: their yes in the conversation is not enough, because colleagues found that the version it replaces works. */
   on_page?: true
+  /** Set by the service: whoever sends it used the ordinary method that it corrects, so that one is paused with it. */
+  pauses?: true
   /** Added by the preview: the person was told that colleagues can use it at once, see first-use.ts. */
   first_use?: true
   /** Added by the preview, with first_use: whoever looks after it puts it in force alone, on the page. */
@@ -155,7 +157,7 @@ async function stands(ctx: Ctx, p: Proposal, lock = false): Promise<Record<strin
 
 /** Whether an earlier preview was of this same thing: another change of the same asset, or the same title. Two changes of different assets never are. A change and a new asset of one title and kind are: rather one yes too many than an old text that goes out. The service names a new asset anew each time, so its id says nothing. */
 function samePiece(p: Proposal, was: Proposal): Relation {
-  const terms = ({ asset_id, minutes: _, took: __, first_use: ___, on_page: ____, confirmed: _____, told: ______, ...x }: Proposal) => canonical(JSON.parse(JSON.stringify([p.base_revision ? asset_id : null, x])))
+  const terms = ({ asset_id, minutes: _, took: __, first_use: ___, on_page: ____, confirmed: _____, told: ______, pauses: _______, ...x }: Proposal) => canonical(JSON.parse(JSON.stringify([p.base_revision ? asset_id : null, x])))
   if (terms(was) === terms(p)) return 'same'
   if (was.base_revision && p.base_revision) return was.asset_id === p.asset_id ? 'changed' : null
   return !alike(was.content.title, p.content.title) ? null : was.kind === p.kind ? 'changed' : 'kind'
@@ -176,10 +178,11 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const { license, base, readers, standing, reviewer, others } = await admissible(ctx, p), restricted = p.audience === 'restricted', named = standing.length > 0 && await governsAll(ctx, p.asset_id), unnamed = standing.length > 0 && !named, { beside, ...change } = content.change ?? {}
   const { problems, unverified } = await readiness(ctx, p)
   // Whoever may not end it only proposes the change. It says so, and nobody is told that it was stopped.
-  let aside = ''
+  let aside = '', pauses = false
   if (p.stops_base && base && startsLater(ctx, p.kind, content.payload)) { const { stops_base: _, ...rest } = p; p = rest; aside = '新的以后才生效，所以旧的一直用到那天，到时自动换成新的。你写的 stops_base 没有用上。旧的现在就不能再用的话，请另外用 suspend_version 停用。' }
   else if (p.stops_base && base) {
     if (base['status'] === 'suspended') aside = (await lastStop(ctx, p.asset_id, p.base_revision))?.actor === ctx.user.id ? '' : '旧版本是别人停用的，所以这份更正要等维护人看过才能用。'
+    else if (base['status'] === 'verified' && !mayStop(ctx, base) && await usedOrdinary(ctx, p.asset_id, p.base_revision)) { pauses = true; aside = '本人用过旧版本，又说它不对，所以提交以后它会暂停，同事不会再用到它，它的作者会看到。你写的理由会和更正一起给负责人看，由他决定。' }
     else if (base['status'] !== 'verified' || !mayStop(ctx, base)) aside = '本人不能停用旧版本，所以它现在还在用。你写的理由会和更正一起给负责人看，由他决定。'
     if (base['status'] !== 'verified' || !mayStop(ctx, base)) { const { stops_base: why, ...rest } = p; p = base['status'] === 'verified' ? { ...rest, content: { ...rest.content, stops_base: why } } : rest }
   }
@@ -196,7 +199,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const answered = p.answers && await answerBeside(ctx, p.answers, coming(p), first); if (answered) p = { ...p, answers: answered.answers }
   const alone = !first && await isAlone(ctx), onPage = confirmed || first && !!base?.['proven_at']
   const sheet: Obj = {
-    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(base!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!] } : p.content.stops_base ? { until_then: '负责人同意以前，旧的继续使用。同意以后，旧的就停用。', why_wrong: p.content.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.content.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
+    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(base!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!] } : p.content.stops_base ? { until_then: pauses ? '你用过它，又说它不对，所以提交以后它先暂停，同事不会再用到它。负责人同意以后，它就停用。' : '负责人同意以前，旧的继续使用。同意以后，旧的就停用。', why_wrong: p.content.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.content.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : [...readers, ...(named ? standing : [])].map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     ...(confirmed ? { works_at_once: CONFIRMS } : first ? { works_at_once: '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。' } : {}),
@@ -211,7 +214,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
     ...(content.change || p.regression_refs.length ? { regression_refs: p.regression_refs } : {}),
     ...(content.change ? { change, ...(beside ? { counterexample_seen_by: '批准后，这个反例会和新版本一起显示给能读到它的人。' } : {}), rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
   }
-  const full: Proposal = { ...p, ...(first ? { first_use: true as const } : {}), ...(confirmed ? { confirmed: true as const } : {}), ...(onPage ? { on_page: true as const } : {}), member_since: since([...readers, reviewer]), ...(standing.length ? { standing: standing.map((m) => m['user_id']) } : {}) }, place = await takePlace(ctx, ACTION, { compare: (was: Proposal) => samePiece(full, was), named: replaces, title: (was: Proposal) => was.content.title }), { still } = place
+  const full: Proposal = { ...p, ...(pauses ? { pauses: true as const } : {}), ...(first ? { first_use: true as const } : {}), ...(confirmed ? { confirmed: true as const } : {}), ...(onPage ? { on_page: true as const } : {}), member_since: since([...readers, reviewer]), ...(standing.length ? { standing: standing.map((m) => m['user_id']) } : {}) }, place = await takePlace(ctx, ACTION, { compare: (was: Proposal) => samePiece(full, was), named: replaces, title: (was: Proposal) => was.content.title }), { still } = place
   if (!still) await roomForText(ctx)
   const minutes = base ? await readableFor(ctx, base) : DAY
   const shownNow = { ...sheet, ...(place.replaces.length ? { replaces: place.replaces } : {}) } as Record<string, Json>
@@ -443,6 +446,8 @@ const commit = defineOp<{ intent_id: string; digest?: string; person_said_yes?: 
       [ctx.org.id, newId('sub'), ctx.user.id, p.reviewer_id, p.purpose, p.asset_id, p.kind, p.base_revision, JSON.stringify(p.content), p.audience, p.license_id, p.export_allowed, c['digest'], i.intent_id, p.source_ref, p.regression_refs, p.rollback_ref, flags, ctx.now, JSON.stringify(named), byChat ? null : secondsToConfirm(c, p.minutes), versionDigest(p.kind, p.content), byChat, p.review_first === true])
     await ctx.audit('submission.created', `submission:${s!['submission_id']}`)
     const done = first ? await startUse(ctx, s!, confirmed) : s!
+    // Whoever used the one that they correct said of it what give_feedback would: an ordinary method waits until somebody looked.
+    const wrong = p.pauses && !first && p.content.stops_base, use = wrong && await usedOrdinary(ctx, p.asset_id, p.base_revision); if (wrong && use) await saysWrong(ctx, use, wrong.why)
     // Last, so that there is no moment in which neither of the two can be used.
     if (p.stops_base) {
       const old = await ctx.tx.one('SELECT status, author_id, first_use_at, confirmed_by FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [p.asset_id, p.base_revision])
