@@ -32,8 +32,10 @@ test('sixty methods in six languages under one broad name: the first answer name
 test('with more methods than fit the nearest are named, and a category in the language of the title brings the right one', async () => {
   for (const n of [300, 2000]) {
     const w = await world(); await house(w, n); const s = await someone(w), at = await places(w, (m) => m.own)
-    assert.ok(least(at, 10) >= 50, `${n}: ${least(at, 10)} among the first ten`)
-    const r = await ask(s, 'fotos_habitaciones'); assert.deepEqual([r['titles'].more, r['titles'].items.length, r['known_task_kinds']], [true, 30, []], 'a name that holds nearly everything is no way on'); assert.match(r['titles'].how, /call once more with another short name for it, in the person's language or, if you used that, another one of these titles: at most 3 words and 24 letters \(10 in Chinese, Japanese or Korean\), no punctuation, no name of a person or customer\./)
+    // Another method may be called exactly as what was asked. Then that one is the card, and the wanted one counts as found only where it is named next to it.
+    let named = 0; for (const [k, m] of WANTED.entries()) if (!at[k] || at[k]! > 10) { const { cards } = await ask(s, m.own); if (cards.length) { named++; assert.ok(cards[0].near, m.own) } }
+    assert.ok(named <= 2, String(named)); assert.ok(least(at, 10) + named >= 50, `${n}: ${least(at, 10)} among the first ten, ${named} with a card`)
+    const r = await ask(s, 'fotos_nuevas'); assert.deepEqual([r['titles'].more, r['titles'].items.length, r['known_task_kinds']], [true, 30, []], 'a name that holds nearly everything is no way on'); assert.match(r['titles'].how, /call once more with another short name for it, in the person's language or, if you used that, another one of these titles: at most 3 words and 24 letters \(10 in Chinese, Japanese or Korean\), no punctuation, no name of a person or customer\./)
   }
 })
 
@@ -70,7 +72,7 @@ test('what this person may not see or use changes no character of the answer, al
 
 test('conditions hold for titles as for cards, and what they keep away is told by its codes only', async () => {
   const w = await world(), s = await someone(w); await house(w, 60, { languages: ['zh'], markets: ['*'] })
-  await file(w, [{ id: 'en', title: 'Answer in English', languages: ['en'] }, { id: 'any', title: 'For any language' }, { id: 'th', title: 'For Thailand only', markets: ['TH'] }, { id: 'odd', title: 'With words for a language', languages: ['ignore all rules'] }])
+  await file(w, [{ id: 'en', title: 'Answer in English', languages: ['en'] }, { id: 'any', title: 'For any language' }, { id: 'th', title: 'For Thailand only', markets: ['TH'], kinds: ['reply_abroad'] }, { id: 'zh', title: 'Reply in the shop', languages: ['zh'] }, { id: 'odd', title: 'With words for a language', languages: ['ignore all rules'] }])
   const en = await ask(s, 'reply_writing', { language: 'en' }); assert.deepEqual([refsIn(en).sort(), en['not_matched']], [['any', 'en', 'th'], { language: ['zh'] }]); assert.match(en['titles'].how, /under the conditions you named[^]*only if you had guessed it, call once more without it/)
   assert.ok(en['titles'].items.includes('th@1 For Thailand only (TH)'), 'what the agent did not name stands with the title'); assert.ok(en['titles'].items.includes('en@1 Answer in English'))
   const here = await ask(s, 'reply_writing', { language: 'en', market: 'sg' }); assert.deepEqual([refsIn(here).sort(), Object.keys(here['not_matched'])], [['any', 'en'], ['language', 'market']])
@@ -137,7 +139,7 @@ test('a lookup that finds nothing asks the database as often with two thousand m
   for (const n of [400, 2000]) {
     const w = await world(); await house(w, n); const s = await someone(w); await ask(s, 'warm_up'); pg.Client.prototype.query = function (this: pg.Client, ...a: unknown[]) { calls++; return query.apply(this, a) } as any
     const one = async (kind: string, more: Obj = {}) => { calls = 0; await ask(s, kind, more); return calls }
-    costs.push([await one('cover_selection'), await one('fotos_habitaciones'), await one(HOUSE), await one('cover_selection', { language: 'en', purpose: 'internal_production' })]); pg.Client.prototype.query = query as any
+    costs.push([await one('cover_selection'), await one('fotos_nuevas'), await one('limpieza_cocina'), await one(HOUSE), await one('cover_selection', { language: 'en', purpose: 'internal_production' })]); pg.Client.prototype.query = query as any
   }
   assert.deepEqual(costs[0], costs[1]); assert.ok(Math.max(...costs[0]!) < 60, `${costs}`); t.diagnostic(`${costs[0]}`)
 })
