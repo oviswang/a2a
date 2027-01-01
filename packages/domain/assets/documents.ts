@@ -81,9 +81,9 @@ function readNew(ctx: Ctx, i: Keep): New {
 }
 const alike = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 async function roomFor(ctx: Ctx, title: string): Promise<{ license: Row; several: boolean }> {
-  const all = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, t.body, d.details->'document'->>'form' AS form, c.at FROM asset_texts t JOIN asset_versions v ON v.org_id=t.org_id AND v.asset_id=t.asset_id AND v.revision=t.revision AND v.status='verified' JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
+  const all = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, d.details->'document'->>'form' AS form, cardinality(t.row_changes) AS rows, c.at FROM asset_texts t JOIN asset_versions v ON v.org_id=t.org_id AND v.asset_id=t.asset_id AND v.revision=t.revision AND v.status='verified' JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
     JOIN asset_text_changes c ON c.org_id=t.org_id AND c.asset_id=t.asset_id AND c.change=t.change WHERE t.org_id=app_org() AND t.body IS NOT NULL ORDER BY c.at DESC`), there = all.find((v) => alike(v['title']) === alike(title))
-  if (there) fail('CONFLICT', `已经有一份同名的在用，最近一次改动是 ${beijing(there['at'])}。请问本人：是改那一份，还是给这一份另起名字。改那一份用它的 ref 和 edits。什么都没有保存。`, { rule: 'exists', ref: refOf(there), title: there['title'], ...(there['form'] === 'table' ? { rows: storedTable(there['body'], []).rows.length } : {}) })
+  if (there) fail('CONFLICT', `已经有一份同名的在用，最近一次改动是 ${beijing(there['at'])}。请问本人：是改那一份，还是给这一份另起名字。改那一份用它的 ref 和 edits。什么都没有保存。`, { rule: 'exists', ref: refOf(there), title: there['title'], ...(there['form'] === 'table' ? { rows: there['rows'] } : {}) })
   if (all.length >= MOST_DOCUMENTS) fail('PRECONDITION', `这个组织已经有 ${MOST_DOCUMENTS} 份在用，先停用不要的才能再留。什么都没有保存。`)
   const [license, second] = await ctx.tx.rows(`SELECT license_id, label FROM licenses WHERE org_id=app_org() AND status='active' AND can_read AND can_modify AND valid_from<=$1 AND (valid_until IS NULL OR valid_until>$1) ORDER BY valid_from, license_id LIMIT 2`, [ctx.now])
   return { license: license ?? fail('PRECONDITION', '现在没有一份许可允许同事修改内容，所以不能留下。请让所有者先加一份这样的许可。什么都没有保存。'), several: !!second }

@@ -184,6 +184,10 @@ export async function previews(w: World, look: Ask): Promise<void> {
   await go(mei, 'set_org_controls', { exports_paused: false, auto_archive: true }, 'still waiting will be archived automatically too')
   await look(mei, 'request_org_closure', { keep_days: 30 }, 'Nothing is deleted right after you confirm.', 'members can no longer read the content, and the service operator deletes it', 'backups are kept for 30 days at most', '<li>Unused invitations</li>')
   await go(mei, 'manage_license', { action: 'create', license_id: 'new-license', label: 'Teaching', purposes: ['internal_review', 'teaching'], can_read: true, can_modify: true, valid_until: '2027-06-01T00:00:00Z' }, 'Create a license', '<dd>Added: Teaching</dd>', '<li>Internal review</li><li>teaching</li>', '<dt>Reading allowed</dt><dd>Added: Yes</dd>', 'Added: 1 Jun 2027, 08:00 (UTC+8, Singapore time)')
+  w.env.keepDocuments = true
+  const suppliers = ['Item,Phone', ...['Crates', 'Tape', 'Film'].map((x, i) => `${x},+65 6123 456${i}`)].join('\n'), kept = await go(mei, 'keep_document', { title: 'Suppliers', about: 'Whom to call', task_kinds: ['buying'], text: suppliers, rows: 3, told: ['contacts'], person_said_yes: true }, 'Keep a table or long text', '<dt>Rows</dt><dd>3</dd>', 'Crates,+65 6123 4560', 'phone numbers or mail addresses in 3 rows', 'Colleagues see it at once')
+  await look(mei, 'keep_document', { ref: kept.ref, edits: [{ old: 'Tape,+65 6123 4561', new: 'Tape,+65 6123 4999' }], person_said_yes: true }, 'Changes (exact text)', 'Tape,+65 6123 4561 → Tape,+65 6123 4999')
+  delete w.env.keepDocuments
   await look(mei, 'manage_license', { action: 'update', license_id: 'new-license', valid_until: null }, 'Allow more under a license', '08:00 (UTC+8, Singapore time) changes to No end date', 'Takes effect for every version under this license')
   await look(mei, 'grant_access', { asset_id: 'skill', user_id: 'user_zhou', actions: ['read', 'download'], purpose: 'share' }, '<dt>Member</dt><dd>zhou</dd>', '<li>Read</li><li>Download</li>', '<dt>Purpose</dt><dd>share</dd>', 'All versions', 'No end date')
 
