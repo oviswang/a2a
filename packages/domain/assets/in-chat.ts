@@ -4,6 +4,7 @@
  * Whatever changed in between makes the digest another one. All of it together, and what they shared with such a yes, counts towards one number a day. Beyond that they decide on the page.
  */
 import type { Ctx } from '#core/types.ts'
+import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { digestOf, parseRef, type Json } from '#core/util.ts'
 import { text, type Obj } from './common.ts'
@@ -20,6 +21,16 @@ export const inChatNow = async (ctx: Ctx): Promise<boolean> => !!ctx.connection.
 /** Two of them at once wait for each other, so that neither counts past the other. Taken before any other lock here. */
 export const holdYes = (ctx: Ctx): Promise<void> => ctx.tx.lock(`chat_yes:${ctx.org.id}:${ctx.user.id}`)
 export const noteYes = async (ctx: Ctx, what: Settled, ref: string, stopped: string[] = []): Promise<void> => { const { id, revision } = parseRef(ref)!; await ctx.tx.run('INSERT INTO chat_decisions(org_id,actor_id,what,asset_id,revision,stopped,at) VALUES (app_org(),$1,$2,$3,$4,$5,$6)', [ctx.user.id, what, id, revision, stopped, ctx.now]) }
+
+/** Why this one is decided on a page, whoever looks at it and whatever was agreed to. Its sender marked it as a contract or a promise, which goes for every later version of it as well; or who may use it, and for what, would change. */
+export type OnPage = 'marked' | 'other_terms' | 'exports'
+export const marked = async (ctx: Ctx, asset: string): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND approval_first AND status='accepted' LIMIT 1`, [asset])
+/** `next`: a version, a proposal or what somebody is about to keep. `was`: what it takes the place of. Null: a yes in the conversation is enough. */
+export async function onlyOnPage(ctx: Ctx, next: { asset_id: string; license_id: string; export_allowed: boolean; approval_first?: boolean | null; scope?: string; audience?: string }, was?: Row | null): Promise<OnPage | null> {
+  if (next.approval_first || await marked(ctx, next.asset_id)) return 'marked'
+  if (!was) return next.export_allowed ? 'exports' : null
+  return was['license_id'] === next.license_id && was['export_allowed'] === next.export_allowed && was['scope'] === 'org' && (next.scope ?? next.audience) === 'org' ? null : 'other_terms'
+}
 
 /** The sentence that matters of something, for somebody who reads what holds now and what would hold next to each other. Of a workflow only the title: some of its steps may be shown to nobody yet. */
 const mainText = (kind: string, c: Obj): string => String((kind === 'knowledge' ? c['details']?.statement : kind === 'skill' ? c['payload']?.steps : null) ?? '')

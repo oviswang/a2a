@@ -37,7 +37,7 @@ export async function usedFirst(ctx: Ctx, p: Asked, { ready, copy, runs }: { rea
   return !!await ctx.tx.one(`SELECT 1 FROM asset_versions v WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.author_id=$3 AND v.first_use_at IS NOT NULL AND (v.status='verified' AND (v.proven_at IS NULL OR $4) OR ${STOPPED_BY('$3')}) AND NOT EXISTS (SELECT 1 FROM asset_versions w WHERE w.org_id=v.org_id AND w.asset_id=v.asset_id AND w.verified_at IS NOT NULL AND (w.first_use_at IS NULL OR w.confirmed_by IS NOT NULL))`, [p.asset_id, p.base_revision, ctx.user.id, !!p.stops_base])
 }
 /** What whoever looks after it may put in force alone, by a press on a page: facts such as prices, and rules on how to work. Standards to judge others by, decisions, results and rights are for somebody else to approve. */
-const KINDS_CONFIRMED: ReadonlySet<Kind> = new Set<Kind>(['knowledge', 'skill', 'workflow'])
+export const KINDS_CONFIRMED: ReadonlySet<Kind> = new Set<Kind>(['knowledge', 'skill', 'workflow'])
 /**
  * Whether this person's own press puts it in force: they look after it, nothing is opened to more people, and nothing stands against it. A way of working counts only where a person had
  * approved or confirmed it, or where it is said to be a rule: any other is used first, or waits. What somebody else stopped, or what a colleague put in use, takes another look.

@@ -7,7 +7,7 @@ import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access
 import { plain } from '../lookup.ts'
 import { refuseUnsafe } from './checks.ts'
 import { REF, array, fixedRef, input, latestVisible, refOf, text, type Obj } from './common.ts'
-import { askOrGoOn, digestNow, holdYes, noteYes, SAID, type Before, type Said } from './in-chat.ts'
+import { askOrGoOn, digestNow, holdYes, marked, noteYes, onlyOnPage, SAID, type Before, type Said } from './in-chat.ts'
 import { fromWhen, inForce, noteStop, startsOn } from './stop.ts'
 import { PAST_WORDS } from './stop-words.ts'
 import { confirmedAs } from './confirmed.ts'
@@ -64,16 +64,17 @@ const pageOf = (i: Record<string, unknown>): string => { const id = Array.isArra
 /** The one that lost stays stopped, so the way back is to say the right thing again. */
 const UNDO = '选错了，本人随时说一声就行：把对的内容用 prepare_share 留在留下的这一份上，带上 stops_base。'
 const ON_PAGE = '这一处矛盾要在网页上看过两份内容以后决定。'
-/** What the person decides here with a yes: both sides next to each other, and what becomes of the one that is not kept. Undefined: they cannot read both, may not keep this one, or more than two are concerned. */
+/** What the person decides here with a yes: both sides next to each other, and what becomes of the one that is not kept. Undefined: they cannot read both, may not keep this one, more than two are concerned, or one of them is for the page whatever was agreed to. */
 async function look(ctx: Ctx, i: Choice): Promise<Before & { loses: string } | undefined> {
   const all: Side[][] = []
   for (const id of i.issue_ids) { const s = await sidesOf(ctx, id); if (!s) return undefined; all.push(s) }
   const pairs = new Set(all.map((s) => s.map((x) => x.ref).sort().join()))
   const keep = all[0]?.find((s) => s.ref === i.keep_ref && s.mine), other = all[0]?.find((s) => s.ref !== i.keep_ref); if (pairs.size !== 1 || !keep || !other) return undefined
   const k = fixedRef(keep.ref), v = await assetVersion(ctx, k.id, k.revision, 'can_see'), starts = keep.starts && !i.approval_first, waits = v['status'] === 'candidate' && !starts
-  const side = (s: Side) => ({ 版本: s.ref, 标题: s.title, ...(s.says ? { 内容: s.says } : {}) }), o = fixedRef(other.ref), digests = [v['digest'], (await assetVersion(ctx, o.id, o.revision, 'can_see'))['digest']]
-  return { loses: other.ref, bound: [[...i.issue_ids].sort(), digests, v['status'], !!i.approval_first], preview: {
-    留下: side(keep), 同时停用: side(other), ...(i.reason ? { 告诉同事: inBrief(i.reason) } : {}), 什么时候能用: waits ? '留下的这一份还要先检查和批准。' : fromWhen(startsOn(ctx, v['kind'], v['payload']), false), 以前的工作: PAST_WORDS.look_again, ...(starts ? { 同事会看到: confirmedAs(v['author_id'] === ctx.user.id) } : {}),
+  const o = fixedRef(other.ref), against = await assetVersion(ctx, o.id, o.revision, 'can_see'); if (await marked(ctx, o.id) || await onlyOnPage(ctx, v as never, v['status'] === 'candidate' ? undefined : v)) return undefined
+  const side = (s: Side) => ({ 版本: s.ref, 标题: s.title, ...(s.says ? { 内容: s.says } : {}) }), digests = [v['digest'], against['digest']], told = inBrief(i.reason)
+  return { loses: other.ref, bound: [[...i.issue_ids].sort(), digests, v['status'], !!i.approval_first, i.reason ?? null], preview: {
+    留下: side(keep), 同时停用: side(other), ...(i.reason ? { 告诉同事: told, ...(told?.endsWith('…') ? { 全部理由: i.reason } : {}) } : {}), 什么时候能用: waits ? '留下的这一份还要先检查和批准。' : fromWhen(startsOn(ctx, v['kind'], v['payload']), false), 以前的工作: PAST_WORDS.look_again, ...(starts ? { 同事会看到: confirmedAs(v['author_id'] === ctx.user.id) } : {}),
   } as Record<string, Json> }
 }
 /** For an agent that lists what waits: each side this person may keep, with what its yes would be for. */

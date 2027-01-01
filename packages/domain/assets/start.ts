@@ -13,8 +13,8 @@ import { lockGraph } from '../capabilities/graph.ts'
 import { confirmedAs } from './confirmed.ts'
 import { keeperConfirms, NEW_METHOD, startUse, usedFirst } from './first-use.ts'
 import { input, REF, bodyFor, refOf } from './common.ts'
-import { differences } from './find.ts'
-import { askOrGoOn, digestNow, holdYes, noteYes, SAID, shownAs, type Before, type Said } from './in-chat.ts'
+import { otherwise } from './find.ts'
+import { askOrGoOn, digestNow, holdYes, noteYes, onlyOnPage, SAID, shownAs, type Before, type OnPage, type Said } from './in-chat.ts'
 import { readiness } from './share.ts'
 import { fromWhen, holdsNow, inForce, startsOn, stopVersion, TAKE_BACK, undoOf } from './stop.ts'
 import { PAST_WORDS, pastOf } from './stop-words.ts'
@@ -53,7 +53,7 @@ export async function startAccepted(ctx: Ctx, id: string, revision: number, inCh
 export const mayStart = async (ctx: Ctx, what: { submission: string } | { id: string; revision: number; over?: Settled }): Promise<'first' | 'confirm' | false> => { const x = await ('submission' in what ? proposed(ctx, what.submission) : accepted(ctx, what.id, what.revision, false, what.over)); return x ? x.confirmed ? 'confirm' : 'first' : false }
 
 type What = { submission: string } | { id: string; revision: number }
-interface Look extends Before { /** The proposal, if it is one. */ s?: Row; confirmed: boolean; own: boolean; /** What ends with it, and why, as the colleague who sent it wrote. */ stops?: { ref: string; why: string; past_work?: 'look_again' | 'not_affected' } }
+interface Look extends Before { /** The proposal, if it is one. */ s?: Row; confirmed: boolean; own: boolean; /** Why it is decided on the page all the same. */ page: OnPage | null; /** What ends with it, and why, as the colleague who sent it wrote. */ stops?: { ref: string; why: string; past_work?: 'look_again' | 'not_affected' } }
 /**
  * What would hold after this, next to what holds now, for somebody who decides it in a conversation. Null: it is not for them to put in force alone.
  * Who sent it stays unsaid until they have decided, as everywhere else: they judge what it says.
@@ -65,18 +65,21 @@ async function look(ctx: Ctx, what: What, lock = false): Promise<Look | null> {
   // The colleague who sent it said that the one before is wrong. Whoever looks after both reads that and takes it on, so those who worked with it hear of it, as when the keeper corrects it alone.
   const why = c.stops_base, stops = why && on === null && holds && (why.of ?? s!['base_revision']) === old!['revision'] && confirmed && isKeeper(ctx) ? { ...why, ref: refOf(old!) } : undefined
   const before = old && { title: old['title'], ...bodyFor(ctx, old), applicability: old['applicability'] }, now = { title: c.title, payload: c.payload, details: c.details, applicability: c.applicability }, shown = shownAs(kind, c)
-  // What stands side by side above is not said twice. Of something new all of it is shown.
-  const more = before ? differences(before, now).filter((d) => d.field !== 'title' && !(shown['内容'] && d.field === (kind === 'knowledge' ? 'details.statement' : 'payload.steps'))) : []
-  return { ...(s ? { s } : {}), confirmed, own, ...(stops ? { stops } : {}), bound: [s ? [s['submission_id'], s['version'], s['digest'], c] : [refOf(v!), v!['digest']], old ? [refOf(newest!), refOf(old), old['status'], old['digest']] : null],
+  // What stands side by side above is not said twice. Of something new all of it is shown, also under which license, and what the page asks to look at closely.
+  const more = before ? otherwise(kind, before, now) : [], license = old ? null : (await ctx.tx.one('SELECT label FROM licenses WHERE org_id=app_org() AND license_id=$1', [(s ?? v!)['license_id']]))?.['label']
+  return { ...(s ? { s } : {}), confirmed, own, page: await onlyOnPage(ctx, (s ?? v!) as never, old), ...(stops ? { stops } : {}), bound: [s ? [s['submission_id'], s['version'], s['digest'], c] : [refOf(v!), v!['digest']], old ? [refOf(newest!), refOf(old), old['status'], old['digest']] : null],
     preview: {
-      ...(old ? { 现在用的: { ...shownAs(kind, before!, refOf(old)), ...(holds ? {} : { 说明: '已经停用' }) } } : {}), [old ? '换成' : '要用起来的']: before ? shown : { ...shown, payload: c.payload, details: c.details, applicability: c.applicability }, ...(more.length ? { 差异: more } : {}),
+      ...(old ? { 现在用的: { ...shownAs(kind, before!, refOf(old)), ...(holds ? {} : { 说明: '已经停用' }) } } : {}), [old ? '换成' : '要用起来的']: before ? shown : { ...shown, payload: c.payload, details: c.details, applicability: c.applicability }, ...(more.length ? { 差异: more } : {}), ...(license ? { 许可: license } : {}), ...(!own && s?.['flags'].includes('origin_unknown') ? { 请特别留意: '无法核实内容来自哪个组织' } : {}),
       谁提出的: own ? '本人自己' : '一位同事，名字在决定以后才显示', ...(why ? { '对方说旧的哪里不对（原话）': why.why } : {}), 什么时候能用: fromWhen(on, holds), ...(stops ? { 同时停用: stops.ref } : {}),
-      ...(why ? { 以前的工作: stops ? PAST_WORDS[pastOf('wrong_content', why.past_work)!] : '旧的没有停用，所以不会请同事回头看以前的工作。' } : {}), 同事会看到: confirmed ? confirmedAs(own) : NEW_METHOD,
+      ...(why ? { 以前的工作: stops ? why.past_work === 'not_affected' ? FINE_THEY_SAY : PAST_WORDS[pastOf('wrong_content', why.past_work)!] : '旧的没有停用，所以不会请同事回头看以前的工作。' } : {}), 同事会看到: confirmed ? confirmedAs(own) : NEW_METHOD,
     } as Record<string, Json> }
 }
 const STEP = 'start_use'
+const LOOK_THERE: Record<OnPage, string> = { marked: '提交的人写明了要先审批，例如它是合同，或者是对客户的承诺。请本人在网页上看过再决定。', other_terms: '它的许可、可见范围或者能不能导出，和现在用的不一样。请本人在网页上看过再决定。', exports: '它允许带出组织。请本人在网页上看过再决定。' }
+/** That is the view of whoever sent it, and it decides who hears of the change. */
+const FINE_THEY_SAY = '对方认为以前的工作不用回头看，所以不会请用过它的同事再看。'
 /** What an agent needs to settle one of these in the conversation: the input, and what the person is told with its digest. */
-export async function startInChat(ctx: Ctx, submission: string): Promise<{ input: Record<string, string>; digest: string; preview: Before['preview'] } | null> { const x = await look(ctx, { submission }); return x && { input: { submission_id: submission }, digest: digestNow(ctx, STEP, x), preview: x.preview } }
+export async function startInChat(ctx: Ctx, submission: string): Promise<{ input: Record<string, string>; digest: string; preview: Before['preview'] } | null> { const x = await look(ctx, { submission }); return x && !x.page ? { input: { submission_id: submission }, digest: digestNow(ctx, STEP, x), preview: x.preview } : null }
 
 interface Start extends Said { ref?: string; submission_id?: string }
 const pageOf = (i: Record<string, unknown>): string => (parseRef(String(i['ref'])) ? `version/${i['ref']}` : typeof i['submission_id'] === 'string' && /^\w{1,80}$/.test(i['submission_id']) ? `proposal/${i['submission_id']}` : '')
@@ -93,7 +96,8 @@ const start = defineOp<Start, unknown>({
     if (at) await assetVersion(ctx, at.id, at.revision, 'can_see')
     const x = await look(ctx, at ?? { submission: i.submission_id! }, true) ?? no(), { s, confirmed, own, stops } = x
     // Only an agent whose person agreed to that gets here without a trusted session, see core/execute.ts.
-    const asks = inChat && await askOrGoOn(ctx, STEP, i, x, doUrl(ctx.env, pageOf({ ...i }))); if (asks) return asks
+    const page = doUrl(ctx.env, pageOf({ ...i })); if (inChat && x.page) return fail('CONFIRMATION_REQUIRED', LOOK_THERE[x.page], { page })
+    const asks = inChat && await askOrGoOn(ctx, STEP, i, x, page); if (asks) return asks
     const ref = s ? formatRef(s['asset_id'], (await startUse(ctx, s, confirmed))['result_revision']) : i.ref!
     if (!s) await startAccepted(ctx, at!.id, at!.revision, inChat)
     if (stops && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [s!['asset_id'], parseRef(stops.ref)!.revision])) await stopVersion(ctx, s!['asset_id'], parseRef(stops.ref)!.revision, 'wrong_content', { why: stops.why, past_work: stops.past_work, swapped: true })

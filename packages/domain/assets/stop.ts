@@ -8,7 +8,7 @@ import { assetVersion, accessParams, isKeeper, maintains, rightsNarrowed } from 
 import { authorsOf } from '../capabilities/graph.ts'
 import { doubtful, NEWER_STOPPED } from './caution.ts'
 import { refuseUnsafe } from './checks.ts'
-import { fixedRef, READABLE } from './common.ts'
+import { fixedRef, READABLE, type Version } from './common.ts'
 import { settleDoubt } from './first-use.ts'
 import { closeness } from './rank.ts'
 import { PAST_WORK, SAID_WHY, UNTOLD, type Past } from './stop-words.ts'
@@ -92,25 +92,34 @@ export async function returnable(ctx: Ctx, id: string, from: number, target: str
   if (!v['verified_at'] || v['status'] !== 'verified' && !swapped) return fail('PRECONDITION', NO_WAY_BACK)
   return { to, v, swapped }
 }
-/** The same before anything is stopped, for whoever is asked about it in the conversation: everything that would stand in the way of going back is found out before the person is asked. Null: another one is in force after `from`, so stopping that would not be going back. */
-export async function wouldReturn(ctx: Ctx, v: Row, target: string): Promise<Row | null> {
-  await refuseWhenPaused(ctx.tx, ctx.org.id, NOT_IN_PAUSE)
-  const id = v['asset_id'] as string, { to, v: b } = await returnable(ctx, id, v['revision'], target)
-  const newer = await ctx.tx.rows(`SELECT v.revision, v.status, v.first_use_at, v.confirmed_by, v.author_id, z.actor FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision>$2 AND v.verified_at IS NOT NULL AND v.status IN ('verified','suspended')`, [id, to.revision])
-  if (newer.some((n) => n['revision'] > v['revision'] && n['status'] === 'verified')) return null
-  return await mayReturn(ctx, b, newer.map((n) => (n['revision'] === v['revision'] ? { ...n, actor: ctx.user.id } : n))) ? b : fail('FORBIDDEN', NOT_YOURS_TO_RETURN)
+/** SQL: a later version than $2 of the asset $1 is in force and has begun. Going back past it would change nothing. */
+const NEWER_HOLDS = `SELECT 1 FROM asset_versions n WHERE n.org_id=app_org() AND n.asset_id=$1 AND n.revision>$2 AND n.status='verified' AND NOT (n.kind='knowledge' AND as_start(n.payload->>'valid_from')>$3)`
+/** Everybody uses `target` already, after going back from `v`: said again, nothing is done again. */
+export async function isBack(ctx: Ctx, v: Row, target: string | undefined): Promise<boolean> {
+  if (v['status'] !== 'suspended' || target === undefined) return false
+  const { id, revision } = fixedRef(target); if (id !== v['asset_id'] || revision >= v['revision'] || (await assetVersion(ctx, id, revision, 'can_see'))['status'] !== 'verified') return false
+  return !await ctx.tx.one(NEWER_HOLDS, [id, revision, ctx.now]) && await works(ctx, id, revision)
+}
+/** Goes back and takes that back at once, so that whatever stands in the way is said before the person is asked, and nobody agrees to something that is refused afterwards. Null: a later one is agreed upon, and the page says more about that. */
+export async function wouldReturn(ctx: Ctx, v: Row, target: string): Promise<Version | null> {
+  const id = v['asset_id'] as string, from = v['revision'] as number
+  await ctx.tx.run('SAVEPOINT try_back')
+  try { if (v['status'] === 'verified') await stopVersion(ctx, id, from, 'wrong_content'); await goBack(ctx, id, from, target, '') } catch (e) { if ((e as { fatal?: boolean }).fatal) throw e; await ctx.tx.run('ROLLBACK TO SAVEPOINT try_back'); throw e }
+  await ctx.tx.run('ROLLBACK TO SAVEPOINT try_back')
+  return await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision>$2 AND status='verified'`, [id, from]) ? null : (await returnable(ctx, id, from, target)).v
 }
 /** Brings an earlier version back, after `from` was stopped. Everything is undone, the stopping too, where it could not be used then. */
-export async function goBack(ctx: Ctx, id: string, from: number, target: string, why: string | null): Promise<string> {
+export async function goBack(ctx: Ctx, id: string, from: number, target: string, why: string): Promise<string> {
   // Stopping goes on during a pause; putting something in use does not.
   await refuseWhenPaused(ctx.tx, ctx.org.id, NOT_IN_PAUSE)
   const { to, v, swapped } = await returnable(ctx, id, from, target)
+  if (await ctx.tx.one(NEWER_HOLDS, [id, to.revision, ctx.now])) return fail('PRECONDITION', '现在用的是更新的一版，所以没有恢复旧版本，什么都没有改。')
   const newer = await ctx.tx.rows(`SELECT v.revision, v.first_use_at, v.confirmed_by, v.author_id, z.actor FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision>$2 AND v.status='suspended' AND v.verified_at IS NOT NULL`, [id, to.revision])
   if (!newer.length) return fail('PRECONDITION', NO_WAY_BACK)
   if (!await mayReturn(ctx, v, newer)) return fail('FORBIDDEN', NOT_YOURS_TO_RETURN)
   // Counted anew: what was said before it was replaced does not prove it now.
   if (swapped) await ctx.tx.run(`UPDATE asset_versions SET status='verified'${v['first_use_at'] ? ', held_at=NULL, proven_at=NULL, first_use_at=$3' : ', verified_at=$3'} WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [id, to.revision, ctx.now])
-  await ctx.tx.run('INSERT INTO restorations(org_id,asset_id,revision,past,reason,actor) VALUES (app_org(),$1,$2,$3,$4,$5)', [id, to.revision, newer.map((n) => n['revision']), why ?? '新版本停用，回到这个版本', ctx.user.id])
+  await ctx.tx.run('INSERT INTO restorations(org_id,asset_id,revision,past,reason,actor) VALUES (app_org(),$1,$2,$3,$4,$5)', [id, to.revision, newer.map((n) => n['revision']), why, ctx.user.id])
   await ctx.enqueue('impact.rebuild', `${target}:restored:${ctx.requestId}`, {})      // what it held up is free again
   await ctx.audit('version.restored', target, { past: newer.map((n) => n['revision']) })
   if (!await works(ctx, id, to.revision)) return fail('PRECONDITION', '这个旧版本现在也不能使用，所以什么都没有改。')

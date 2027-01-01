@@ -51,6 +51,12 @@ export const HEADINGS: Record<string, string> = {
   '已经停用的': 'Stopped already',
   '原来说的': 'What was said before',
   '谁提出的': 'Who proposed it',
+  '请特别留意': 'Look closely at',
+  '全部理由': 'The whole reason',
+  '原来打算换成': 'What was planned instead',
+  '原来打算从哪天起': 'Planned from',
+  '记下的原因': 'Reason kept on record',
+  '同意以后': 'After the yes',
   '对方说旧的哪里不对（原话）': 'What they say is wrong with the old one (exact text)',
   '同事会看到': 'What colleagues see',
   'starts': 'In force',
@@ -64,7 +70,7 @@ export const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['says', 'sent_to', 'becomes', 'starts', '什么时候能用', '谁提出的', '同事会看到', '原来说的', 'limits', '适用限制', '类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', 'past_work', '以前的工作', '用过旧版本的同事', 'until_then', '旧版本还在用', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['says', 'sent_to', 'becomes', 'starts', '什么时候能用', '请特别留意', '原来打算从哪天起', '同意以后', '谁提出的', '同事会看到', '原来说的', 'limits', '适用限制', '类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', 'past_work', '以前的工作', '用过旧版本的同事', 'until_then', '旧版本还在用', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 export const SAYS: Record<string, string> = {
   // a request to one colleague
@@ -95,6 +101,11 @@ export const SAYS: Record<string, string> = {
   '组织已暂停写入，目前只能停用，不能恢复旧版本。': 'The organization has paused writing. For now this can only be stopped, and no earlier version can come back.',
   '恢复这个旧版本，要由没有参与制作的维护人决定。': 'Whether this earlier version comes back is for a maintainer to decide who did not work on it.',
   '同意以后，马上生效。': 'In force at once after the yes.',
+  '原来定好的改动取消，现在用的继续用。': 'The planned change is dropped, and what is in use now goes on.',
+  '它还没有开始生效。确认后，这次改动取消，现在用的继续用。': 'It is not in force yet. After your yes this change is dropped, and what is in use now goes on.',
+  '这个版本已经停用。确认后，大家重新使用恢复的旧版本。': 'This version is stopped already. After your yes everybody uses the earlier one again.',
+  '恢复的旧版本对更多人开放，能看到它的人会比现在多。': 'The earlier version is open to more people, so more of them can see it than now.',
+  '对方认为以前的工作不用回头看，所以不会请用过它的同事再看。': 'They think that earlier work does not have to be looked at again, so colleagues who used it are not asked to.',
   '从 {} 起生效。在那以前，继续用旧的。': 'In force from {t}. Until then the old one goes on.',
   '从 {} 起生效。在那以前，还不能用。': 'In force from {t}. Until then it cannot be used.',
   // the same as in messages.ts, for a preview

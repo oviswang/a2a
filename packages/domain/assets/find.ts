@@ -276,6 +276,9 @@ export function differences(before: Obj | null, after: Obj): { field: string; be
   return [...new Set([...a.keys(), ...b.keys()])].filter((k) => canonical(a.get(k) ?? null) !== canonical(b.get(k) ?? null)).map((field) => ({ field, before: a.get(field) ?? null, after: b.get(field) ?? null }))
 }
 
+/** What else differs, where the title and the sentence that matters stand side by side already. */
+export const otherwise = (kind: string, before: Obj, after: Obj): ReturnType<typeof differences> => { const main = kind === 'knowledge' ? 'details.statement' : kind === 'skill' ? 'payload.steps' : ''; return differences(before, after).filter((d) => d.field !== 'title' && d.field !== main) }
+
 /** readable(), and for somebody who worked with it before, that it was stopped. */
 /** Whether a version that this person may read may also be used now, by itself and with what it requires, and in words why not: never which part, nor what is wrong with it. `v` with newer_stopped. */
 async function fitness(ctx: Ctx, v: Version) {
