@@ -44,7 +44,7 @@ function ended(says: Pair): Outcome { return { ...says, head: NOTHING_DONE, then
 const DONE: Record<string, { head: Pair; then?: Pair }> = {
   commit_share: { head: { zh: '已提交给组织。', en: 'Submitted to the organization for review.' }, then: { zh: '检查并批准以后，其他成员才能使用。', en: 'Other members can use it once it has been checked and approved.' } }, leave_question: { head: { zh: '问题已留给组织。', en: 'The organization has your question.' } }, ask_colleague: { head: { zh: '已发给对方。', en: 'It was sent.' }, then: { zh: '对方答复以后，你的智能体会告诉你。', en: 'Your agent tells you once they answer.' } }, send_platform_feedback: { head: { zh: '已发给 A2A.FUN 团队。', en: 'The A2A.FUN team has it.' } },
   prepare_step: { head: { zh: '已经处理好了。', en: 'It is settled.' } },
-  prepare_approval: { head: { zh: '已经处理好了。', en: 'It is settled.' } },
+  prepare_approval: { head: { zh: '已经处理好了。', en: 'It is settled.' } }, keep_document: { head: { zh: '已经处理好了。', en: 'It is settled.' } },
   leave_org: { head: { zh: '你已退出这个组织。', en: 'You have left this organization.' } }, accept_invite: { head: { zh: '你已加入这个组织。', en: 'You have joined this organization.' } }, create_org: { head: { zh: '组织已创建。', en: 'The organization has been created.' } },
 }
 /** One of the texts of this page in the language of the reader. */
@@ -57,8 +57,10 @@ const IN_USE = { head: { zh: '已经留下，同事现在就能用。', en: 'It 
 const IN_FORCE = { head: { zh: '已经生效。', en: 'It is in force.' }, then: { zh: '同事会看到：由负责人本人确认，没有第二个人检查过。想停用，或者用回上一个版本，对你的智能体说一声就行。', en: 'Colleagues see that whoever looks after it confirmed it and that no second person checked it. To stop it or go back to the version before, just tell your agent.' } }
 /** The same for one that holds only from a later day. */
 const CONFIRMED_LATER = { head: { zh: '已经确认，到写明的那天生效。', en: 'It is confirmed and will be in force from the day it names.' }, then: IN_FORCE.then }
+/** A whole table or long text, kept or changed. What colleagues can do with it was said above the button. */
+const KEPT = { kept: { head: IN_USE.head }, changed: { head: { zh: '已经改好。', en: 'It is changed.' } } }
 const inUse = (out?: Row): boolean => out?.['status'] === 'in_use' && !out['confirmed_by']
-const nowIn = (out?: Row) => (inUse(out) ? IN_USE : out?.['confirmed_by'] ? out['starts'] ? CONFIRMED_LATER : IN_FORCE : null)
+const nowIn = (out?: Row): { head: Pair; then?: Pair } | null => (inUse(out) ? IN_USE : out?.['status'] === 'kept' || out?.['status'] === 'changed' ? KEPT[out['status'] as keyof typeof KEPT] : out?.['confirmed_by'] ? out['starts'] ? CONFIRMED_LATER : IN_FORCE : null)
 const doneHead = (action: string, lang: Tag, out?: Row): string => nowIn(out) ? inTag(nowIn(out)!.head, lang) : inTag(DONE[action]?.head ?? { zh: '已经执行。', en: 'It has been carried out.' }, lang)
 const done = (action: string, lang: Tag, out?: Row): Html => { const then = (nowIn(out) ?? DONE[action])?.then; return oneAfterAnother([doneHead(action, lang, out), then && inTag(then, lang)], lang) }
 /** The end of a page with nothing left to do on it. */

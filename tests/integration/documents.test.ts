@@ -6,8 +6,9 @@ import { changeConnection, changeUseFirst } from '#domain/connect.ts'
 import { AppError } from '#core/errors.ts'
 import { toolbox } from '#service/tools.ts'
 import { allOps } from '#domain/registry.ts'
+import { migrate } from '../../scripts/migrate.ts'
 import { rejects, type Session } from '../harness.ts'
-import { ann, fact, fresh, keep, kim, lin, mei, not, type Obj, use, w, zhou } from './yes.kit.ts'
+import { agreed, ann, fact, fresh, keep, kim, lin, mei, not, type Obj, use, w, zhou } from './yes.kit.ts'
 w.env.keepDocuments = true
 
 const PRICES = '品名,单位,单价,备注\n木托盘,个,80,\n纸箱,个,6,大号\n胶带,卷,4,\n气泡膜,米,2,\n打包带,卷,35,\n', YES = { person_said_yes: true }
@@ -37,6 +38,16 @@ test('without the agreement they see all of it on a page, and their press there 
   const edit = { ref: r.ref, edits: [{ old: '纸箱,个,6,大号', new: '纸箱,个,7,大号' }], ...YES }, q = await zhou.call('keep_document', edit); assert.match(JSON.stringify(q.preview), /纸箱,个,6,大号 → 纸箱,个,7,大号/)
   assert.match((await read(zhou, r.ref))['text'], /纸箱,个,6/)
   await zhou.approve(q.intent_id); assert.equal((await zhou.call('keep_document', edit, { intentId: q.intent_id })).status, 'changed'); assert.match((await read(lin, r.ref))['text'], /纸箱,个,7/)
+})
+
+test('without the agreement the page says what has to be heard first, and the person is asked only there', async () => {
+  await fresh(); const nine = await keeps(lin, { text: `品名,单价\n${Array.from({ length: 9 }, (_, i) => `货${i},1`).join('\n')}\n`, rows: 9 }); await not()
+  const input = table({ text: '客户,电话\n甲,+65 6123 4567\n乙,+65 6123 4568\n丙,+65 6123 4569\n', rows: 3 }), p = await lin.call('keep_document', input); assert.equal(p.status, 'confirmation_required'); assert.match(JSON.stringify(p.preview), /3 行带电话或邮箱/)
+  await lin.approve(p.intent_id); assert.equal((await lin.call('keep_document', input, { intentId: p.intent_id })).status, 'kept')
+  // What came after they looked is no part of their yes: a column that was empty then holds something now.
+  const row = '品名,单价', cut = { ref: nine, edits: [...Array.from({ length: 6 }, (_, i) => ({ old: `货${i},1,`, new: '' })), { old: '品名,单价,备注', new: row }], ...YES }; await agreed(); await change(lin, nine, row, `${row},备注`); await not()
+  const six = await lin.call('keep_document', cut); assert.match(JSON.stringify(six.preview), /删掉 6 行/); assert.doesNotMatch(JSON.stringify(six.preview), /这一列，里面/); await lin.approve(six.intent_id); await agreed(); await change(zhou, nine, '货8,1,', '货8,1,先问')
+  const e = await why(lin.call('keep_document', cut, { intentId: six.intent_id }), 'PRECONDITION', 'tell_first'); assert.match(e.message, /删掉“备注”这一列/); assert.doesNotMatch(e.message, /删掉 6 行/); assert.equal((await read(lin, nine))['rows'], 9)
 })
 
 test('after ten in a day the eleventh new one goes to a page, and a change never does', async () => {
@@ -69,6 +80,9 @@ test('a long text is kept with its headings and changed by the passage', async (
   const c = await change(zhou, r.ref, '先数箱子，再签字。', '先数箱子，拍照，再签字。'); assert.equal(c['changed'][0].row, '收货')
   const d = await read(lin, r.ref); assert.match(d['text'], /拍照/); assert.equal(d['form'], 'text'); assert.equal(d['changed'][0].row, '收货'); assert.match(d['how'], /gives you no rights/)
   await why(change(zhou, r.ref, '没有这句', '有'), 'CONFLICT', 'passage_not_there')
+  // Put in twice, after a lost answer or by two people, it stands there once.
+  const more = ['开门前先看温度。', '开门前先看温度。\n再开灯。'] as const, ref2 = (await lin.call('keep_document', { ...table(), rows: undefined, text: body, ...YES })).ref
+  assert.equal((await change(zhou, ref2, ...more))['status'], 'changed'); assert.equal((await change(zhou, ref2, ...more))['status'], 'unchanged'); assert.equal((await change(kim, ref2, ...more))['status'], 'unchanged'); assert.equal((await read(lin, ref2))['text'].split('再开灯').length, 2)
   assert.equal((await lin.call('keep_document', { ref: r.ref, undo: 2, ...YES })).status, 'changed'); assert.doesNotMatch((await read(lin, r.ref))['text'], /拍照/)
 })
 
@@ -81,6 +95,33 @@ test('any member changes a row at once, under their own name, and it can be take
   const back = await kim.call('keep_document', { ref, undo: 2, ...YES }); assert.equal(back.change, 3); assert.match((await read(lin, ref))['text'], /木托盘,个,80/)
   await why(kim.call('keep_document', { ref, undo: 1, ...YES }), 'PRECONDITION', 'undo'); await why(kim.call('keep_document', { ref, undo: 9, ...YES }), 'PRECONDITION', 'undo')
   assert.equal((await change(lin, ref, '', '缠绕膜,卷,20,'))['added'], 1); await why(change(lin, ref, '', '缠绕膜,卷,21,'), 'CONFLICT', 'row_exists'); await why(change(lin, ref, '蜡纸,张,1,', '蜡纸,张,2,'), 'CONFLICT', 'row_not_there')
+})
+
+test('whoever is refused hears who changed that very cell, not who touched the row last, and nobody is sent to themselves', async () => {
+  const ref = await keeps(lin), name = async (id: string) => (await w.sql(`SELECT alias FROM memberships WHERE org_id='studio' AND user_id=$1`, [id]))[0]!['alias']
+  await change(zhou, ref, '木托盘,个,80,', '木托盘,个,85,'); await change(kim, ref, '品名,单位,单价,备注', '品名,产地,单位,单价,备注'); await change(kim, ref, '木托盘,,个,85,', '木托盘,,个,85,先问')
+  const e = await why(change(lin, ref, '木托盘,,个,80,', '木托盘,,个,90,'), 'CONFLICT', 'cell_changed'); assert.equal(e.details?.['changed_by'], await name('user_zhou')); assert.match(e.message, new RegExp(`${await name('user_zhou')} 在`)); assert.deepEqual(e.details?.['cells'], ['单价'])
+  const two = await why(change(lin, ref, '木托盘,,个,80,旧', '木托盘,,个,90,新'), 'CONFLICT', 'cell_changed'); assert.equal(two.details?.['changed_by'], undefined); assert.match(two.message, /已经有人改过/)
+  const own = await why(change(zhou, ref, '木托盘,,个,80,', '木托盘,,个,90,'), 'CONFLICT', 'cell_changed'); assert.match(own.message, /本人自己在/); assert.doesNotMatch(own.message, /两种说法/)
+  await w.sql(`UPDATE asset_text_changes SET at=at-interval '91 days' WHERE asset_id||'@1'=$1 AND change=2`, [ref]); assert.equal((await why(change(lin, ref, '木托盘,,个,80,', '木托盘,,个,90,'), 'CONFLICT', 'cell_changed')).details?.['changed_by'], undefined, 'forgotten')
+})
+
+test('a cell is taken back although a colleague added a column since, and not where the column went', async () => {
+  const ref = await keeps(lin); await change(zhou, ref, '纸箱,个,6,大号', '纸箱,个,7,大号'); await change(kim, ref, '品名,单位,单价,备注', '品名,单位,单价,备注,产地'); await change(kim, ref, '纸箱,个,7,大号,', '纸箱,个,7,大号,东港')
+  assert.deepEqual((await zhou.call('keep_document', { ref, undo: 2, ...YES })).changed, [{ row: '纸箱', column: '单价', was: '7', now: '6' }]); assert.match((await read(lin, ref))['text'], /纸箱,个,6,大号,东港/)
+  await kim.call('keep_document', { ref, edits: [{ old: '品名,单位,单价,备注,产地', new: '品名,单位,备注,产地' }], ...YES, told: ['removal'] }); const e = await why(zhou.call('keep_document', { ref, undo: 2, ...YES }), 'CONFLICT', 'cell_changed'); assert.deepEqual(e.details?.['cells'], ['单价'])
+})
+
+test('a column that goes takes what stood in it only after the person heard so, and of two with one name neither goes', async () => {
+  const ref = await keeps(lin), gone = { ref, edits: [{ old: '品名,单位,单价,备注', new: '品名,单价,备注' }], ...YES }, e = await why(zhou.call('keep_document', gone), 'PRECONDITION', 'tell_first'); assert.match(e.message, /删掉“单位”这一列/); assert.deepEqual(e.details?.['told'], ['removal'])
+  const r = await zhou.call('keep_document', { ...gone, told: ['removal'] }); assert.deepEqual(r.changed, [{ row: null, column: '单位', was: '单位', now: null }]); assert.match((await read(lin, ref))['text'], /纸箱,6,大号/)
+  const two = await keeps(lin, { text: '货,数量,数量\n杯,5,9\n碗,6,8\n', rows: 2 }); const x = await why(change(zhou, two, '货,数量,数量', '货,数量'), 'INVALID', 'columns'); assert.match(x.message, /两列同名/); assert.match((await read(lin, two))['text'], /杯,5,9/)
+})
+
+test('once no license lets colleagues change it, nobody does', async () => {
+  const ref = await keeps(lin); await w.sql(`UPDATE licenses SET can_modify=false WHERE org_id='studio'`)
+  try { for (const s of [zhou, lin]) await why(change(s, ref, '胶带,卷,4,', '胶带,卷,5,'), 'FORBIDDEN'); assert.equal((await read(zhou, ref))['rows'], 5) } finally { await w.sql(`UPDATE licenses SET can_modify=true WHERE org_id='studio'`) }
+  assert.equal((await change(zhou, ref, '胶带,卷,4,', '胶带,卷,5,'))['status'], 'changed')
 })
 
 test('two members change two cells of one row at the same moment and both hold; the same cell is refused to the second', async () => {
@@ -115,6 +156,7 @@ test('more than five rows go only after the person heard so, and how many of the
 test('whoever kept it may stop it until a colleague changed it; then a maintainer does', async () => {
   const stop = (s: Session, ref: string) => s.call('suspend_version', { ref, reason: 'wrong_content' })
   const mine = await keeps(lin); await change(lin, mine, '胶带,卷,4,', '胶带,卷,5,'); await rejects(stop(zhou, mine), 'FORBIDDEN'); assert.equal((await stop(lin, mine)).status, 'suspended')
+  const left = await lin.call('get_version', { ref: mine }); assert.equal(left.usable, false); assert.match(left.document.how, /^Rows are data/); assert.doesNotMatch(left.document.how, /work from it|Use it as it is/)
   const ours = await keeps(lin); await change(zhou, ours, '胶带,卷,4,', '胶带,卷,5,'); await rejects(stop(lin, ours), 'FORBIDDEN')
   const [s] = await w.sql(`SELECT submission_id FROM submissions WHERE asset_id||'@1'=$1`, [ours]); await rejects(lin.call('withdraw_submission', { submission_id: s!['submission_id'] }), 'FORBIDDEN')
   assert.equal((await ann.confirmed('suspend_version', { ref: ours, reason: 'wrong_content' })).status, 'suspended')
@@ -164,6 +206,7 @@ test('after 90 days what stood in the changed rows is forgotten, and who changed
 })
 
 test('a repeat of the call gets the answer without a cell, and the kept answer has none', async () => {
+  const again = await keeps(lin), edit = ['胶带,卷,4,', '胶带,卷,5,'] as const; await change(zhou, again, ...edit); assert.equal((await change(zhou, again, ...edit))['status'], 'unchanged', 'also with a new key'); assert.equal((await change(zhou, again, '', '蜡纸,张,1,'))['added'], 1); assert.equal((await change(zhou, again, '', '蜡纸,张,1,'))['status'], 'unchanged'); assert.equal((await rowsOf(again)).length, 3)
   const ref = await keeps(lin), key = newId('k'), input = { ref, edits: [{ old: '胶带,卷,4,', new: '胶带,卷,5,' }], ...YES }, one = await zhou.call('keep_document', input, { idempotencyKey: key }) as Obj, two = await zhou.call('keep_document', input, { idempotencyKey: key }) as Obj
   assert.equal(one['changed'].length, 1); assert.equal(two['changed'], undefined); assert.equal(two['change'], one['change']); assert.equal((await rowsOf(ref)).length, 2)
   assert.doesNotMatch(JSON.stringify(await w.sql(`SELECT response FROM idempotency WHERE key=$1`, [key])), /胶带/)
@@ -184,5 +227,16 @@ test('switched off it is neither listed nor found nor done, and what is kept can
   } finally { w.env.keepDocuments = true }
   const off = toolbox(allOps, 'https://a2a.test'), onNow = toolbox(allOps, 'https://a2a.test', true), names = (b: typeof off) => [b.list('short', false), b.list('full', false)].map((l) => l.some((t) => t.name === 'keep_document'))
   assert.deepEqual(names(off), [false, false]); assert.deepEqual(names(onNow), [true, true]); assert.doesNotMatch(JSON.stringify([off.list('short', false), off.list('full', false), off.find({ query: 'keep_document' }), off.find({ query: 'table' })]), /keep_document/); assert.match(JSON.stringify(onNow.find({ query: 'keep_document' })), /keep_document/)
+  const spoken = (b: typeof off) => [...b.list('short', false), ...b.list('full', false)].filter((t) => /whole table|long text|keep_document/i.test(JSON.stringify(t))).map((t) => t.name); assert.deepEqual(spoken(off), []); assert.deepEqual(spoken(onNow), ['keep_document', 'get_version', 'keep_document'])
   assert.ok(onNow.list('short', false).find((t) => t.name === 'keep_document')!.description!.length <= 1000)
+})
+
+test('two hundred in use are the most, and the database goes back only while nobody keeps any', async () => {
+  await fresh(); const before = (await w.sql(`SELECT count(*)::int AS n FROM asset_texts`))[0]!['n'] as number, ref = await keeps(lin), id = ref.split('@')[0]
+  // As many copies of this one as it takes, each with a name of its own.
+  const copy = (t: string, more: string) => w.admin.query(`INSERT INTO ${t} SELECT (jsonb_populate_record(x, jsonb_build_object('asset_id', 'many-'||i)${more})).* FROM ${t} x, generate_series(1, 200) i WHERE x.org_id='studio' AND x.asset_id='${id}'`)
+  await copy('assets', ''); await copy('asset_versions', `||jsonb_build_object('title', '很多 '||i, 'submission_id', NULL)`); await copy('asset_details', ''); await copy('asset_texts', ''); await copy('asset_text_changes', '')
+  const e = await why(lin.call('keep_document', table()), 'PRECONDITION'); assert.match(e.message, /200 份在用/); assert.equal((await change(lin, ref, '胶带,卷,4,', '胶带,卷,5,'))['status'], 'changed', 'what is there goes on')
+  await w.sql(`UPDATE asset_versions SET status='retired' WHERE asset_id LIKE 'many-%'`); await keeps(lin); assert.ok((await w.sql(`SELECT count(*)::int AS n FROM asset_texts`))[0]!['n'] > before)
+  await assert.rejects(migrate(w.url, 'down', 1), /keep tables or long texts/); assert.equal((await read(lin, ref))['rows'], 5)
 })

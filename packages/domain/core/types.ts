@@ -45,7 +45,7 @@ export interface Env {
   orgLearning?: 'on' | 'off' | undefined
   /** The operator's switch for what people may tell the A2A.FUN team. Only `on` is on: a forgotten line must not open a way out of the organization. */
   platformFeedback?: 'on' | 'off' | undefined
-  /** The operator's switch for whole tables and long texts. Undefined: off. Then no text that an agent gets names them. */
+  /** The operator's switch for whole tables and long texts. Undefined: off. Then nothing that an agent is offered names them, and what was kept before can still be read. */
   keepDocuments?: boolean | undefined
   /** Who may open the page of the A2A.FUN team: verified addresses in small letters. Undefined: there is no such page. */
   team?: readonly string[] | undefined

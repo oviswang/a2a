@@ -145,6 +145,15 @@ test('after a press that it would have saved, one offer with one text, until the
   const last = await lin.call('prepare_share', piece('片中节奏')); assert.equal(offer(await approve(last.page_url)), '', 'nothing left to ask')
 })
 
+test('a press that kept or changed a table says so, and is offered the same', async () => {
+  const mei = await w.connect('mei', 'other', { singleOrg: 'studio' }), b = await signed('mei'), approve = async (url: string): Promise<Page> => b.submit(await b.open(new URL(url).pathname), { decision: 'approve' }); w.env.keepDocuments = true
+  try {
+    const p = await mei.call('keep_document', { title: '包装价格', about: '报价', task_kinds: ['price_quote'], text: '品名,单价\n纸箱,6\n', rows: 1, person_said_yes: true }), kept = await approve(p.confirm_url); assert.match(kept.text, /<h1[^>]*>已经留下，同事现在就能用/); assert.match(main(kept), /以后小事在对话里说“好”就行/)
+    const ref = (await w.sql(`SELECT asset_id FROM asset_texts`))[0]!['asset_id'] + '@1', q = await mei.call('keep_document', { ref, edits: [{ old: '纸箱,6', new: '纸箱,7' }], person_said_yes: true }), changed = await approve(q.confirm_url); assert.match(changed.text, /<h1[^>]*>已经改好/); assert.match(main(changed), /以后小事在对话里说“好”就行/)
+    assert.match((await b.open(new URL(q.confirm_url).pathname)).text, /<h1[^>]*>已经处理好了/)
+  } finally { delete w.env.keepDocuments }
+})
+
 test('only a page gives it: no operation writes it, and stopping automatic lookup leaves it as it is', async () => {
   // Everywhere else these columns are only read: to know the caller, and for the list of a person's connections.
   const named = globSync('packages/domain/**/*.ts', { cwd: ROOT }).filter((f) => /chat_(?:yes|steps|asks|rules)_at/.test(readFileSync(ROOT + f, 'utf8'))).sort(), lines = named.filter((f) => f !== 'packages/domain/connect.ts').flatMap((f) => readFileSync(ROOT + f, 'utf8').split('\n').filter((l) => /chat_(?:yes|steps|asks|rules)_at/.test(l)))

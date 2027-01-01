@@ -61,6 +61,8 @@ const helper = (name: string, title: string, reads: boolean, description: string
 })
 /** Neither listed nor found while KEEP_DOCUMENTS is off. Called by name all the same, it says that it is off. */
 const DOCUMENTS = 'keep_document'
+/** Nor does what an answer may hold speak of them then. */
+const unnamed = (t: Tool): Tool => { const data = t.outputSchema?.properties?.['data'] as { properties?: Record<string, unknown> } | undefined; if (!data?.properties?.['document']) return t; const { document: _, ...properties } = data.properties; return { ...t, outputSchema: { ...t.outputSchema!, properties: { ...t.outputSchema!.properties, data: { ...data, properties } } } } }
 /** Not said while ORG_LEARNING is off, because find_tools does not lead there then. */
 const QUESTION = 'a question to leave for the maintainers, '
 /** Not said unless PLATFORM_FEEDBACK is on, for the same reason. */
@@ -97,7 +99,7 @@ const BEST = 3
 const WAITS = /等我(?!们)|(?:需要|要|该)我(?!们)|待办|待处理|待我|\b(?:waits?|waiting)\b.*\b(?:me|my)\b|\bmy (?:inbox|to-?dos?|tasks)\b|\b(?:i|me) (?:have |need )?to (?:decide|do|approve|review)\b/i
 
 export function toolbox(ops: readonly Op[], origin: string, /** env.keepDocuments */ documents = false) {
-  const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), shownHere = (o: Op) => documents || o.name !== DOCUMENTS, full = [...listed.values()].filter(shownHere).map(toolFor), extra = helpers(origin)
+  const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), shownHere = (o: Op) => documents || o.name !== DOCUMENTS, full = [...listed.values()].filter(shownHere).map((o) => (documents ? toolFor(o) : unnamed(toolFor(o)))), extra = helpers(origin)
   /** The same for every person and organization, so that a client may keep it. Answers are described in openapi.json: no model was seen to get output schemas. */
   const short: Tool[] = [...EVERYDAY.flatMap((n) => {
     const op = listed.get(n); if (!op || !shownHere(op)) return []
