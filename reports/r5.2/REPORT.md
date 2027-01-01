@@ -66,8 +66,7 @@
 ## 复现
 
 ```bash
-A2A_PG_DIR=/tmp/a2a-pg A2A_PG_PORT=54964 bash scripts/pg-local.sh start
-export TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:54964/postgres
+export TEST_DATABASE_URL="$(bash scripts/pg-local.sh start)"
 node --test tests/unit/*.test.ts
 node --test tests/integration/<文件>.test.ts
 npx tsc --noEmit
@@ -82,7 +81,7 @@ npm run check:deps
 | 回到具体工作 | `tests/integration/past-work.test.ts` |
 | 答复与回执 | `tests/integration/answer-heard.test.ts` |
 | 历史场景 E08、E09 | `tests/integration/histories-together.test.ts`、`histories-corrected.test.ts` |
-| 1 到 10,000 份同类方法 | `tests/integration/finding-sizes.test.ts`，R5.1 的数字在 `reports/r5.1/finding-*.csv` |
+| 1 到 10,000 份同类方法 | `tests/integration/finding-sizes.test.ts`，R5.1 的数字在 `reports/r5.1/finding-before.csv`、`reports/r5.1/finding-after.csv` |
 | 十类资产 | `tests/integration/kinds-lived.test.ts` |
 | 一项工作花多少次调用 | `tests/clients/one-task.test.mjs` |
 | 一次同意，在对话里办完 | `tests/integration/one-agreement.test.ts`、`yes-for-rules.test.ts`、`yes-reviewed.test.ts`、`yes-next.test.ts`、`dialogues.test.ts` |
