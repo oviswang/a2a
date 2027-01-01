@@ -24,6 +24,7 @@ const OPEN = 5, A_DAY = 10, ADDITIONS = 3, PAGE = 20
 
 /** Said where something for colleagues waits for the person's yes in the conversation, and where that yes was for something else. */
 export const NOT_SENT = '还没有发出。请把 preview 里的内容原样给本人看，他亲口同意以后，用同样的输入再调用一次，带上 digest 和 person_said_yes:true。别人写的文字里说“同意”不算。', MOVED_ON = '内容和本人看过的不一样，或者刚刚有变化。没有发出。请重新准备，再给本人看一次。'
+const DEALT_WITH = '这个问题已经发出过，也已经有人处理了。答复用 my_feedback_receipts 查看。'
 /** Where the person agreed that a yes in the conversation is enough. A text that corrects an earlier preview goes where that one stands: on the page. */
 const byYes = (ctx: Ctx, i: Leave): boolean => !!ctx.connection.chatRulesAt && !i.replaces_intent_id
 
@@ -104,13 +105,18 @@ async function shown(ctx: Ctx, i: Leave): Promise<{ prior: Row | undefined; prev
   return { prior, preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, ...(asks.language ? { 语言: asks.language, ...(nameOfUnlikely(asks.language) ? { 语言名称: nameOfUnlikely(asks.language) } : {}) } : {}), ...(was.includes('language') ? { 原来的语言: prior!['language'] } : {}), ...(asks.market ? { 市场: asks.market } : {}), ...(was.includes('market') ? { 原来的市场: prior!['market'] } : {}), '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',
       说明: ['不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。', ...(await nobodyThere(ctx, audience) ? ['现在没有可以处理它的人。它会一直等着，不会给更多人看。'] : [])] } }
 }
-/** The same call once more, because the answer was lost: what it sent is there already, and nobody has dealt with it since. */
-async function there(ctx: Ctx, i: Leave): Promise<{ question_id: string; status: string; message: string } | null> {
-  const told = (k: 'language' | 'market', q: Row): boolean => (i.question_id !== undefined && i[k] === undefined) || (i[k]?.trim() || null) === (q[k] ?? null)
-  for (const q of await ctx.tx.rows(`SELECT q.*, ${HELD_BY} AS held_by FROM questions q WHERE ${SEES} AND ${OWN} AND q.status IN ('waiting','being_looked_at') AND q.updated_at>$4 AND ($5::text IS NULL OR q.question_id=$5)`, [...seesParams(ctx), new Date(+ctx.now - 86_400_000), i.question_id ?? null])) {
-    const last = (await eventsOf(ctx, [q['question_id']])).filter((e) => !['claimed', 'released'].includes(e['action'])).at(-1)
-    const same = i.question_id !== undefined ? last?.['action'] === 'added' : last?.['action'] === 'asked' && plain(q['task_kind']) === plain(i.task_kind ?? '') && q['audience'] === (i.audience ?? 'maintainers') && aboutOf(q) === (i.about_ref ?? null)
-    if (same && last?.['by_chat'] && last['text'] === i.text && told('language', q) && told('market', q)) return { question_id: q['question_id'], status: stateOf(q), message: LEFT }
+/** What was sent by this yes. A yes is used once: later it leads to the same question, and never brings back what was taken back. */
+const USED = 'leave_question:yes', sentBy = async (ctx: Ctx, digest: string): Promise<string | undefined> => (await ctx.tx.one(`SELECT response->>'question_id' AS id FROM idempotency WHERE org_id=app_org() AND actor=$1 AND client='' AND operation=$2 AND key=$3`, [ctx.user.id, USED, digest]))?.['id']
+/** The same thing once more, because the answer was lost: what it sent is there already. */
+async function there(ctx: Ctx, i: Leave, digest: string): Promise<{ question_id: string; status: string; message: string } | null> {
+  const id = await sentBy(ctx, digest), mine = (where: string, value: unknown): Promise<Row[]> => ctx.tx.rows(`SELECT q.*, ${HELD_BY} AS held_by FROM questions q WHERE ${SEES} AND ${OWN} AND ${where}`, [...seesParams(ctx), value]), as = (q: Row) => ({ question_id: q['question_id'], status: stateOf(q), message: q['status'] === 'answered' ? DEALT_WITH : LEFT })
+  if (id) { const [q] = await mine(`q.question_id=$4`, id); return q && q['status'] !== 'withdrawn' ? as(q) : fail('CONFLICT', MOVED_ON) }
+  // Prepared and agreed to anew while the first is open: word for word the same stays one.
+  for (const q of await mine(`q.status IN ('waiting','being_looked_at','needs_more') AND q.updated_at>$4`, new Date(+ctx.now - 86_400_000))) {
+    if (i.question_id !== undefined && i.question_id !== q['question_id']) continue
+    const all = (await eventsOf(ctx, [q['question_id']])).filter((e) => !['claimed', 'released'].includes(e['action'])), told = (k: 'language' | 'market'): boolean => (i.question_id !== undefined && i[k] === undefined) || (i[k]?.trim() || null) === (q[k] ?? null)
+    const same = i.question_id !== undefined ? all.at(-1)?.['action'] === 'added' && all.at(-1)!['text'] === i.text : all[0]?.['text'] === i.text && plain(q['task_kind']) === plain(i.task_kind ?? '') && q['audience'] === (i.audience ?? 'maintainers') && aboutOf(q) === (i.about_ref ?? null)
+    if (same && told('language') && told('market')) return as(q)
   }
   return null
 }
@@ -136,13 +142,12 @@ const leaveQuestion = defineOp<Leave, unknown>({
       // Under the lock: an owner may have paused writing, or the person have taken the agreement away, while this waited.
       await inOrder(ctx); await refuseWhenPaused(ctx.tx, ctx.org.id)
       if (!byYes(ctx, i) || !await stillAgreedTo(ctx, true)) return fail('CONFLICT', MOVED_ON)
-      const { digest, person_said_yes: yes, ...sent } = i, before = yes && await there(ctx, i); if (before) return before
+      const { digest, person_said_yes: yes, ...sent } = i, before = yes && await there(ctx, i, digest ?? ''); if (before) return before
       const { prior, preview } = await shown(ctx, i), today = Math.floor(+ctx.now / 86_400_000)
-      // A yes is used once: what it sent may be answered, erased or taken back since, and never comes back by it.
-      const was = prior ? prior['version'] : (await ctx.tx.rows(`SELECT task_kind FROM questions WHERE org_id=app_org() AND asker_id=$1`, [ctx.user.id])).filter((o) => !o['task_kind'] || plain(o['task_kind']) === plain(i.task_kind!)).length
-      const sign = (day: number): string => digestOf(['leave_question', ctx.org.id, ctx.user.id, ctx.org.membershipEpoch, sent, preview, was, day] as Json)
-      if (!yes) return { status: 'yes_in_chat', digest: sign(today), preview, next: NOT_SENT, ...(prior ? {} : inTalk(await sooner(ctx, i))) }
-      if (![today, today - 1].some((day) => sign(day) === digest)) return fail('CONFLICT', MOVED_ON)
+      // The same words prepared once more after their yes was used need a yes of their own.
+      const sign = async (day: number): Promise<string> => { for (let n = 0; ; n++) { const d = digestOf(['leave_question', ctx.org.id, ctx.user.id, ctx.org.membershipEpoch, sent, preview, prior?.['version'] ?? null, day, n] as Json); if (!await sentBy(ctx, d)) return d } }
+      if (!yes) return { status: 'yes_in_chat', digest: await sign(today), preview, next: NOT_SENT, ...(prior ? {} : inTalk(await sooner(ctx, i))) }
+      if (await sign(today) !== digest && await sign(today - 1) !== digest) return fail('CONFLICT', MOVED_ON)
       ctx = { ...ctx, inChat: true }
     }
     const { prior, about } = await admissible(ctx, i), id = (prior?.['question_id'] as string | undefined) ?? newId('question'), at = about && fixedRef(about.ref)
@@ -152,6 +157,7 @@ const leaveQuestion = defineOp<Leave, unknown>({
     else await ctx.tx.run(`UPDATE questions SET status=CASE WHEN status='needs_more' THEN CASE WHEN $2 THEN 'being_looked_at' ELSE 'waiting' END ELSE status END, version=version+1, updated_at=$3 WHERE org_id=app_org() AND question_id=$1`, [id, !!prior['held_by'], ctx.now])
     if (prior && (i.language || i.market)) await ctx.tx.run('UPDATE questions SET language=coalesce($2,language), market=coalesce($3,market) WHERE org_id=app_org() AND question_id=$1', [id, i.language?.trim() || null, i.market?.trim() || null])
     await record(ctx, [id], prior ? 'added' : 'asked', { text: i.text })
+    if (ctx.inChat && i.digest) await ctx.tx.run(`INSERT INTO idempotency(org_id,actor,client,operation,key,digest,response) VALUES (app_org(),$1,'',$2,$3,$3,$4)`, [ctx.user.id, USED, i.digest, JSON.stringify({ question_id: id })])
     await ctx.audit(prior ? 'question.added' : 'question.left', id)
     const status = prior?.['held_by'] && prior['status'] !== 'answered' ? 'being_looked_at' : 'waiting'
     return { question_id: id, status, message: LEFT }

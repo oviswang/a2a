@@ -50,7 +50,11 @@ test('one yes is used once: what it sent stays away after it was taken back, era
     await fresh(); const i = q(`这一句要能收回：${after}`), s = await ann.call('leave_question', i), { question_id: id } = await ann.call('leave_question', yes(i, s)), was = await count(), version = 1
     if (after === 'withdraw') await ann.call('withdraw_question', { question_id: id })
     else await mei.confirmed('handle_question', { question_id: id, version, ...(after === 'erase' ? { action: 'erase' } : { action: 'answer', outcome: 'no_conclusion', text: '现在还没有结论，先按老办法。' }) })
-    await rejects(ann.call('leave_question', yes(i, s)), 'CONFLICT'); assert.equal(await count(), was, after)
+    if (after === 'withdraw') await rejects(ann.call('leave_question', yes(i, s)), 'CONFLICT')
+    else { const e = await ann.call('leave_question', yes(i, s)); assert.deepEqual([e['question_id'], e['status']], [id, after === 'erase' ? 'needs_more' : 'answered']) }
+    assert.equal(await count(), was, after); const texts = (await ann.call('my_feedback_receipts', {}))['questions'] ?? []; assert.equal(texts.length, after === 'withdraw' ? 0 : 1); if (after === 'erase') assert.equal(texts[0].entries[0].text, null)
+    // Asked anew, it is shown anew and needs its own yes.
+    const anew = await ann.call('leave_question', i); assert.notEqual(anew['digest'], s['digest']); if (after === 'withdraw') assert.notEqual((await ann.call('leave_question', yes(i, anew)))['question_id'], id)
   }
 })
 test('sent again after a lost reply: an addition and the last one of the limit are there once', async () => {
@@ -80,4 +84,19 @@ test('a pause of writing that comes while the yes waits is not passed over, nor 
 test('whoever asked with a yes finds it among what their agents did, and the page opens', async () => {
   await fresh(); const i = q('海报上的字要多大？'), { question_id: id } = await ann.call('leave_question', yes(i, await ann.call('leave_question', i))), add = { question_id: id, text: '是给手机看的。' }; await ann.call('leave_question', yes(add, await ann.call('leave_question', add)))
   const s = await startTestService(w); try { for (const [lang, words] of [['zh', ['留下了问题', '补充了问题']], ['en', ['left a question', 'added to a question']]] as const) { const r = await readerOf(s, lang)('ann'), p = await r.open('/do'); assert.equal(p.status, 200); for (const x of words) assert.ok(p.text.includes(x), x); assert.ok(p.text.includes(`/do/question/${id}`)) } } finally { await s.close() }
+})
+
+test('several of one kind, shown and agreed to together, are all sent, also when another one is taken back in between', async () => {
+  await fresh(); const other = { ...q('一件别的事，先问着'), task_kind: 'poster_layout' }, { question_id: old } = await ann.call('leave_question', yes(other, await ann.call('leave_question', other)))
+  const three = ['第一句配什么音？', '第二句配什么音？', '第三句配什么音？'].map((x) => q(x)), seen = []; for (const i of three) seen.push(await ann.call('leave_question', i)); await ann.call('withdraw_question', { question_id: old })
+  const ids = []; for (const [n, i] of three.entries()) ids.push((await ann.call('leave_question', yes(i, seen[n]!)))['question_id']); assert.equal(new Set(ids).size, 3)
+})
+test('sent again after somebody asked back, or after the person added to it: it is the same question, and there once', async () => {
+  for (const between of ['ask', 'add']) {
+    await fresh(); const i = q(`断线以后再说一次：${between}`), s = await ann.call('leave_question', i), { question_id: id } = await ann.call('leave_question', yes(i, s)), first = { question_id: id, text: '第一次补充。' }
+    if (between === 'ask') await mei.confirmed('handle_question', { question_id: id, version: 1, action: 'ask', text: '是哪一种片子？' })
+    else for (const add of [first, { question_id: id, text: '第二次补充。' }]) { const t = await ann.call('leave_question', add); await ann.call('leave_question', yes(add, t)); if (add === first) Object.assign(first, { was: t }) }
+    const back = await ann.call('leave_question', yes(i, s)); assert.deepEqual([back['question_id'], back['status']], [id, between === 'ask' ? 'needs_more' : 'waiting']); assert.equal((await ann.call('my_feedback_receipts', {}))['questions'].length, 1)
+    if (between === 'add') { const { was, ...add } = first as Obj; assert.equal((await ann.call('leave_question', yes(add, was)))['question_id'], id); assert.equal((await ann.call('my_feedback_receipts', {}))['questions'][0].entries.length, 3) }
+  }
 })
