@@ -14,6 +14,7 @@
 - A correction that somebody handed in is shown to colleagues beside the text in force before anybody confirmed it, without a name, as not confirmed yet. Whether to go by it is up to them and their agent. This holds for corrections handed in since this is so, not for earlier ones, and never for a contract or a promise.
 - That a contribution was accepted, approved or proven is told when the person opens the organization, and not beside other work. A connection that is fixed to one organization opens nothing, so there it stands only in the lists (`list_submissions`) and on the pages. What was returned or turned down is told everywhere.
 - The sentence that says why a method was stopped is written by the person who stopped it. Colleagues who could read the method see it, and nobody checks it.
+- Shared tables and long texts are there only where the operator has switched them on (`KEEP_DOCUMENTS`). Every member can read and change all of such a table; there is none for a few people only. Nobody checks whether a changed row is right: the page says who changed it, and for 90 days a change can be taken back. The checks that keep out passwords, pay, bank accounts and home addresses go by headings and by what things look like, so they can miss one. At most 300 rows, 60 columns and 15,000 characters. A file on somebody's computer does not change by itself. When an export is made, they leave as they are at that moment, and whoever kept them is not asked; the owner's yes is enough.
 - A fact kept on somebody's own word says so. The service did not look for a source.
 - One colleague who says that a method is wrong holds it for everybody until its author or a maintainer looks.
 - Members see that somebody independent checked a method, but not who. Maintainers see the name, unless they wrote part of it.
@@ -22,7 +23,7 @@
 - The A2A Companion on your computer is trusted as you. Whoever controls that computer or your account there can read what you may read and act as you. If they also control your signed-in browser, they can approve things in your name. If a computer is lost or infected, disconnect its clients on the connections page from another device.
 - When the same work is reported as used through two of your connections within an hour, it counts once. That is recognized by its short name, so two different pieces of work with the same name can count once too. Both records are kept.
 - What a colleague or their agent has already read, copied or downloaded cannot be taken back. Leaving, revoking or suspending only stops what comes after.
-- Nobody in an organization can delete accepted content. A version can be stopped, so that it is no longer used, but its text stays. After an organization is closed, writing, exports and downloads stop at once, and members can still read. After the period the owner chose nobody can read it any more, and the operator deletes it by hand; the service reminds them every week until it is done. Backups made before run out at most 30 days after they were made. Ask the operator to confirm that it was done.
+- Nobody in an organization can delete accepted content, with one exception. A version can be stopped, so that it is no longer used, but its text stays. The exception is a shared table or long text: an owner can erase all that stands in it, now and in the record of its changes. Its name, what it was for, and who kept or changed it when stay. After an organization is closed, writing, exports and downloads stop at once, and members can still read. After the period the owner chose nobody can read it any more, and the operator deletes it by hand; the service reminds them every week until it is done. Backups made before run out at most 30 days after they were made. Ask the operator to confirm that it was done.
 - Restoring a backup brings back members, grants and licenses that were removed, revoked or expired early since then. Everything is locked and only owners can enter until an owner has checked them and withdrawn again what should stay withdrawn. An owner removed after the backup comes back as an owner too, so the operator has to deal with that first. Questions that were taken back since then return with their text too, and have to be taken back or erased again.
 - A question left for the organization shows no name. In a small organization, or from what it says, somebody may still guess who asked, and also when a question disappears just as a person leaves. Taking it back erases its text here at once, but not what a maintainer has already read, and backups keep it until they expire.
 - Whoever operates the service can reach the database, and so can see who left a question.
@@ -66,6 +67,7 @@ These steps have no page, and a direct connection refuses them. They work in Cla
 - 同意“以后在对话里确认”的人，要靠自己的智能体如实转达那句“好”。带着原文和这句“好”调用一次，就留下了。没有哪个字段能证明本人真的看过这段文字；回执会把它再写一遍，也写上给同事看的理由；一起发来的、文字里没有说到的，会再问一次。它对留下方法、问同事、答复同事，以及自己负责的价格和规定有效，每天有次数上限，随时可以在“我的连接”里关闭。这样确认的价格如果错了，会马上影响所有人，没有第二个人检查。说错了可以改回去，但同事已经读到的、已经照着做的，收不回来。
 - 有人交来的更正，在负责人确认之前，就会和现在用的文字一起给同事看到：不写是谁交的，写明还没确认。照不照着做，由同事和他们的智能体判断。只有这样显示以后交来的才会，更早的不会；合同和承诺从不这样显示。
 - 交来的内容被接受、批准或验证了，在本人打开组织时告诉他，平时做别的事不会插进来说。固定使用一个组织的连接没有“打开”这一步，所以只在列表（`list_submissions`）和网页里看得到。被退回或没有采纳的，在哪里都会说。
+- 共用的表格和长文，要运营方打开了才有（`KEEP_DOCUMENTS`）。每位成员都能看到并修改整份内容，不能只给几个人看。改的那一行对不对，没有人检查：网页上写着是谁改的，90 天内可以退回。拦住密码、工资、银行账号和住址的检查，靠的是表头和内容的样子，可能漏掉。最多 300 行、60 列、15,000 个字。某个人电脑上的文件不会自己跟着变。导出时，它们按那一刻的样子带走，不会再问留下它的人，所有者同意就行。
 - 只要有一位同事说方法不对，它就会对所有人暂停，直到作者或维护人看过。
 - 成员能看到一个方法有人独立检查过，但看不到是谁。维护人能看到名字，除非自己参与写过。
 - 谁看过别人对某个版本的意见，这份记录和阅读记录一样，在 365 天后删除。到那时版本还没有批准的，这个人之后的检查会重新算作独立检查。
@@ -73,7 +75,7 @@ These steps have no page, and a direct connection refuses them. They work in Cla
 - 你电脑上的 A2A Companion 被当作你本人。谁控制了这台电脑或你在上面的账号，谁就能读到你能读的内容，并以你的身份操作；如果还控制了你已登录的浏览器，就能替你确认。电脑丢失或中毒时，请在另一台设备上打开“我的连接”页面，断开它的客户端。
 - 同一件工作在一小时内通过你的两个连接各登记一次使用时，只算一次。这是按简短的名称判断的，所以两件同名的工作也可能只算一次。两条记录都会保留。
 - 同事或他的智能体已经读到、复制或下载的内容无法收回。退出、撤销和停用只对之后有效。
-- 组织里没有人能删除已接受的内容。可以停用一个版本，让它不再被使用，但文字还在。组织注销后，写入、导出和下载立即停止，成员仍可读取。所有者选定的保留期满后，没有人能再读取，由运营方手动删除；没有删除时，服务每周提醒运营方一次。之前做的备份，每份最多保留 30 天。请要求运营方确认已删除。
+- 组织里没有人能删除已接受的内容，只有一种例外。可以停用一个版本，让它不再被使用，但文字还在。例外的是共用的表格和长文：所有者可以把里面的内容连同改动记录里的内容一起删掉，只留下名字、用途，还有谁在什么时候留过、改过。组织注销后，写入、导出和下载立即停止，成员仍可读取。所有者选定的保留期满后，没有人能再读取，由运营方手动删除；没有删除时，服务每周提醒运营方一次。之前做的备份，每份最多保留 30 天。请要求运营方确认已删除。
 - 从备份恢复后，备份之后移除的成员、撤销的授权，以及撤销或提前结束的许可都会重新生效。核对完之前一切锁定，只有所有者能进入；所有者要把该撤的重新撤掉。备份之后才被移除的所有者也会恢复为所有者，须先由运营方处理。备份之后撤回的提问会连同文字一起回来，需要重新撤回或清除。
 - 留给组织的提问不显示名字。但组织很小时，或者从内容本身，别人仍可能猜到是谁问的。有人退出或被移除时，其提问同时消失，也可能让人猜到。撤回会立即清除这里的文字，但维护人已经读到的收不回，备份里的要等备份到期。
 - 服务的运营方能接触数据库，因此能查到提问是谁留下的。

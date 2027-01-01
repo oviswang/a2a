@@ -546,6 +546,9 @@ test('the privacy policy and the terms promise no more than the service does, th
     // Nobody in an organization can delete, a name stays after leaving, and so does the record of a connection.
     [en, [/Nobody in the organization can delete it/, /stopped[^<]*does not delete it/, /once the period its owner chose has ended/, /goes on showing your name/, /agent you disconnected stays/]],
     [zh, [/组织里没有人能删除/, /停用[^<]*不等于删除/, /所有者选定的保留期满后/, /继续显示你的名字/, /断开的智能体[^<]*会保留/]],
+    // Shared tables and long texts: only where they are switched on, who sees what, how long, and that an owner alone erases them.
+    [en, [/files you did not choose to share/, /share, where the operator has switched this on/, /changed row before is deleted after 90 days/, /one exception is a shared table or long text: an owner can erase/]],
+    [zh, [/没有选择分享的文件/, /只在运营方打开了这项功能时有/, /改动之前那几行里的内容，90 天后删除/, /只有一种例外，就是共用的表格和长文：所有者可以/]],
     [termsEn, [/an owner can export what may be exported, as long as exports are not paused and the organization is not being closed/]], [termsZh, [/只要导出没有暂停、组织没有在注销，所有者可以导出允许导出的内容/]],
   ] as const) for (const said of all) assert.match(text, said)
   assert.doesNotMatch(en + zh, /until the organization removes it|直到组织移除内容|<li>What you confirm:[^<]*feedback|<li>经你确认的内容：[^<]*反馈/); assert.doesNotMatch(termsEn + termsZh, /assets at any time|可以随时导出/)

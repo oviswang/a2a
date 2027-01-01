@@ -69,6 +69,8 @@ the person's own pages (/do) ───────────── browser ses
    versions are rebuilt later by the worker.
 7. **Versions are immutable.** Changes append. Three separate things: version status, per-environment
    adaptation state, and the default pointer. Of a whole table or long text that colleagues share, the version fixes title, purpose and rights; the text goes on under a change number (`asset_texts`), and each change is appended with who, when and which rows (`asset_text_changes`, `packages/domain/assets/documents.ts`, migration 061). What stood in those rows is forgotten after 90 days.
+   An owner can erase all of it (`erase_document`, one press): `body` and every `rows` become null, the entry ends, and so does every open confirmation about it and every package it is in. Title, purpose, names and times stay. Nothing else that was accepted can be erased.
+   An export takes them as they are when it is made (`texts` in the manifest, each with its digest). Nobody was asked whether one may leave (`export_allowed` stays false), so the owner's press on the export is that yes, where the license allows it (`MAY_LEAVE`).
 8. **Unknown stays unknown.** Never fill in zero, never infer adoption from a read, never link by
    closeness in time or by display name.
 9. **Logs, audit rows and errors carry names and codes, never content**, arguments, paths or tokens. `clean_up` deletes audit rows after 365 days, all but approvals and stops, whose reason is read from there (migration 047).
@@ -204,6 +206,7 @@ the person's own pages (/do) ───────────── browser ses
     checks let through, new or a change of one's own that nobody approved. Everything the organization holds to, every restricted text and every change of what a person approved still waits for a maintainer. Such a version is `verified` with `first_use_at`,
     and nothing may show it as approved: it is new, proven (`proven_at`, two others used it and said that it worked) or held (`held_at`, one said that it is wrong, and `asset_access` gives `held` as the reason). Its author or a maintainer lets it go on, which
     starts the proof again, or ends it. An owner turns this off with `orgs.use_first`; what waited before stays as it was until its author or a maintainer presses once for it (rule 26).
+    Whole tables and long texts are in use at once as well, and nobody's word proves or holds them: what is wrong there is put right at once, or taken back. Their page says who changed which row instead of how they were checked.
     Where a person agreed to it (rule 37, `connections.chat_yes_at`), their yes in the conversation is enough for these methods, on that connection and `CHAT_YES_A_DAY` times a day. That it was given so is noted (`submissions.by_chat`).
 24. **`list_waiting` changes nothing of what waits** (`packages/domain/ops/inbox.ts`). Two things are written down about the asking itself (`reminders`, `packages/domain/reminders.ts`):
     that the person was offered a recurring look, once in each organization, and what such a look (`scheduled: true`) has told, so that the next one says only what is new and nothing

@@ -198,7 +198,7 @@ test('the only organization is chosen already, and nothing is as soon as there i
 test('what is said about sharing is true: the chosen text goes to the service for a preview', async () => {
   const b = await signed('nia'), zh = main((await asks(b, 'nia', await s.register('Codex', REDIRECT))).page)
   assert.ok(zh.includes('不会发送：对话、文件和代码。你决定分享时，选中的那段文字会先发到服务生成预览。你确认之前，其他成员看不到；不确认就清除。')); assert.doesNotMatch(zh, /仍然每次都由你先看过并确认/)
-  await b.open('/language/en?next=/do'); assert.ok(main(await b.open('/connections')).includes('What is not sent: conversations, files and code. When you decide to share something, the text you chose goes to the service for a preview. Other members see nothing of it until you confirm, and it is erased if you do not.'))
+  await b.open('/language/en?next=/do'); assert.ok(main(await b.open('/connections')).includes('What is not sent: conversations, code and files you did not choose. When you decide to share something, the text you chose goes to the service for a preview. Other members see nothing of it until you confirm, and it is erased if you do not.'))
 })
 
 // ── The made-up example ─────────────────────────────────────────────────────────────────────
