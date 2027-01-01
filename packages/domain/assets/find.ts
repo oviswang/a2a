@@ -22,7 +22,7 @@ import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standar
 import { LIMITS } from '../business/batches.ts'
 import { confirmedIn, gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
-import { FOLD, FOUND, PIECES, asked, closeness, fold, foundIn, nearest, scores, shared, sameWork, spellings, standsOut, type Called, type Hit } from './rank.ts'
+import { FOLD, FOUND, PIECES, asked, closeness, fold, foundTogether, nearest, scores, shared, sameWork, spellings, standsOut, type Called, type Hit } from './rank.ts'
 import { BY_CHAT, inShort, marked, recordedInChat } from './in-chat.ts'
 import { documentOf, documentsFor } from './documents.ts'
 import { DOCUMENT, LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateHigh, estimateTokens, fixedRef, input, latestVisible, nothingUsable, openConflicts, readCursor, readable, refOf, shortened, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
@@ -206,7 +206,7 @@ const search = defineOp<Search, unknown>({
     const { cursor, limit = 20, ...query } = i, ref = i.ref === undefined ? null : fixedRef(i.ref), after = readCursor(ctx, query, cursor, 6) as Place | null
     const wordings = [...(i.query === undefined ? [] : [i.query]), ...(i.also ?? [])], q = asked([...wordings, ...spellings(wordings)])
     const tasks = i.task_kind === undefined ? null : sameTask(await taskNames(ctx), i.task_kind), known = states(ctx), env = await inEnvironment(ctx, known, i.env_id, tasks), spoken = i.language === undefined ? null : languagesFor(await languageNames(ctx), i.language)
-    const found = async <T extends { items: unknown[] }>(out: T): Promise<T & { org: string }> => { const ended = cursor || ref || i.include_candidates || !wordings.length && !tasks ? null : await whoseStopped(ctx, await stoppedHere(ctx, { names: tasks ?? [], said: wordings, any: false })); if (out.items.length) await ctx.audit('asset.searched', null, { count: out.items.length }); return { org: ctx.org.name, ...out, ...(out.items.length || cursor ? {} : !q.terms.length || ref || i.include_candidates ? { ...await taskKinds(ctx, [...(i.task_kind === undefined ? [] : [i.task_kind]), ...wordings]), notice: NOTHING } : await insteadOf(ctx, i, tasks, spoken?.all ?? null, known, env)), ...ended?.out(), ...await newsInPassing(ctx, undefined, false, await ended?.note()) } }      // how many, never what was asked, and nothing at all when nothing was found
+    const found = async <T extends { items: unknown[] }>(out: T): Promise<T & { org: string }> => { const ended = cursor || ref || i.include_candidates || !wordings.length && !tasks ? null : await whoseStopped(ctx, await stoppedHere(ctx, { names: tasks ?? [], said: wordings, any: false })); if (out.items.length) await ctx.audit('asset.searched', null, { count: out.items.length }); return { org: ctx.org.name, ...out, ...(cursor ? {} : out.items.length ? inside && !ref && !i.include_candidates ? await insteadOf(ctx, i, tasks, spoken?.all ?? null, known, env, new Set(ranked.map((v) => v['asset_id']))) : {} : !q.terms.length || ref || i.include_candidates ? { ...await taskKinds(ctx, [...(i.task_kind === undefined ? [] : [i.task_kind]), ...wordings]), notice: NOTHING } : await insteadOf(ctx, i, tasks, spoken?.all ?? null, known, env)), ...ended?.out(), ...await newsInPassing(ctx, undefined, false, await ended?.note()) } }      // how many, never what was asked, and nothing at all when nothing was found
     if (wordings.length && !q.terms.length) return found({ items: [] })
     // Per asset the matching revision verified in this environment, else the newest one in force. A reviewer looking for candidates always gets the newest.
     const seen = await ctx.tx.rows(
@@ -225,12 +225,15 @@ const search = defineOp<Search, unknown>({
        WHERE NOT $10 OR whole OR cardinality(head)+cardinality(words)+cardinality(body)>0 ORDER BY asset_id, good DESC NULLS LAST, nth`,
       [...accessParams(ctx), q.terms.map((t) => t.text), i.include_candidates === true, i.kinds ?? null, JSON.stringify({ task_kinds: tasks?.map(lower), languages: spoken?.exact, spoken: spoken?.all, markets: i.market && [lower(i.market)] }), ref?.id ?? null, ref?.revision ?? null, q.terms.length > 0, q.terms.map((t) => t.word), env.good, [...env.bad, ...env.overruled]])
     // What stands in whole tables and long texts is compared here: the database takes ten times as long to fold letters with accents.
-    const whole = seen.filter((v) => v['whole']), texts = new Map((whole.length ? await ctx.tx.rows('SELECT asset_id, body FROM asset_texts WHERE asset_id=ANY($1) AND body IS NOT NULL', [whole.map((v) => v['asset_id'])]) : []).map((t) => [t['asset_id'], t['body']]))
-    for (const v of whole) v['body'] = [...new Set([...v['body'], ...foundIn(fold(texts.get(v['asset_id']) ?? ''), q.terms)])]
+    const whole = seen.filter((v) => v['whole']), texts = new Map((whole.length ? await ctx.tx.rows(`SELECT t.asset_id, t.body, d.details->'document'->>'form'='table' AS is_table FROM asset_texts t JOIN asset_details d ON d.org_id=t.org_id AND d.asset_id=t.asset_id AND d.revision=t.revision WHERE t.asset_id=ANY($1) AND t.body IS NOT NULL`, [whole.map((v) => v['asset_id'])]) : []).map((t) => [t['asset_id'], t]))
+    const called = whole.length ? scores(q, seen as unknown as Hit[], seen[0]!['all']) : []      // what each is worth by what it is called alone
+    for (const v of whole) { const t = texts.get(v['asset_id']); if (t) v['body'] = [...new Set([...v['body'], ...foundTogether(fold(t['body']), t['is_table'], q.terms)])] }
     const worth = q.terms.length ? scores(q, seen as unknown as Hit[], seen[0]?.['all'] ?? 0) : seen.map(() => 0), one = new Map<string, Row>()
-    seen.forEach((v, n) => { if (worth[n] !== null && !one.has(v['asset_id'])) one.set(v['asset_id'], q.terms.length ? { ...v, fit: 0, score: worth[n]! * (1 + v['fit'] / 10) } : { ...v, score: 0 }) })      // with words, conditions met by name only tip the balance: a weak match does not pass a good one that holds everywhere
+    seen.forEach((v, n) => { if (worth[n] !== null && !one.has(v['asset_id'])) one.set(v['asset_id'], q.terms.length ? { ...v, inside: called[n] === null, fit: 0, score: worth[n]! * (1 + v['fit'] / 10) } : { ...v, score: 0 }) })      // with words, conditions met by name only tip the balance: a weak match does not pass a good one that holds everywhere
     const place = (v: Row): Place => [v['ok'], v['env'], v['fit'], v['score'], v['at'], v['asset_id']], order = (a: Row, b: Row) => before(place(a), place(b))
     const ranked = [...one.values()].sort(order)
+    // Words somewhere inside a whole table or long text may be about something else. Where nothing else was found, the titles lead to what the question is about, as if no word had matched.
+    const inside = ranked.every((v) => v['inside'])
     // What the database cannot say of a version by itself: something it needs is missing, or something was found against it. Those give way to what may be used, on every page alike.
     const verdicts = async (rows: Row[]) => { const open = rows.filter((v) => v['usable']).map(idOf), short = await lacking(ctx, open); return { short, doubted: await doubtful(ctx, open.filter((v) => !short.has(formatRef(v.id, v.revision))), i.env_id ?? null) } }      // of something missing, not even that
     const top = ranked.slice(0, FIRST_PLACES), first = await verdicts(top)
@@ -538,9 +541,9 @@ const suggest = defineOp<Suggest, unknown>({
     const apart = more && !stays && !settled ? await narrowBy(ctx, more, i, known, tasks, { onCard, evenNone: !!many && !onCard, wide: !!wide }) : null, sizeOf = (narrow_by: Obj): number => estimateHigh(JSON.stringify({ narrow_by }))
     const frame = { org: ctx.org.name, cards: [], budget_tokens: BUDGET, reduced_by_budget: false, ...(omitted.length ? { omitted } : {}), ...(wide ? { too_wide: wide } : {}), ...(current ? { in_progress: current } : {}) }
     let beyond = i.budget_tokens === undefined ? LIST - BUDGET - estimateHigh(JSON.stringify(frame)) : 0
-    // Whole tables and long texts have the room that the cards leave, before anything that is only named.
-    const tables = await documentsFor(ctx, { said: i.task_kind, tasks, purpose: i.purpose, starts: !i.in_progress_ref }, left + beyond)
-    if (tables.out['how']) { const cost = estimateHigh(JSON.stringify(tables.out)); left -= Math.max(0, cost - beyond); beyond = Math.max(0, beyond - cost) }
+    // Whole tables and long texts for this work have the room that the cards leave, before anything that is only named. Others take little of it.
+    const tables = await documentsFor(ctx, { said: i.task_kind, tasks, used, purpose: i.purpose, starts: !i.in_progress_ref, cards: cards.length > 0 }, left + beyond); reduced ||= tables.reduced
+    if (Object.keys(tables.out).length) { const cost = estimateHigh(JSON.stringify(tables.out)); left -= Math.max(0, cost - beyond); beyond = Math.max(0, beyond - cost) }
     // A list takes what room there is, so what this person has to hear is told first. Otherwise it comes last, and never in place of a card.
     if (!lists) beyond = 0
     const tell = async (room: number): Promise<Beside> => { const news = await newsInPassing(ctx, (said) => estimateHigh(JSON.stringify(said)) <= room, !i.explicit && !cards.length, named); if (news.attention) left -= estimateHigh(JSON.stringify(withoutNames(news))); return news }
@@ -591,7 +594,7 @@ type Conditions = Pick<Suggest, 'language' | 'market' | 'env_id' | 'purpose' | '
 interface Listed { cards: boolean; held: boolean; names: boolean; away: boolean; asked: boolean; /** Named by a search that found nothing, and whether it had other wordings. */ searched?: 'also' | 'words' | undefined; warning: boolean; /** How many of those shown are filed under the asked name, or 0 where that says nothing because all there are are shown and filed there; and whether these are all such. */ here: number; hereAll: boolean; all: boolean; /** Whether what is filed elsewhere was left out on purpose. */ apart: boolean }
 const howToChoose = ({ cards, held, names, away, asked, searched, warning, here, hereAll, all, apart }: Listed): string => {
   const may = `methods approved for this person${held ? ' under the conditions you named' : ''}`, other = cards ? 'other ' : ''
-  return [`${searched ? 'The words of the search fit no method well enough, which says nothing of the meaning. ' : ''}Not recommended, only named: ${here && !hereAll ? `the nearest of more than fit here, of all ${other}${may} and filed under this name` : here && apart ? `all ${other}${may} and filed under this name. Other work is not listed` : here ? `first the ${here} ${other}${may} and filed under this name, then ${all ? 'all' : 'the nearest of the'} others` : `${all ? '' : 'the nearest of more than fit here, of '}all ${other}${may}`}.`,
+  return [`${searched ? cards ? 'What is in items only has these words somewhere in its text and may be about something else. ' : 'The words of the search fit no method well enough, which says nothing of the meaning. ' : ''}Not recommended, only named: ${here && !hereAll ? `the nearest of more than fit here, of all ${other}${may} and filed under this name` : here && apart ? `all ${other}${may} and filed under this name. Other work is not listed` : here ? `first the ${here} ${other}${may} and filed under this name, then ${all ? 'all' : 'the nearest of the'} others` : `${all ? '' : 'the nearest of more than fit here, of '}all ${other}${may}`}.`,
     'Titles may be in any language. If one is for exactly this work, read it with get_version.',
     ...(warning ? ['One marked failure tells what went wrong, not how to do it.'] : []),
     // What a client sends by itself has to be short (short-fact.mjs), and nobody may put a person into it. The first name was a code, most often in English.
@@ -817,13 +820,13 @@ export async function kindsInUse(ctx: Ctx, said: string[], most = ALL_NAMES, onl
 }
 /**
  * For a search without a match. It compares letters, and whoever asks in other words means the same: so the agent sees what there is and chooses by meaning, as next to a suggestion.
- * The same rights, requirements and disputes decide, and the conditions of the search hold. Without anything to name, or without room: the names of kinds of work, as before.
+ * The same rights, requirements and disputes decide, and the conditions of the search hold. `beside`: what was found only by words inside it, and stands in the answer already. Without anything to name, or without room: the names of kinds of work, as before.
  */
-async function insteadOf(ctx: Ctx, i: Search, tasks: string[] | null, languages: string[] | null, known: ReturnType<typeof states>, env: { bad: string[] }): Promise<Obj> {
+async function insteadOf(ctx: Ctx, i: Search, tasks: string[] | null, languages: string[] | null, known: ReturnType<typeof states>, env: { bad: string[] }, beside?: ReadonlySet<string>): Promise<Obj> {
   const said = [...(i.task_kind === undefined ? [] : [i.task_kind]), ...(i.query === undefined ? [] : [i.query]), ...(i.also ?? [])], where: Conditions = { ...(i.language === undefined ? {} : { language: i.language }), ...(i.market === undefined ? {} : { market: i.market }), ...(i.env_id === undefined ? {} : { env_id: i.env_id }), explicit: true }
-  const all = (await everything(ctx, where, tasks ?? [], languages, known, env)).filter((v) => !i.kinds || i.kinds.includes(v['kind']))
-  const found = toChoose(said, [], all.filter((await settle(ctx, all, where)).listed), where, languages, { cards: false, room: LIST, searched: i.also?.length ? 'also' : 'words' })
-  return found?.['titles'] ? found : { ...await taskKinds(ctx, said), ...found, notice: NOTHING }
+  const all = (await everything(ctx, where, tasks ?? [], languages, known, env)).filter((v) => (!i.kinds || i.kinds.includes(v['kind'])) && !beside?.has(v['asset_id']))
+  const found = toChoose(said, [], all.filter((await settle(ctx, all, where)).listed), where, languages, { cards: !!beside, room: LIST, searched: i.also?.length ? 'also' : 'words' })
+  return found?.['titles'] ? found : beside ? {} : { ...await taskKinds(ctx, said), ...found, notice: NOTHING }
 }
 /** What to try instead. `said`: what was looked for, so that the closest names come first. `shown`: what the answer holds already. */
 async function taskKinds(ctx: Ctx, said: string[], shown?: ReadonlySet<string>): Promise<Obj> {

@@ -1,7 +1,7 @@
 /** Two hundred tables of full length, one of them changed five thousand times, cost whoever starts a piece of work or looks something up at most 300 ms more than none. The best of several goes is compared: only the machine makes one slower. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { foundIn, fold, FOLD, FOUND } from '#domain/assets/rank.ts'
+import { foundTogether, fold, FOLD, FOUND } from '#domain/assets/rank.ts'
 import { fresh, lin, type Obj, w, zhou } from './yes.kit.ts'
 w.env.keepDocuments = true
 
@@ -31,6 +31,6 @@ test('two hundred full tables slow no lookup down by more than 300 ms', { timeou
 
 test('a text is compared in the service as the database compares everything else', async () => {
   const texts = ['Prüfgerät für Räder, größer', 'J014,圆头木销,3.5 mm', 'लकड़ी का पहिया', 'ПРАЙС-лист оптом', 'ＡＢＣ １２３', 'no bill,unbilled'], said = ['rad', 'gerat', 'grosser', '木销', '3.5', 'पहि', 'прайс', 'abc', '123', 'bill', 'unbilled', 'lled', 'mm']
-  const terms = said.map((s) => ({ text: fold(s), word: !/[\u0900-\u097f\u4e00-\u9fff]/.test(s) }))
-  for (const text of texts) assert.deepEqual(foundIn(fold(text), terms), (await w.sql(`SELECT ${FOUND('b', '$2', '$3')} AS n FROM (SELECT ${FOLD('$1::text')} AS b OFFSET 0) x`, [text, terms.map((x) => x.text), terms.map((x) => x.word)]))[0]!['n'], text)
+  const terms = said.map((s) => ({ text: fold(s), word: !/[\u0900-\u097f\u4e00-\u9fff]/.test(s), weight: 1 }))
+  for (const text of texts) assert.deepEqual(foundTogether(fold(text), false, terms).sort((a, b) => a - b), (await w.sql(`SELECT ${FOUND('b', '$2', '$3')} AS n FROM (SELECT ${FOLD('$1::text')} AS b OFFSET 0) x`, [text, terms.map((x) => x.text), terms.map((x) => x.word)]))[0]!['n'], text)
 })
