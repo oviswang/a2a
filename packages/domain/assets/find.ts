@@ -125,6 +125,8 @@ const PINNED = `pinned AS (
          SELECT l.dst_id, l.dst_rev, l.src_id||'@'||l.src_rev AS ref, bool_and(d.status='active' AND (d.revalidate_at IS NULL OR d.revalidate_at>$3)) OVER (PARTITION BY d.capability_id, d.capability_revision, d.env_id) AS active, d.revalidate_at FROM defaults d
          JOIN links l ON l.org_id=d.org_id AND l.src_type='capability' AND l.src_id=d.capability_id AND l.src_rev=d.capability_revision AND l.dst_type='asset' AND l.requirement='required'
          WHERE d.org_id=app_org() AND folded(d.task_scope)=ANY($4) AND d.env_id IN ('*', coalesce($7,'*')))`
+/** SQL: the day from which `v` holds has come. Until then people go by the one before, also where something speaks against the planned one. $3 = now. */
+const BEGUN = `(v.kind='knowledge' AND as_start(v.payload->>'valid_from')>$3) IS NOT TRUE`
 /** Where such a default exists, only the version it points to counts. */
 const AS_PINNED = `(NOT EXISTS (SELECT 1 FROM pinned p WHERE p.dst_id=v.asset_id) OR EXISTS (SELECT 1 FROM pinned p WHERE p.dst_id=v.asset_id AND p.dst_rev=v.revision AND p.active))`
 
@@ -207,7 +209,7 @@ const search = defineOp<Search, unknown>({
     const seen = await ctx.tx.rows(
       `WITH ${ADAPTED('$12', '$13')}, access AS MATERIALIZED (SELECT * FROM asset_access($1,$2,$3)),      -- once: with two conditions the plan expects a single row, and would look up everybody's rights anew for each version
        picked AS (      -- the only revisions that can win below, so that the others are not read word by word
-         SELECT * FROM (SELECT a.*, ad.good, ad.bad, row_number() OVER (PARTITION BY v.asset_id ORDER BY ($5 OR a.reason IS DISTINCT FROM 'not_effective_yet') DESC, v.revision DESC) AS nth FROM ${versionsOf('access')}
+         SELECT * FROM (SELECT a.*, ad.good, ad.bad, row_number() OVER (PARTITION BY v.asset_id ORDER BY ($5 OR ${BEGUN}) DESC, v.revision DESC) AS nth FROM ${versionsOf('access')}
          LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision
          WHERE (a.can_read OR ${CATALOGUE}) AND (v.status='verified' OR (v.status='retired' AND $8::text IS NOT NULL) OR (v.status='candidate' AND $5 AND a.can_review))
            AND ($6::text[] IS NULL OR v.kind=ANY($6)) AND ${[['task_kinds', 'task_kinds'], ['languages', 'spoken'], ['markets', 'markets']].map(([k, names]) => `($7::jsonb->'${names}' IS NULL OR ${HOLDS}->'${k}' ?| (${wanted(names!)}||'{*}'::text[]))`).join(' AND ')}
@@ -404,7 +406,7 @@ const suggest = defineOp<Suggest, unknown>({
            greatest(v.verified_at,(SELECT max(r.created_at) FROM ${HUMAN_REVIEW})) AS checked_at, ${REVIEWED_IN('$7')} AS reviewed_in,
            least(v.revalidate_at,(SELECT min(p.revalidate_at) FROM pinned p WHERE p.dst_id=v.asset_id AND p.dst_rev=v.revision AND p.active)) AS check_by
          FROM ${READABLE} LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision
-         WHERE (a.usable OR ($11 AND a.can_read AND a.reason='conflict' AND v.status='verified')) AND a.asset_id=ANY(${FILED("$4::text[]||'{*}'::text[]")}) AND ${HOLDS}->'task_kinds' ?| ($4::text[]||'{*}'::text[]) AND ${CONDITIONS} AND NOT ${NEWER_STOPPED} AND v.provenance='recorded'
+         WHERE (a.usable OR ($11 AND a.can_read AND a.reason='conflict' AND v.status='verified' AND ${BEGUN})) AND a.asset_id=ANY(${FILED("$4::text[]||'{*}'::text[]")}) AND ${HOLDS}->'task_kinds' ?| ($4::text[]||'{*}'::text[]) AND ${CONDITIONS} AND NOT ${NEWER_STOPPED} AND v.provenance='recorded'
            AND NOT (coalesce(ad.bad,false) AND NOT coalesce(ad.good,false))
            AND ${AS_PINNED}
          ORDER BY v.asset_id, v.revision DESC)

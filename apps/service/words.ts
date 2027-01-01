@@ -70,7 +70,7 @@ export const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['says', 'sent_to', 'becomes', 'starts', '什么时候能用', '请特别留意', '原来打算从哪天起', '同意以后', '谁提出的', '同事会看到', '原来说的', 'limits', '适用限制', '类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', 'past_work', '以前的工作', '用过旧版本的同事', 'until_then', '旧版本还在用', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['says', 'sent_to', 'becomes', 'starts', '什么时候能用', 'only_one', 'left_without', 'planned_from', '请特别留意', '原来打算从哪天起', '同意以后', '谁提出的', '同事会看到', '原来说的', 'limits', '适用限制', '类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', 'past_work', '以前的工作', '用过旧版本的同事', 'until_then', '旧版本还在用', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 export const SAYS: Record<string, string> = {
   // a request to one colleague
@@ -113,10 +113,12 @@ export const SAYS: Record<string, string> = {
   '从 {} 起生效。在那以前，还不能用。': 'In force from {t}. Until then it cannot be used.',
   // the same as in messages.ts, for a preview
   '新方法，还没有经过验证，只作参考。用完以后，请告诉 A2A 这次合不合用。': 'A new method that nobody has verified, for reference only. After using it, tell A2A whether it worked this time.',
+  '有同事说这个方法不对，现在先不要使用。等作者或维护人看过再说。': 'A colleague said that this method is wrong. Do not use it for now, until its author or a maintainer has looked.',
   '由负责人本人确认，没有第二个人检查过。': 'Confirmed by the person who looks after it. No second person checked it.',
   '同事提出，由负责人确认，没有经过独立检查。': 'A colleague proposed it and the person who looks after it confirmed it. Nobody checked it independently.',
   '负责人同意以后才生效。': 'In force once whoever looks after it agrees.',
   '留下的这一份还要先检查和批准。': 'The one that stays still needs its check and approval.',
+  '它和别的内容还有矛盾。那一处也处理好以后，才能用。': 'It contradicts something else as well. It can be used once that is settled too.',
   '本人自己': 'The person themselves',
   '一位同事，名字在决定以后才显示': 'A colleague. The name is shown after the decision',
   '旧的没有停用，所以不会请同事回头看以前的工作。': 'The old one is not stopped, so nobody is asked to look at earlier work again.',

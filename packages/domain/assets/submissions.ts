@@ -87,6 +87,7 @@ const withdraw = defineOp<{ submission_id: string; expected_version?: number; re
   description: 'Use when the submitter no longer wants an unaccepted proposal reviewed. Erases its content. Set reason to shared_by_mistake only when the person says that they never meant to share it: it is counted, without a name, in correction_summary. A method that works without an approval ends for everybody at once and its text stays only in the record; say that what colleagues already read cannot be called back. If it was wrong, give why. If the person knows the right way, use prepare_share with stops_base instead. A version that a maintainer accepted stays with the organization and is not affected.',
   input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, reason: { enum: ['shared_by_mistake'] }, why: WHY }, ['submission_id']),
   handler: async (ctx, i) => {
+    await lockGraph(ctx)      // before the other locks: it may end what is in use
     const s = await load(ctx, i.submission_id, true)
     if (s['submitter_id'] !== ctx.user.id) return fail('FORBIDDEN', '只有提交人可以撤回。')
     if (s['status'] === 'withdrawn') return { submission_id: i.submission_id, status: 'withdrawn' }
@@ -123,6 +124,7 @@ const resolve = defineOp<Resolve, unknown>({
   input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, decision: { enum: ['accept', 'return', 'reject'] }, reason: text(1000), reason_code: { enum: ['wrong', 'incomplete', 'duplicate', 'out_of_scope', 'other'] }, corrected_kind: KIND }, ['submission_id', 'expected_version', 'decision', 'reason']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
+    if (i.decision === 'accept' && !i.corrected_kind) await lockGraph(ctx)      // before the other locks, as where a yes puts it in force
     const s = await load(ctx, i.submission_id, true)
     if (!await decides(ctx, s)) return fail('FORBIDDEN', '只有这项资产的维护人或指定检查人可以处理。')
     if (i.corrected_kind === s['kind']) return fail('INVALID', '更正后的类型与原类型相同。')

@@ -5,12 +5,14 @@ import { digestOf, doUrl, formatRef, parseRef, type Json } from '#core/util.ts'
 import { assetVersion, mayDecide, OPENED, OPENS, type Node } from '#domain/access.ts'
 import { type Row } from '#core/db.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
-import { authorsOf, dependents, lockGraph, named, nodeRef, parseNode, requiredNodes, requireMaintainer, unjudged } from './graph.ts'
+import { authorsOf, dependents, ifVisible, lockGraph, named, nodeRef, parseNode, requiredNodes, requireMaintainer, unjudged } from './graph.ts'
 import { noteShown, scopeOf, toTest } from './reviews.ts'
 import { blind, inspect, mayName, needsSecond, SECOND, unspoiled } from './state.ts'
 import { STANDARD, STANDARD_NAME } from './standard.ts'
 import { checkText } from './text.ts'
-import { endWrongBefore, wrongBefore } from '../assets/stop.ts'
+import { bodyFor } from '../assets/common.ts'
+import { shownAs } from '../assets/in-chat.ts'
+import { endWrongBefore, plansFor, startsOn, wrongBefore } from '../assets/stop.ts'
 import { PAST_WORDS, pastOf } from '../assets/stop-words.ts'
 
 export interface ApproveInput {
@@ -39,14 +41,20 @@ async function wayBack(ctx: Ctx, n: Node): Promise<Record<string, string>> {
 }
 
 const KEEPS = { later: '这一版以后才生效。旧版本一直用到那天，到时自动换成这一版。', narrower: '这一版看得到的人比旧版本少，所以旧版本继续使用。它不能再用的话，请另外停用。' }
+/** What was planned for a later day and does not come once this version is approved, as it stands where a person decides that alone. */
+async function calledOff(ctx: Ctx, n: Node): Promise<{ plan?: number; shown: Record<string, Json> }> {
+  const plan = (await plansFor(ctx, n.id, n.revision)).at(-1); if (!plan) return { shown: {} }
+  const v = await ifVisible(assetVersion(ctx, n.id, plan, 'can_read'))
+  return { plan, shown: { 原来打算换成: v ? shownAs(v['kind'], { title: v['title'], ...bodyFor(ctx, v) }, formatRef(n.id, plan)) : '你无权查看的版本', ...(v ? { 原来打算从哪天起: startsOn(ctx, v['kind'], v['payload'])! } : {}) } }
+}
 /** What approving it says of the version before, where its author wrote that that one is wrong: that it ends, and which recommendations stand still without it. `moving`: the one that is set in the same step. */
 export async function ends(ctx: Ctx, n: Node, moving?: { capability_id: string; task_scope: string; env_id?: string }): Promise<Record<string, Json>> {
-  const b = await wrongBefore(ctx, n.id, n.revision); if (!b) return {}
-  if (b.keeps) return { 旧版本哪里不对: b.why, 旧版本还在用: KEEPS[b.keeps] }
+  const b = await wrongBefore(ctx, n.id, n.revision), { plan, shown } = await calledOff(ctx, n); if (!b) return shown
+  if (b.keeps) return { 旧版本哪里不对: b.why, ...(b.base === plan ? {} : { 旧版本还在用: KEEPS[b.keeps] }), ...shown }
   const needs = (await dependents(ctx.tx, [{ type: 'asset', id: n.id, revision: b.base }])).filter((x) => x.type === 'capability')
   const still = needs.length ? await ctx.tx.rows(`SELECT DISTINCT d.capability_id AS id, d.capability_revision AS revision FROM defaults d JOIN unnest($1::text[],$2::int[]) AS x(i,r) ON x.i=d.capability_id AND x.r=d.capability_revision WHERE d.org_id=app_org() AND d.status='active' AND (d.capability_id,d.task_scope,d.env_id) IS DISTINCT FROM ($3::text,$4::text,$5::text)`,
     [needs.map((x) => x.id), needs.map((x) => x.revision), moving?.capability_id ?? null, moving?.task_scope ?? null, moving?.env_id ?? null]) : []
-  return { 旧版本哪里不对: b.why, 批准后立即停用: formatRef(n.id, b.base), ...(still.length ? { 因此也不能用的推荐: await named(ctx, still.map((d) => ({ type: 'capability' as const, id: d['id'], revision: d['revision'] })), (x) => formatRef(x.id, x.revision)) } : {}), 用过旧版本的同事: PAST_WORDS[pastOf('wrong_content', b.past_work)!] }
+  return { 旧版本哪里不对: b.why, 批准后立即停用: formatRef(n.id, b.base), ...(still.length ? { 因此也不能用的推荐: await named(ctx, still.map((d) => ({ type: 'capability' as const, id: d['id'], revision: d['revision'] })), (x) => formatRef(x.id, x.revision)) } : {}), 用过旧版本的同事: PAST_WORDS[pastOf('wrong_content', b.past_work)!], ...shown }
 }
 
 /** Told before a version is approved that would open what was limited to some people before. */
