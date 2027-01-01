@@ -96,3 +96,17 @@ test('a contradiction stands on the list in words, and so does every other repor
     const page = text(await open(b, '/do/all/studio')); assert.match(page, lang === 'zh' ? /两份说法不一样，留哪一份？/ : /Two of them disagree\. Which one stays\?/); assert.match(page, lang === 'zh' ? /有同事说这条不对/ : /A colleague says that this is wrong/); assert.doesNotMatch(page, /conflict|said_to_be_wrong|key_regression/)
   }); void [done, use, mei]
 })
+test('the page where one of two is chosen says of one that starts later from which day it holds, and never that it takes effect at once', async () => {
+  await clean(); const q = fact(); await keep(ann, q); const sent = await keep(lin, from({ ...q, title: '另一种口径', details: { ...q['details'], statement: '加急费 90 元' } }, 5)), done = await (await w.session('ann', 'claude_code', 'studio')).call('resolve_submission', { submission_id: sent['submission_id'], expected_version: 1, decision: 'accept', reason: '先收下' }) as Obj
+  for (const lang of BOTH) await as('ann', lang, async (r) => { const page = inView(await open(r, `/do/report/${done['conflicts'][0].issue_ids[0]}`)); assert.match(page, lang === 'zh' ? /从 \S+ 00:00（北京时间）\s*起生效。在那以前，还不能用。/ : /In force from \S+ 00:00 \(UTC\+8\)\. Until then it cannot be used\./); assert.doesNotMatch(page, /选它，它就马上生效|If you choose it, it takes effect at once/) })
+})
+test('a report whose code is a word that the program itself uses opens the list all the same, with the code as it was written', async () => {
+  await clean(); const ref = (await keep(ann, fact()))['ref']
+  await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,trait,severity,occurrences,created_at,updated_at) VALUES ('studio','constructor','asset',$1,1,'constructor','','normal',1,$2,$2)`, [ref.split('@')[0], w.env.now()])
+  await as('ann', 'zh', async (b) => assert.match(text(await open(b, '/do/all/studio')), /constructor/))
+})
+test('pressing twice calls a plan off once, and the second answer says so as well', async () => {
+  await clean(); const q = fact(), b = await keep(ann, plan(q, (await keep(ann, q))['ref'], '加急费 60 元')); await as('ann', 'zh', async (r) => {
+    const page = await r.open(`/do/version/${b['ref']}`); for (const _ of [1, 2]) { const p = await press(r, page, 'call_off'); assert.equal(p.status, 200); assert.match(text(main(p)), /已经取消/) }
+  })
+})

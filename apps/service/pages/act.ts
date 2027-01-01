@@ -205,7 +205,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     // In the order of what should be done first, whichever organization it is in. What somebody only looks up stands further down.
     const lists: { o: Waiting; all: Thing[] }[] = [], add = <T>(from: (o: Waiting) => T[], show: (x: T, o: Waiting) => Thing): void => { for (const o of orgs) { const all = from(o); if (all.length) lists.push({ o, all: all.map((x) => show(x, o)) }) } }
     const toCheck = (v: Waiting['checks'][number], o: Waiting): Thing => ({ href: `/do/version/${v.ref}${at(o.place.id)}`, title: v.title, note: of(o, kindName(res, v.kind), v.waited ? t(z`请你检查，作者已经等了 ${v.waited} 天`, many(v.waited, e`needs your check, and its author has waited 1 day`, e`needs your check, and its author has waited ${v.waited} days`)) : t(...STEPS.check)), act: t('开始检查', 'Start the check') })
-    const report = (r: Waiting['reports'][number], o: Waiting): Thing => ({ href: `/do/report/${r.id}`, title: r.title ?? r.ref, note: of(o, r.severity === 'critical' ? t('严重问题', 'Critical problem') : r.issue_type !== 'conflict' && t('使用反馈', 'Report from use'), REPORTED[r.issue_type] ? t(...REPORTED[r.issue_type]!) : r.issue_type, day(r.day, tagOf(res))), act: r.issue_type === 'conflict' ? t('决定留哪一份', 'Decide which one stays') : t('处理这份反馈', 'Deal with this report') })
+    const report = (r: Waiting['reports'][number], o: Waiting): Thing => ({ href: `/do/report/${r.id}`, title: r.title ?? r.ref, note: of(o, r.severity === 'critical' ? t('严重问题', 'Critical problem') : r.issue_type !== 'conflict' && t('使用反馈', 'Report from use'), Object.hasOwn(REPORTED, r.issue_type) ? t(...REPORTED[r.issue_type]!) : r.issue_type, day(r.day, tagOf(res))), act: r.issue_type === 'conflict' ? t('决定留哪一份', 'Decide which one stays') : t('处理这份反馈', 'Deal with this report') })
     add((o) => o.reports.filter((r) => r.severity === 'critical'), report)
     // Only this one person can answer it, so it comes before what others could do as well.
     const between = (r: Waiting['sent'][number], o: Waiting): Thing => ({ href: `/do/request/${r.id}`, title: brief(r.text), note: of(o, told(res, saysNews(r)), !!r.by && !r.news && t(z`最晚 ${when(r.by, tagOf(res))}`, e`by ${when(r.by, tagOf(res))}`)), act: r.mine ? t('看看答复', 'See the answer') : t('答复这件事', 'Answer it') })
@@ -566,10 +566,10 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         return send(res, t('已经用回旧版本', 'The earlier version is back'), html`<p>${t('新版本已经停用，同事现在用的是上一个版本。', 'The newer version is stopped. Colleagues now use the one before it.')}</p>${await following(res, me, org) || nothingMore(tagOf(res))}`)
       }
       if (step === 'call_off') {
-        // Once its day has come people go by it, and then this is another question.
-        const v = await viewVersion(env, me.userId, ref, org); if ('choose' in v || !v.plan || !v.first?.submission) return fail('CONFLICT', CHANGED)
+        // Once its day has come people go by it, and then this is another question. A second press of the same button gets the same answer.
+        const v = await viewVersion(env, me.userId, ref, org); if ('choose' in v || !v.first?.submission || !v.plan && v.first.state !== 'ended') return fail('CONFLICT', CHANGED)
         await takeStep(env, me.userId, org, 'withdraw_submission', { submission_id: v.first.submission }, taking(req))
-        return send(res, t('已经取消', 'It is called off'), html`${v.plan.old && html`<p>${told(res, '原来定好的改动取消，现在用的继续用。')}</p>`}${await following(res, me, org) || nothingMore(tagOf(res))}`)
+        return send(res, t('已经取消', 'It is called off'), html`${v.plan?.old && html`<p>${told(res, '原来定好的改动取消，现在用的继续用。')}</p>`}${await following(res, me, org) || nothingMore(tagOf(res))}`)
       }
       if (step === 'take_back' || step === 'stop') {
         const v = await viewVersion(env, me.userId, ref, org), own = 'choose' in v ? null : v.first?.submission

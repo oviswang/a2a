@@ -437,7 +437,9 @@ const issueHere = (c: Ctx, id: string): Promise<Row | undefined> => c.tx.one(`SE
 /** What a follow-up is about: closed how, and until when it was watched. */
 const followedUp = async (c: Ctx, id: string): Promise<Obj> => { const i = await issueHere(c, id) ?? notFound(); return { issue: id, status: i['status'], changed: i['resolution'], until: i['watch_until']?.toISOString() ?? null } }
 /** `said`: what people wrote with it, for whoever maintains it; never who. `due`: this person may say now how it went. `newer`: the newest approved version after the one it is about, whether or not it mends this. */
-export interface ReportView { place: Place; /** They own the organization. */ owner: boolean; issue: Obj; title: string | null; keeper: boolean; said: Obj[]; due: boolean; newer: string | null; digest: string; /** Only of an open contradiction that this person can read. */ sides?: Side[] | undefined }
+export interface ReportView { place: Place; /** They own the organization. */ owner: boolean; issue: Obj; title: string | null; keeper: boolean; said: Obj[]; due: boolean; newer: string | null; digest: string; /** Only of an open contradiction that this person can read. */ sides?: (Side & { later: string | null })[] | undefined }
+/** Of a fact that holds only from a later day: whether another one goes on until then, and both in words. */
+const fromLater = async (c: Ctx, v: Version): Promise<{ old: boolean; says: string } | null> => { const on = startsOn(c, v['kind'], v['payload']), old = on !== null && !!(await holdsToday(c, v))?.access.usable; return on === null ? null : { old, says: fromWhen(on, old) } }
 /** For whoever maintains what it is about, and for the member who agreed to look again. Nobody else learns that it has a page. */
 export const viewReport = (env: Env, userId: string, id: string): Promise<ReportView> => person(env, userId, async (ctx) => {
   for (const { owner, ...place } of await placesOf(ctx)) {
@@ -451,7 +453,8 @@ export const viewReport = (env: Env, userId: string, id: string): Promise<Report
       if (!issue) return fail('CONFLICT', CHANGED)
       const said: Obj[] = []; if (keeper) for (const e of (issue['attempts'] as Obj[]).filter((e) => e['source'] === 'feedback').slice(-SOME)) said.push(...(await read(c, 'list_feedback', { feedback_id: e['event_id'] }))['feedback'])
       const v = at.type === 'delivery' ? undefined : await c.tx.one(`SELECT title FROM ${at.type}_versions WHERE org_id=app_org() AND ${at.type}_id=$1 AND revision=$2`, [at.id, at.revision])
-      const sides = keeper && row['issue_type'] === 'conflict' && row['status'] !== 'closed' ? await sidesOf(c, id) : undefined
+      const both = keeper && row['issue_type'] === 'conflict' && row['status'] !== 'closed' ? await sidesOf(c, id) : undefined
+      const sides: ReportView['sides'] = both && []; for (const x of both ?? []) { const s = parseRef(x.ref)!; sides!.push({ ...x, later: (await fromLater(c, await assetVersion(c, s.id, s.revision, 'can_see')))?.says ?? null }) }
       return { place, issue, sides, owner, title: v?.['title'] ?? null, keeper, said, newer: await newerApproved(c, at), due: row['status'] === 'closed' && !row['follow_up_result'] && !!row['watch_until'] && row['watch_until'] <= c.now, digest: digestOf(['record_follow_up', c.org.id, await followedUp(c, id)]) }
     })
     if (found) return found
@@ -517,8 +520,8 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
     const row = first && first.state !== 'ended' && (own || keeper) ? await assetVersion(c, node.id, node.revision, 'can_see') : null, way = row && await wayBackFrom(c, row)
     const back = way && { ...way, seen: (await shownFor(c, 'suspend_version', { ref, reason: 'wrong_content', go_back_to: way.ref }))?.digest ?? '' }
     // Whoever has yet to check a new one that they do not look after is told nothing of it, as before.
-    const later = startsLater(c, String(version['kind']), (version['payload'] ?? {}) as Row), planned = later && version['status'] === 'verified' ? await assetVersion(c, node.id, node.revision, 'can_see') : null, old = !!planned && !!(await holdsToday(c, planned))?.access.usable
-    const plan = planned && { old, starts: planned.access.reason === 'not_effective_yet' ? fromWhen(startsOn(c, planned['kind'], planned['payload']), old) : null }
+    const later = startsLater(c, String(version['kind']), (version['payload'] ?? {}) as Row), planned = later && version['status'] === 'verified' ? await assetVersion(c, node.id, node.revision, 'can_see') : null, on = planned && await fromLater(c, planned)
+    const plan = on && { old: on.old, starts: planned!.access.reason === 'not_effective_yet' ? on.says : null }
     const open = keeper || version['status'] !== 'candidate' ? await c.tx.one(`SELECT issue_id FROM issues WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND issue_type='conflict' AND status<>'closed' ORDER BY created_at, issue_id LIMIT 1`, [node.id, node.revision]) : undefined
     return { place, version, dispute: open && ['verified', 'candidate'].includes(version['status']) ? { issue: keeper ? open['issue_id'] : null } : null, first, stop, back, own, did, shown, keeper, owner, told, said, start: await mayStart(c, node), later, plan, inChat: await recordedInChat(c, node.id, node.revision), alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
