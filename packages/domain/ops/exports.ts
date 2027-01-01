@@ -118,9 +118,10 @@ export const exportOps: Op[] = [
 /** Closes an export for good and forgets its plan. The row stays as the record of what happened. */
 export const endExport = (tx: Tx, id: string, status: 'blocked' | 'failed' | 'expired', reason: string | null, problems?: Json): Promise<number> => tx.run(
   `UPDATE exports SET status=$2, block_reason=$3, frozen='{}', finished_at=now(), stats=stats||$4::jsonb WHERE org_id=app_org() AND export_id=$1 AND status IN ('queued','building','ready')`, [id, status, reason, problems ? { problems } : {}])
-/** Every package that has this version in it, or will have: the files go as well, and nobody can fetch one any more. */
+/** Every package that has this erased version in it, or will have: the files go as well, and nobody can fetch one any more. One that is being made ends first, and one that begins later finds it erased, see stopReason(). */
 export async function endExportsWith(ctx: Ctx, ref: string): Promise<void> {
-  for (const { export_id: id } of await ctx.tx.rows(`SELECT export_id FROM exports WHERE org_id=app_org() AND status IN ('queued','building','ready') AND $1=ANY(versions) ORDER BY export_id`, [ref])) if (await endExport(ctx.tx, id, 'blocked', 'rights_changed')) { await ctx.enqueue('export.discard', id); await ctx.audit('export.blocked', id, { reason: 'rights_changed' }) }
+  const reason = 'content_erased'; await ctx.tx.one('SELECT 1 FROM orgs WHERE id=$1 FOR UPDATE', [ctx.org.id])
+  for (const { export_id: id } of await ctx.tx.rows(`SELECT export_id FROM exports WHERE org_id=app_org() AND status IN ('queued','building','ready') AND $1=ANY(versions) ORDER BY export_id`, [ref])) if (await endExport(ctx.tx, id, 'blocked', reason)) { await ctx.enqueue('export.discard', id); await ctx.audit('export.blocked', id, { reason }) }
 }
 export const auditExport = (tx: Tx, org: string, actor: string, action: string, ref: string, detail: Record<string, Json> = {}): Promise<number> =>
   tx.run('INSERT INTO audit_log(org_id,actor,action,object_ref,detail) VALUES ($1,$2,$3,$4,$5)', [org, actor, action, ref, detail])

@@ -172,7 +172,7 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
 }
 
 /** Everything a person wrote that is about to leave, with the reference to report if it must not. */
-export const versionRows = (versions: Row[]) => versions.map((v) => ({ ref: refOf(v), content: [v['title'], v['author_alias'], v['rights'], v['payload'], v['details'], ...(v['body'] ? [plainGoods(v['body'])] : [])] }))
+export const versionRows = (versions: Row[]) => versions.map((v) => ({ ref: refOf(v), content: [v['title'], v['author_alias'], v['rights'], v['payload'], v['details']], ...(v['body'] ? { text: plainGoods(v['body']) } : {}) }))
 export const contentRows = (f: Pick<Frozen, 'capabilities' | 'deliveries' | 'evidence'>, feedback: Row[]) => [
   ...f.capabilities.map((c) => ({ ref: formatRef(c.id, c.revision), content: [c.title, c.scope] })),
   ...(f.deliveries ?? []).map((d) => ({ ref: formatRef(d.id, d.revision), content: [d.template, d.required_checks, d.author_alias] })),

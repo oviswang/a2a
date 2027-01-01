@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sha256 } from '#core/util.ts'
 import { zip } from '#domain/exports/build.ts'
+import { contentProblems } from '#domain/exports/checks.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { startTestService } from '#service/testing.ts'
@@ -63,11 +64,12 @@ test('a row that names a version the owner may not see keeps the table back, als
   assert.deepEqual(manifest(verifyExport(await taken(next['id']), 'studio').files)['texts'].map((x: Obj) => x['ref']), [table])
 })
 
-test('a file of one holds the table itself, and after it was erased neither a file nor an export has it', async () => {
+test('a file of one holds the table itself, and after it was erased neither a file nor an export has it', async (t) => {
   const f = await ann.call('request_download', { ref: table }); assert.deepEqual([f.filename, f.media_type, f.content], [`${table}.csv`, 'text/csv', TABLE.replace(',10,', ',12,')]); const g = await ann.call('request_download', { ref: text }); assert.deepEqual([g.filename, g.media_type], [`${text}.md`, 'text/markdown']); assert.match(g.content, /^# 交接/)
   const old = await asked(); await built(old['id']); await owner.confirmed('erase_document', { ref: table })
   // A package made before can no longer be fetched, and is taken away.
-  const gone = await owner.call('export_status', { export_id: old['id'] }); assert.equal(gone['status'], 'blocked'); await assert.rejects(issueTicket(w.env, 'user_mei', old['id']))
+  const gone = await owner.call('export_status', { export_id: old['id'] }); assert.deepEqual([gone['status'], gone['reason']], ['blocked', 'content_erased']); await assert.rejects(issueTicket(w.env, 'user_mei', old['id']))
+  await t.test('and the page of exports says why', async (u) => { const s = await startTestService(w); u.after(() => s.close()); for (const [lang, says] of [['zh', /所有者彻底删掉了其中的内容/], ['en', /An owner erased something in it for good/]] as const) { const page = main(await (await readerOf(s, lang)('mei')).open('/do/exports')); assert.match(page, says); assert.doesNotMatch(page, /权限或许可变了|Permissions or licenses changed/) } })
   assert.match((await rejects(mei.call('request_download', { ref: table }), 'PRECONDITION')).message, /彻底删除/)
   const now = await asked(); assert.equal(now['preview'].excluded.erased, 1); assert.ok(!('tables' in now['preview'].included)); await built(now['id'])
   await drainOutbox(w.env); assert.deepEqual(await traces(w, 'sk-100234-black'), [])
@@ -79,4 +81,18 @@ test('a file of one holds the table itself, and after it was erased neither a fi
 test('a license that keeps things here keeps them here', async () => {
   const { id } = await asked(); await w.sql(`UPDATE licenses SET can_export=false`); assert.equal((await built(id))['reason'], 'rights_changed')
   await rejects(owner.call('request_export', { scope: 'all' }), 'PRECONDITION'); await w.sql(`UPDATE licenses SET can_export=true`)
+})
+
+test('one that was asked for at the same moment as the erase finds the text gone and says so, and no package is made', async () => {
+  const ref = await keep('竞争的表', '品名,单价\n抢先的铜铃,1\n', 1); await lin.call('suspend_version', { ref, reason: 'other' })
+  const { id } = await asked(), [x] = await w.sql('SELECT frozen FROM exports WHERE export_id=$1', [id]); await owner.confirmed('erase_document', { ref })
+  // As if it had been written a moment after the erase had looked for it.
+  await w.sql(`UPDATE exports SET status='queued', block_reason=NULL, finished_at=NULL, frozen=$2 WHERE export_id=$1`, [id, JSON.stringify(x!['frozen'])])
+  const end = await built(id); assert.deepEqual([end['status'], end['reason']], ['blocked', 'content_erased']); await assert.rejects(issueTicket(w.env, 'user_mei', id)); assert.deepEqual(await traces(w, '抢先的铜铃'), [])
+})
+
+test('a mark that may stand in a table holds no export back, and in a title it does as before', async () => {
+  const ref = await keep('房间表', '房间,谁能进\n大厅,GUILD-ONLY\n库房,STAFF-ONLY\n', 2), { preview, id } = await asked(); assert.equal(preview.content_problems, 0); assert.equal((await built(id))['status'], 'ready')
+  const problems = (content: string, text?: string) => w.env.db.tx({ user: 'user_mei', org: 'studio' }, (tx) => contentProblems(tx, [{ ref, content, ...(text ? { text } : {}) }])); assert.deepEqual(await problems('x', '大厅,GUILD-ONLY'), [])
+  assert.deepEqual((await problems('GUILD-ONLY', 'x'))[0]?.rules, ['foreign_org_marker']); assert.ok((await problems('x', `库房,见 {"org":"guild"}`))[0]?.rules.includes('foreign_org_marker')); assert.ok((await problems('x', '密码: Mugo2027!'))[0])
 })
