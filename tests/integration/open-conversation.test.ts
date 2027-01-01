@@ -34,10 +34,12 @@ const FIRST_USE = [...lines('commit_share', '.status may be "in_use"', '.status 
   ...lines('prepare_share', '.status may be "yes_in_chat"'), ...lines('propose_change', '.status may be "yes_in_chat"', '.confirm_url may be missing')]
 /** These end something for good and ask the person since then. */
 const ASKS_FIRST = [...lines('suspend_version', '.status may be "confirmation_required"', '.ref may be missing'), ...lines('set_connector_state', '.status may be "confirmation_required"', '.connector_id may be missing'), ...lines('mark_contamination', '.arm may be missing', '.contaminated may be missing', '.opportunity_id may be missing')]
+/** The same for a question to the maintainers. */
+const QUESTION_IN_CHAT = lines('leave_question', '.question_id may be missing', '.status may be "yes_in_chat"')
 /** With the one agreement the first call of these two asks for the yes in the conversation and changes nothing. That agreement is given on a page since the same release, and never by an older one, so an open conversation meets it only after that. */
 const RULES_IN_CHAT = [...lines('resolve_conflict', '.kept may be missing', '.suspended may be missing', '.usable may be missing'), ...lines('suspend_version', '.status may be "yes_in_chat"')]
-/** The first five come only after that agreement. The two of send_reply do not depend on it: a colleague asks this person for a decision, which an older release could not hand on. The answer was sent or waits for their yes as it says; only a strict client that keeps the full list from before takes it for an error. */
-const SINCE_ONE_PRESS = [...lines('resolve_conflict', '.kept may be missing'), ...['start_use', 'suspend_version'].flatMap((op) => lines(op, '.ref may be missing', '.status may be "yes_in_chat"')), ...lines('send_reply', '.status may be "to_answer"', '.status may be "sent"')]
+/** All but the two of send_reply come only after that agreement. Those two do not depend on it: a colleague asks this person for a decision, which an older release could not hand on. The answer was sent or waits for their yes as it says; only a strict client that keeps the full list from before takes it for an error. */
+const SINCE_ONE_PRESS = [...QUESTION_IN_CHAT, ...lines('resolve_conflict', '.kept may be missing'), ...['start_use', 'suspend_version'].flatMap((op) => lines(op, '.ref may be missing', '.status may be "yes_in_chat"')), ...lines('send_reply', '.status may be "to_answer"', '.status may be "sent"')]
 const REMAINS: Record<string, string[]> = {
   '8d46f07.json': SINCE_ONE_PRESS,
   '9719cac.json': [
@@ -55,7 +57,7 @@ const REMAINS: Record<string, string[]> = {
   ],
   '12f5421.json': [...LATER_STATE, ...NOT_TOLD, ...OLD_WORK, ...ASKS_NOW, ...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT, 'prepare_share .confirm_url may be missing'],
   // That one knew the shorter answers of these two already.
-  '319c800.json': [...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT].filter((x) => !['resolve_conflict .suspended may be missing', 'resolve_conflict .usable may be missing', 'prepare_share .status may be "yes_in_chat"', 'mark_contamination .arm may be missing', 'mark_contamination .contaminated may be missing'].includes(x)).concat('prepare_share .kind may be missing'),
+  '319c800.json': [...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT].filter((x) => !['resolve_conflict .suspended may be missing', 'resolve_conflict .usable may be missing', 'prepare_share .status may be "yes_in_chat"', 'mark_contamination .arm may be missing', 'mark_contamination .contaminated may be missing'].includes(x)).concat('prepare_share .kind may be missing', QUESTION_IN_CHAT),
 }
 
 for (const name of readdirSync(folder).filter((n) => n.endsWith('.json'))) test(`every answer fits what ${name.replace('.json', '')} told its clients, apart from what is named here`, () => {

@@ -2391,7 +2391,7 @@
  "It was sent.": "Sudah dikirim.",
  "Your agent tells you once they answer.": "Agen AI Anda akan memberi tahu Anda begitu ada jawaban.",
  "It was not sent, and its content is erased.": "Tidak dikirim, dan isinya sudah dihapus.",
- "Keeping a method, asking or answering colleagues, updating a price or a rule that you look after: you see it first, it counts once you say yes, and a mistake can be put right.": "Menyimpan metode, bertanya kepada atau menjawab rekan kerja, memperbarui harga atau aturan yang Anda kelola: Anda melihat isinya dulu, baru berlaku setelah Anda berkata ya, dan kesalahan bisa diperbaiki.",
+ "Keeping methods, asking or answering colleagues, updating prices and rules you look after: you see it first, your yes decides, and mistakes can be put right.": "Menyimpan metode, bertanya kepada atau menjawab rekan kerja, memperbarui harga atau aturan yang Anda kelola: Anda melihat isinya dulu, baru berlaku setelah Anda berkata ya, dan kesalahan bisa diperbaiki.",
  "Contracts, invitations, rights, exports and deletion stay on a page.": "Kontrak, undangan, izin, ekspor, dan penghapusan tetap dikonfirmasi di halaman.",
  "Say yes in the conversation next time?": "Lain kali cukup berkata ya di percakapan?",
  "You can switch this off at any time under “My connections”.": "Anda bisa mematikannya kapan saja di “Koneksi saya”.",
@@ -2694,5 +2694,6 @@
  "It stands on their list of what waits for them, so there is no need to tell them.": "Ini sudah ada di daftar “Menunggu Anda” mereka, jadi tidak perlu memberi tahu mereka.",
  "It was sent, and they see that an agent recorded it. If it is wrong or changes later, the person only has to say so. Then answer once more, and they get the new one.": "Sudah dikirim, dan penerimanya akan melihat bahwa ini dicatat oleh agen AI. Jika ada yang salah atau nanti berubah, pengguna cukup memberi tahu Anda: jawab sekali lagi, dan penerimanya akan mendapat yang baru.",
  "The person can also send them this address as a reminder. Then they know who submitted it: {1}": "Pengguna juga bisa mengirim sendiri alamat ini kepada mereka sebagai pengingat. Dengan begitu mereka tahu siapa yang mengirimkan konten ini: {1}",
- "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Ini bukan yang dilihat pengguna, atau ada yang baru saja berubah. Tidak ada yang dikirim. Siapkan lagi dan tunjukkan sekali lagi kepada pengguna."
+ "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Ini bukan yang dilihat pengguna, atau ada yang baru saja berubah. Tidak ada yang dikirim. Siapkan lagi dan tunjukkan sekali lagi kepada pengguna.",
+ "The one that stops also holds for some kind of work, language, market or time that the one that stays does not cover. There, neither of the two holds any more.": "Yang dihentikan juga berlaku untuk suatu jenis pekerjaan, bahasa, pasar, atau jangka waktu yang tidak dicakup oleh yang dipertahankan. Untuk hal-hal itu, tidak satu pun dari keduanya berlaku lagi."
 }

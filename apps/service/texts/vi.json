@@ -2391,7 +2391,7 @@
  "It was sent.": "Đã gửi.",
  "Your agent tells you once they answer.": "AI agent của bạn sẽ báo khi người kia trả lời.",
  "It was not sent, and its content is erased.": "Không gửi, và nội dung đã bị xóa.",
- "Keeping a method, asking or answering colleagues, updating a price or a rule that you look after: you see it first, it counts once you say yes, and a mistake can be put right.": "Giữ lại cách làm, hỏi hoặc trả lời đồng nghiệp, cập nhật giá hoặc quy định do bạn phụ trách: bạn xem nội dung trước, bạn đồng ý rồi mới có hiệu lực, và nếu sai thì sửa lại được.",
+ "Keeping methods, asking or answering colleagues, updating prices and rules you look after: you see it first, your yes decides, and mistakes can be put right.": "Giữ lại cách làm, hỏi hoặc trả lời đồng nghiệp, cập nhật giá hoặc quy định do bạn phụ trách: bạn xem nội dung trước, bạn đồng ý rồi mới có hiệu lực, và nếu sai thì sửa lại được.",
  "Contracts, invitations, rights, exports and deletion stay on a page.": "Hợp đồng, lời mời, quyền, xuất dữ liệu và việc xóa vẫn xác nhận trên trang.",
  "Say yes in the conversation next time?": "Lần sau chỉ cần đồng ý trong chat nhé?",
  "You can switch this off at any time under “My connections”.": "Bạn có thể tắt bất cứ lúc nào ở trang “Kết nối của tôi”.",
@@ -2694,5 +2694,6 @@
  "It stands on their list of what waits for them, so there is no need to tell them.": "Nội dung này nằm trong danh sách “Đang chờ bạn” của họ, nên không cần báo cho họ.",
  "It was sent, and they see that an agent recorded it. If it is wrong or changes later, the person only has to say so. Then answer once more, and they get the new one.": "Đã gửi, và người kia sẽ thấy rằng việc này do AI agent ghi lại. Nếu có gì sai hoặc sau này thay đổi, người dùng chỉ cần nói một tiếng: hãy trả lời lại một lần nữa, và người kia sẽ nhận được câu trả lời mới.",
  "The person can also send them this address as a reminder. Then they know who submitted it: {1}": "Người dùng cũng có thể tự gửi cho họ địa chỉ này để nhắc. Khi đó họ sẽ biết ai đã gửi nội dung này: {1}",
- "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Đây không phải là nội dung người dùng đã xem, hoặc vừa có điều gì đó thay đổi. Chưa gửi gì cả. Hãy chuẩn bị lại và cho người dùng xem lại một lần nữa."
+ "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Đây không phải là nội dung người dùng đã xem, hoặc vừa có điều gì đó thay đổi. Chưa gửi gì cả. Hãy chuẩn bị lại và cho người dùng xem lại một lần nữa.",
+ "The one that stops also holds for some kind of work, language, market or time that the one that stays does not cover. There, neither of the two holds any more.": "Bản bị dừng còn áp dụng cho một loại công việc, ngôn ngữ, thị trường hoặc khoảng thời gian nào đó mà bản được giữ lại không bao quát. Trong những trường hợp đó, không bản nào trong hai bản còn áp dụng nữa."
 }

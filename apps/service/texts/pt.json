@@ -2443,7 +2443,7 @@
  "It was sent.": "Foi enviado.",
  "Your agent tells you once they answer.": "Seu agente avisa você quando houver uma resposta.",
  "It was not sent, and its content is erased.": "Não foi enviado, e o conteúdo foi apagado.",
- "Keeping a method, asking or answering colleagues, updating a price or a rule that you look after: you see it first, it counts once you say yes, and a mistake can be put right.": "Guardar um método, consultar colegas ou responder a eles, atualizar um preço ou uma regra sob sua responsabilidade: você vê o conteúdo primeiro, ele só vale depois do seu sim, e um erro pode ser corrigido.",
+ "Keeping methods, asking or answering colleagues, updating prices and rules you look after: you see it first, your yes decides, and mistakes can be put right.": "Guardar um método, consultar colegas ou responder a eles, atualizar um preço ou uma regra sob sua responsabilidade: você vê o conteúdo primeiro, ele só vale depois do seu sim, e um erro pode ser corrigido.",
  "Contracts, invitations, rights, exports and deletion stay on a page.": "Contratos, convites, permissões, exportações e exclusões continuam sendo confirmados em uma página.",
  "Say yes in the conversation next time?": "Da próxima vez, basta o seu sim no chat?",
  "You can switch this off at any time under “My connections”.": "Você pode desativar isto a qualquer momento em “Minhas conexões”.",
@@ -2746,5 +2746,6 @@
  "It stands on their list of what waits for them, so there is no need to tell them.": "Isso aparece na lista “Aguardando você” dessa pessoa, então não é preciso avisá-la.",
  "It was sent, and they see that an agent recorded it. If it is wrong or changes later, the person only has to say so. Then answer once more, and they get the new one.": "Foi enviado, e a outra pessoa vê que um agente registrou isso. Se estiver errado ou mudar depois, basta a pessoa dizer a você: responda mais uma vez, e a outra pessoa recebe a nova resposta.",
  "The person can also send them this address as a reminder. Then they know who submitted it: {1}": "A pessoa também pode enviar este endereço, como lembrete, a quem decide. Quem o receber saberá então quem enviou este conteúdo: {1}",
- "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Isto não é o que a pessoa viu, ou algo acabou de mudar. Nada foi enviado. Prepare de novo e mostre à pessoa mais uma vez."
+ "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Isto não é o que a pessoa viu, ou algo acabou de mudar. Nada foi enviado. Prepare de novo e mostre à pessoa mais uma vez.",
+ "The one that stops also holds for some kind of work, language, market or time that the one that stays does not cover. There, neither of the two holds any more.": "O que tem o uso interrompido também vale para algum tipo de trabalho, idioma, mercado ou período que o que fica não abrange. Nesses casos, nenhum dos dois vale mais."
 }

@@ -2391,7 +2391,7 @@
  "It was sent.": "상대방에게 보냈습니다.",
  "Your agent tells you once they answer.": "상대방이 답변하면 에이전트가 알려 줍니다.",
  "It was not sent, and its content is erased.": "보내지 않았으며 내용은 삭제되었습니다.",
- "Keeping a method, asking or answering colleagues, updating a price or a rule that you look after: you see it first, it counts once you say yes, and a mistake can be put right.": "방법 남기기, 동료에게 묻기, 동료에게 답변하기, 내가 담당하는 가격이나 규정 업데이트: 항상 내용을 먼저 보여 주고, 좋다고 답해야 효력이 생깁니다. 잘못된 것은 바로잡을 수 있습니다.",
+ "Keeping methods, asking or answering colleagues, updating prices and rules you look after: you see it first, your yes decides, and mistakes can be put right.": "방법 남기기, 동료에게 묻기, 동료에게 답변하기, 내가 담당하는 가격이나 규정 업데이트: 항상 내용을 먼저 보여 주고, 좋다고 답해야 효력이 생깁니다. 잘못된 것은 바로잡을 수 있습니다.",
  "Contracts, invitations, rights, exports and deletion stay on a page.": "계약, 초대, 권한, 내보내기, 삭제는 계속 페이지에서 확인합니다.",
  "Say yes in the conversation next time?": "다음부터 간단한 일은 대화에서 좋다고 답하는 것으로 할까요?",
  "You can switch this off at any time under “My connections”.": "‘내 연결’ 페이지에서 언제든지 끌 수 있습니다.",
@@ -2694,5 +2694,6 @@
  "It stands on their list of what waits for them, so there is no need to tell them.": "그 사람의 ‘내가 처리할 일’ 목록에 표시되므로 따로 알릴 필요는 없습니다.",
  "It was sent, and they see that an agent recorded it. If it is wrong or changes later, the person only has to say so. Then answer once more, and they get the new one.": "보냈습니다. 상대방에게는 에이전트가 기록했다고 표시됩니다. 잘못되었거나 나중에 바뀌면 본인이 말하기만 하면 됩니다. 다시 답변하면 상대방이 새 답변을 받습니다.",
  "The person can also send them this address as a reminder. Then they know who submitted it: {1}": "다시 알려 주고 싶다면 본인이 이 주소를 상대방에게 직접 보내도 됩니다. 그러면 누가 제출했는지 상대방이 알게 됩니다: {1}",
- "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "본인이 본 내용과 다르거나, 방금 무언가가 바뀌었습니다. 아무것도 보내지 않았습니다. 다시 준비해서 본인에게 한 번 더 보여 주세요."
+ "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "본인이 본 내용과 다르거나, 방금 무언가가 바뀌었습니다. 아무것도 보내지 않았습니다. 다시 준비해서 본인에게 한 번 더 보여 주세요.",
+ "The one that stops also holds for some kind of work, language, market or time that the one that stays does not cover. There, neither of the two holds any more.": "중지되는 것은 남는 것이 다루지 않는 일부 작업 종류, 언어, 시장 또는 기간에도 적용됩니다. 이런 작업, 언어, 시장, 기간에는 둘 중 어느 것도 더 이상 적용되지 않습니다."
 }

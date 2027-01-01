@@ -130,7 +130,7 @@ export async function waitsCard(env: Env, res: Response, me: WebSession): Promis
 }
 
 /** What a yes in the conversation is enough for and what it is not, in the same words wherever somebody can agree to it. */
-export const chatCovers = (res: Response): Html => { const t = inLang(res); return html`${t('留下方法、向同事提问、答复同事、更新你负责的价格和规定，都先给你看内容，你说“好”才生效，说错了可以改回去。', 'Keeping a method, asking or answering colleagues, updating a price or a rule that you look after: you see it first, it counts once you say yes, and a mistake can be put right.')}<br>${t('合同、邀请成员、权限、导出和删除，仍然在网页上确认。', 'Contracts, invitations, rights, exports and deletion stay on a page.')}` }
+export const chatCovers = (res: Response): Html => { const t = inLang(res); return html`${t('留下方法、向同事提问、答复同事、更新你负责的价格和规定，都先给你看内容，你说“好”才生效，说错了可以改回去。', 'Keeping methods, asking or answering colleagues, updating prices and rules you look after: you see it first, your yes decides, and mistakes can be put right.')}<br>${t('合同、邀请成员、权限、导出和删除，仍然在网页上确认。', 'Contracts, invitations, rights, exports and deletion stay on a page.')}` }
 /** The same with the button, for a connection that lacks any part of it. False where nothing is left to agree to. */
 export async function chatOffer(env: Env, res: Response, me: WebSession, csrf: Html, connection: string): Promise<Html | false> {
   const t = inLang(res), c = (await viewConnections(env, me.userId)).connections.find((x) => x['id'] === connection)

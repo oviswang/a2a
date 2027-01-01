@@ -2417,7 +2417,7 @@
  "It was sent.": "Gönderildi.",
  "Your agent tells you once they answer.": "Karşı taraf yanıtlayınca ajanınız size söyler.",
  "It was not sent, and its content is erased.": "Gönderilmedi ve içeriği silindi.",
- "Keeping a method, asking or answering colleagues, updating a price or a rule that you look after: you see it first, it counts once you say yes, and a mistake can be put right.": "Bir yöntemi saklamak, iş arkadaşlarına sormak veya onları yanıtlamak, sorumlusu olduğunuz bir fiyatı ya da kuralı güncellemek: içeriği her zaman önce siz görürsünüz, ancak siz evet deyince geçerli olur ve bir yanlışlık olursa düzeltilebilir.",
+ "Keeping methods, asking or answering colleagues, updating prices and rules you look after: you see it first, your yes decides, and mistakes can be put right.": "Bir yöntemi saklamak, iş arkadaşlarına sormak veya onları yanıtlamak, sorumlusu olduğunuz bir fiyatı ya da kuralı güncellemek: içeriği her zaman önce siz görürsünüz, ancak siz evet deyince geçerli olur ve bir yanlışlık olursa düzeltilebilir.",
  "Contracts, invitations, rights, exports and deletion stay on a page.": "Sözleşmeler, davetler, yetkiler, dışa aktarma ve silme yine bir sayfada onaylanır.",
  "Say yes in the conversation next time?": "Bir dahaki sefere sohbette evet demeniz yetsin mi?",
  "You can switch this off at any time under “My connections”.": "Bunu istediğiniz zaman “Bağlantılarım” sayfasında kapatabilirsiniz.",
@@ -2720,5 +2720,6 @@
  "It stands on their list of what waits for them, so there is no need to tell them.": "Karar verecek kişinin “Sizi bekleyenler” listesinde duruyor, yani ona haber vermek gerekmez.",
  "It was sent, and they see that an agent recorded it. If it is wrong or changes later, the person only has to say so. Then answer once more, and they get the new one.": "Gönderildi ve karşı taraf bunu bir ajanın kaydettiğini görür. Yanlışsa veya sonradan değişirse kişinin söylemesi yeterli: o zaman bir kez daha yanıtlayın, karşı taraf yeni yanıtı alır.",
  "The person can also send them this address as a reminder. Then they know who submitted it: {1}": "Kişi hatırlatmak için bu adresi kendisi de gönderebilir. O zaman karşı taraf bu içeriği kimin gönderdiğini öğrenir: {1}",
- "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Bu, kişinin gördüğü içerik değil veya az önce bir şey değişti. Hiçbir şey gönderilmedi. Yeniden hazırlayın ve kişiye bir kez daha gösterin."
+ "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Bu, kişinin gördüğü içerik değil veya az önce bir şey değişti. Hiçbir şey gönderilmedi. Yeniden hazırlayın ve kişiye bir kez daha gösterin.",
+ "The one that stops also holds for some kind of work, language, market or time that the one that stays does not cover. There, neither of the two holds any more.": "Durdurulan içerik, kalan içeriğin kapsamadığı bir iş türü, dil, pazar veya dönem için de geçerlidir. Bu durumlarda artık ikisi de geçerli olmaz."
 }

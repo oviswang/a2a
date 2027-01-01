@@ -2443,7 +2443,7 @@
  "It was sent.": "C’est envoyé.",
  "Your agent tells you once they answer.": "Votre agent vous préviendra quand il y aura une réponse.",
  "It was not sent, and its content is erased.": "Rien n’a été envoyé, et le contenu est effacé.",
- "Keeping a method, asking or answering colleagues, updating a price or a rule that you look after: you see it first, it counts once you say yes, and a mistake can be put right.": "Garder une méthode, solliciter des collègues ou leur répondre, mettre à jour un prix ou une règle dont vous êtes responsable : vous voyez d’abord le contenu, il ne compte qu’après votre oui, et une erreur peut être corrigée.",
+ "Keeping methods, asking or answering colleagues, updating prices and rules you look after: you see it first, your yes decides, and mistakes can be put right.": "Garder une méthode, solliciter des collègues ou leur répondre, mettre à jour un prix ou une règle dont vous êtes responsable : vous voyez d’abord le contenu, il ne compte qu’après votre oui, et une erreur peut être corrigée.",
  "Contracts, invitations, rights, exports and deletion stay on a page.": "Les contrats, les invitations, les droits, les exportations et les suppressions se confirment toujours sur une page.",
  "Say yes in the conversation next time?": "La prochaine fois, votre oui dans le chat suffit ?",
  "You can switch this off at any time under “My connections”.": "Vous pouvez désactiver cela à tout moment sur « Mes connexions ».",
@@ -2746,5 +2746,6 @@
  "It stands on their list of what waits for them, so there is no need to tell them.": "Cela figure dans sa liste « En attente de votre action » : il n’est donc pas nécessaire de le prévenir.",
  "It was sent, and they see that an agent recorded it. If it is wrong or changes later, the person only has to say so. Then answer once more, and they get the new one.": "C’est envoyé, et l’autre personne voit que c’est un agent qui l’a enregistré. Si c’est faux ou si cela change plus tard, il suffit que la personne vous le dise : répondez une nouvelle fois, et l’autre personne reçoit la nouvelle réponse.",
  "The person can also send them this address as a reminder. Then they know who submitted it: {1}": "La personne peut aussi lui envoyer cette adresse en guise de rappel. Le destinataire saura alors qui a envoyé ce contenu : {1}",
- "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Ce n’est pas ce que la personne a vu, ou quelque chose vient de changer. Rien n’a été envoyé. Préparez-le à nouveau et montrez-le-lui encore une fois."
+ "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Ce n’est pas ce que la personne a vu, ou quelque chose vient de changer. Rien n’a été envoyé. Préparez-le à nouveau et montrez-le-lui encore une fois.",
+ "The one that stops also holds for some kind of work, language, market or time that the one that stays does not cover. There, neither of the two holds any more.": "Celui qui est arrêté vaut aussi pour un type de travail, une langue, un marché ou une période que celui qui est gardé ne couvre pas. Dans ces cas, aucun des deux n’est plus valable."
 }

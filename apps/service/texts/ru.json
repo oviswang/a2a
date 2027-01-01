@@ -2469,7 +2469,7 @@
  "It was sent.": "Отправлено.",
  "Your agent tells you once they answer.": "Агент сообщит вам, когда придёт ответ.",
  "It was not sent, and its content is erased.": "Это не отправлено, содержимое удалено.",
- "Keeping a method, asking or answering colleagues, updating a price or a rule that you look after: you see it first, it counts once you say yes, and a mistake can be put right.": "Сохранить метод, спросить коллег или ответить им, обновить цену или правило, за которые отвечаете вы: вы всегда сначала видите содержимое, оно начинает действовать только после вашего «да», а ошибку можно исправить.",
+ "Keeping methods, asking or answering colleagues, updating prices and rules you look after: you see it first, your yes decides, and mistakes can be put right.": "Сохранить метод, спросить коллег или ответить им, обновить цену или правило, за которые отвечаете вы: вы всегда сначала видите содержимое, оно начинает действовать только после вашего «да», а ошибку можно исправить.",
  "Contracts, invitations, rights, exports and deletion stay on a page.": "Договоры, приглашения, права, экспорт и удаление по-прежнему подтверждаются на странице.",
  "Say yes in the conversation next time?": "В следующий раз просто сказать «да» в чате?",
  "You can switch this off at any time under “My connections”.": "Выключить это можно в любой момент на странице «Мои подключения».",
@@ -2772,5 +2772,6 @@
  "It stands on their list of what waits for them, so there is no need to tell them.": "Тот, кто решает, увидит это у себя на странице «Ждёт вашего решения», поэтому сообщать ему не нужно.",
  "It was sent, and they see that an agent recorded it. If it is wrong or changes later, the person only has to say so. Then answer once more, and they get the new one.": "Отправлено, и другой человек видит, что это записал агент. Если это неверно или позже изменится, пользователю достаточно сказать об этом: тогда ответьте ещё раз, и другой человек получит новый ответ.",
  "The person can also send them this address as a reminder. Then they know who submitted it: {1}": "Пользователь может и сам отправить этот адрес как напоминание. Тогда получатель узнает, кто отправил этот материал: {1}",
- "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Это не то, что видел пользователь, или что-то только что изменилось. Ничего не отправлено. Подготовьте всё заново и покажите пользователю ещё раз."
+ "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "Это не то, что видел пользователь, или что-то только что изменилось. Ничего не отправлено. Подготовьте всё заново и покажите пользователю ещё раз.",
+ "The one that stops also holds for some kind of work, language, market or time that the one that stays does not cover. There, neither of the two holds any more.": "Материал, который будет остановлен, действует и для какого-то вида работы, языка, рынка или периода, который не охвачен остающимся материалом. В этих случаях больше не будет действовать ни один из двух материалов."
 }

@@ -2391,7 +2391,7 @@
  "It was sent.": "相手に送信しました。",
  "Your agent tells you once they answer.": "相手が回答すると、エージェントがお知らせします。",
  "It was not sent, and its content is erased.": "送信されていません。内容は消去されました。",
- "Keeping a method, asking or answering colleagues, updating a price or a rule that you look after: you see it first, it counts once you say yes, and a mistake can be put right.": "方法を残す、同僚に尋ねる、同僚に回答する、ご自身が担当する価格や決まりを更新する。どれも先に内容が表示され、「はい」と答えてはじめて有効になります。間違いは直せます。",
+ "Keeping methods, asking or answering colleagues, updating prices and rules you look after: you see it first, your yes decides, and mistakes can be put right.": "方法を残す、同僚に尋ねる、同僚に回答する、ご自身が担当する価格や決まりを更新する。どれも先に内容が表示され、「はい」と答えてはじめて有効になります。間違いは直せます。",
  "Contracts, invitations, rights, exports and deletion stay on a page.": "契約、招待、権限、エクスポート、削除は、これまでどおりページで確認します。",
  "Say yes in the conversation next time?": "次から、小さな用件はチャットでの「はい」で済ませますか？",
  "You can switch this off at any time under “My connections”.": "「自分の接続」でいつでもオフにできます。",
@@ -2694,5 +2694,6 @@
  "It stands on their list of what waits for them, so there is no need to tell them.": "相手の「対応が必要なこと」に表示されるので、知らせる必要はありません。",
  "It was sent, and they see that an agent recorded it. If it is wrong or changes later, the person only has to say so. Then answer once more, and they get the new one.": "送信しました。相手には、エージェントが記録したことが表示されます。間違いがあったときや、あとで変わったときは、本人がそう言うだけで済みます。もう一度回答すると、新しい回答が相手に届きます。",
  "The person can also send them this address as a reminder. Then they know who submitted it: {1}": "相手に思い出してもらいたいときは、本人がこのアドレスを相手に送ることもできます。その場合は、誰が提出したのかが相手にわかります：{1}",
- "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "本人が見た内容と違うか、たった今、何かが変わりました。何も送信していません。もう一度準備して、本人にもう一度見せてください。"
+ "This is not what the person saw, or something has just changed. Nothing was sent. Prepare it again and show it to them once more.": "本人が見た内容と違うか、たった今、何かが変わりました。何も送信していません。もう一度準備して、本人にもう一度見せてください。",
+ "The one that stops also holds for some kind of work, language, market or time that the one that stays does not cover. There, neither of the two holds any more.": "停止する方は、残る方が対象としていない作業の種類、言語、市場、または期間の一部にも適用されています。それらについては、どちらも適用されなくなります。"
 }
