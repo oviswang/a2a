@@ -74,7 +74,7 @@ test('a candidate waits for a check, then for the approval, and nobody is told w
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,confirmed_at) VALUES ('studio','i-1','asset',$1,1,'wrong_result','critical',now())`, [ref.split('@')[0]])
   assert.equal(await news(mei), undefined, 'what cannot be approved yet does not wait for them')
   // The author hears what became of it, without a name or a title.
-  assert.equal(await news(lin), undefined, 'good news does not come beside other work'); await forget(w); const heard = (await opens(w, 'lin'))!
+  assert.equal(await news(lin), undefined, 'good news does not come beside other work'); const heard = (await opens(w, 'lin'))!
   assert.deepEqual([heard['results'], heard['message']], [1, `你分享的内容有了结果：1 条已接受。可以在这里查看：https://a2a.test/do/proposal/${(await w.sql('SELECT submission_id FROM submissions'))[0]!['submission_id']}`])
 })
 
@@ -87,10 +87,18 @@ test('the results of one\'s own shares are told once, by what happened last, and
   w.advance(21 * 60); assert.equal('attention' in await look(await at('lin')), false, 'told before')
   await markVerified(w, ref); await w.sql(`UPDATE asset_versions SET verified_at=verified_at + interval '1 minute' WHERE org_id='studio' AND asset_id||'@'||revision=$1`, [ref]); w.advance(2)
   assert.equal('attention' in await look(await at('lin')), false, 'an approval is no reason to speak beside other work'); const last = (await opens(w, 'lin'))!; assert.deepEqual([last['results'], last['refs'], last['message']], [1, [ref], `你分享的内容有了结果：1 条已批准。可以在这里查看：https://a2a.test/do/proposal/${c}`])
+  w.advance(1); assert.equal(await opens(w, 'lin'), undefined, 'each opening tells only what came since the one before')
   // Taken back by themselves: no news.
   const zhou = await at('zhou'), own = (await submit(zhou, share('skill', { title: '四' }))).submission_id; await zhou.call('withdraw_submission', { submission_id: own, expected_version: 1 }); assert.equal('attention' in await look(zhou), false)
   // Somebody told for the first time hears nothing from long ago.
   await forget(w); w.advance(8 * 24 * 60); assert.equal('attention' in await look(await at('lin')), false)
+})
+
+test('good news waits for the next opening, whatever was said in passing in between, and a connection to one organization has it in its lists', async () => {
+  const { w, at, mei, lin } = await studio(), send = async (title: string) => (await submit(lin, share('skill', { title }))).submission_id as string, good = await send('五'), back = await send('六'), fixed = await w.connect('lin', 'other', { singleOrg: 'studio' })
+  await opens(w, 'lin'); w.advance(1); await accept(mei, good); w.advance(10); await mei.call('resolve_submission', { submission_id: back, expected_version: 1, decision: 'return', reason: '还没有定' }); w.advance(10)
+  assert.match((await look(fixed)).attention.message, /有了结果：1 条已退回。/); assert.equal((await fixed.call('list_submissions', {})).items.find((i: Obj) => i.submission_id === good).status, 'accepted')
+  w.advance(30 * 60); assert.equal('attention' in await look(await at('lin')), false); assert.match((await opens(w, 'lin'))!['message'], /有了结果：1 条已接受。/); w.advance(1); assert.equal(await opens(w, 'lin'), undefined)
 })
 
 test('what a session may not see is neither counted nor named', async () => {
