@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import pg from 'pg'
 import { startTestService } from '#service/testing.ts'
-import { put, submit } from './assets-fixtures.ts'
+import { join, put, submit } from './assets-fixtures.ts'
 import { type Session } from '../harness.ts'
 import { main, press, readerOf } from './every-page.kit.ts'
 import { agreed, ann, ask, changed, DAY, fact, fresh, keep, kim, lin, made, mei, not, row, usable, use, w, way, yes, zhou, type Obj } from './yes.kit.ts'
@@ -177,4 +177,37 @@ test('a yes and the same proposal taken in on the page at that moment do not sta
     const all = await Promise.allSettled([ann.call('start_use', { ...input, digest: x['digest'], person_said_yes: true }), his.call('resolve_submission', { ...input, expected_version: 1, decision: 'accept', reason: '先收下' })]); refused += all.filter((r) => r.status === 'rejected' && r.reason.code === 'UNAVAILABLE').length
   }
   assert.equal(refused, 0)
+})
+
+test('a plan that was called off keeps nobody from what holds today, also when it turns out after its day that nobody should have read it', async () => {
+  for (const how of ['put off', 'stopped alone']) {
+    await alone(); const p = fact('运费 8 元'), one = await keep(ann, p), two = await keep(ann, from(changed(p, one['ref'], '运费 12 元'), inDays(5))), stop = async (input: Obj): Promise<Obj> => (await trusted('ann')).call('suspend_version', input)
+    if (how === 'put off') await keep(ann, from(changed(p, two['ref'], '运费 15 元'), inDays(30))); else await stop({ ref: two['ref'], reason: 'wrong_content', why: '不涨了' })
+    w.advance(10 * DAY); try { await fresh(); assert.deepEqual(await given(p), [one['ref']], how); await stop({ ref: two['ref'], reason: 'leaked_content' }); assert.deepEqual([await given(p), await usable(kim, one['ref'])], [[one['ref']], true], how) } finally { w.advance(-10 * DAY) }
+  }
+})
+test('a plan that something contradicts takes nothing away from today, and the one who keeps it reads that the old one goes on', async () => {
+  await alone(); const p = fact('加急费 50 元'), one = (await keep(ann, p))['ref'], plan = (await keep(ann, from(changed(p, one, '加急费 80 元'), inDays(5))))['ref'], b = await takenIn({ ...p, title: `另一份${made()}` }); assert.deepEqual(b.conflicts.map((c) => c.with), [plan])
+  const found = async (): Promise<string[]> => ((await kim.call('search_assets', { query: p['title'] })).items as Obj[]).filter((x) => x['title'] === p['title']).map((x) => x['ref']); assert.deepEqual([await given(p), await found()], [[one], [one]])
+  const input = { issue_ids: [b.conflicts[0]!.issue_ids[0]], keep_ref: plan }; assert.match((await ask(ann, 'resolve_conflict', input))['preview']['什么时候能用'], /在那以前，继续用旧的/); await yes(ann, 'resolve_conflict', input); assert.deepEqual([await given(p), await later(10, p)], [[one], [plan]])
+})
+test('one that a colleague doubted is not said to hold at once where it is kept against another', async () => {
+  await alone(); const { old: a, p, q } = await against(), b = await takenIn(p); await w.sql(`UPDATE asset_versions SET first_use_at=verified_at, confirmed_by='user_ann' WHERE asset_id||'@'||revision=$1`, [a]); await w.sql(`UPDATE asset_versions SET held_at=$2 WHERE asset_id||'@'||revision=$1`, [a, w.env.now()])
+  const input = { issue_ids: [b.conflicts[0]!.issue_ids[0]], keep_ref: a }, x = await ask(ann, 'resolve_conflict', input); assert.match(x['preview']['什么时候能用'], /现在先不要使用/); assert.ok(!/马上生效/.test(x['preview']['什么时候能用'])); assert.equal((await yes(ann, 'resolve_conflict', input))['usable'], false); assert.deepEqual(await given(q), [])
+})
+test('a rule of somebody else does not end a replaced one that something in use still needs', async () => {
+  await alone(); const { old: one, p, q } = await against(), id = one.split('@')[0]!, skill = await put(w, `more-needs-${made()}@1`, { keeper: 'mei' }); await put(w, `${id}@2`, { kind: 'knowledge', title: q['title'], payload: q['payload'], details: p['details'], about: q['applicability'] }); await w.sql(`UPDATE assets SET maintainer_id='user_mei' WHERE asset_id=$1`, [id]); await join(w, skill, one, 'derived_from', 'required')
+  assert.deepEqual([await usable(kim, skill), await usable(kim, one)], [true, true]); const x = await ann.call('prepare_share', p); assert.deepEqual(x['preview'].contradicts, [one])
+  assert.equal((await ann.call('commit_share', { intent_id: x['intent_id'], digest: x['digest'], person_said_yes: true })).status, 'submitted'); assert.deepEqual([await usable(kim, skill), (await row(one))['status']], [true, 'verified'])
+})
+test('work made before a new price is not called into question when that new price turns out to be wrong', async () => {
+  await alone(); const { old: a, p, q } = await against(); await use(kim, a); await takenIn(p); const two = (await keep(ann, plain(changed(q, a, '加急费 80 元'))))['ref']; assert.deepEqual((await stops(a)).map((x) => x['reason']), ['other'])
+  await keep(ann, { ...changed(q, two, '加急费 70 元'), stops_base: { why: '80 是写错的', past_work: 'look_again' } }); const told = (await items(kim)).filter((x) => x['ref'] === `asset:${a}`); assert.ok(!told.some((x) => x['own_uses']?.to_look), JSON.stringify(told))
+})
+test('once a plan that agrees has begun, the one before it is no choice any more', async () => {
+  await alone(); const { old: a, p, q } = await against(), { ref: b } = await takenIn(p), two = (await keep(ann, from(plain(changed(q, a, '加急费 80 元')), inDays(5))))['ref'], kept = async (): Promise<string[]> => ((await contradictions(ann, b))[0]!['in_chat'].choices as Obj[]).map((c) => c['input'].keep_ref).sort()
+  assert.deepEqual(await kept(), [a, b].sort()); w.advance(10 * DAY); try {
+    await fresh(); assert.deepEqual([await kept(), await given(q)], [[b], [two]]); const issue = (await contradictions(ann, b))[0]!['ref'], e = await ann.call('resolve_conflict', { issue_ids: [issue], keep_ref: a }).catch((r: Obj) => r) as Obj; assert.equal(e['code'], 'CONFLICT', JSON.stringify(e)); assert.match(e['message'], /不在使用中/)
+    await yes(ann, 'resolve_conflict', { issue_ids: [issue], keep_ref: b }); assert.deepEqual([(await given(q)).sort(), await contradictions(ann, b)], [[b, two].sort(), []])
+  } finally { w.advance(-10 * DAY) }
 })

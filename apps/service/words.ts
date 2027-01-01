@@ -113,6 +113,7 @@ export const SAYS: Record<string, string> = {
   '从 {} 起生效。在那以前，还不能用。': 'In force from {t}. Until then it cannot be used.',
   // the same as in messages.ts, for a preview
   '新方法，还没有经过验证，只作参考。用完以后，请告诉 A2A 这次合不合用。': 'A new method that nobody has verified, for reference only. After using it, tell A2A whether it worked this time.',
+  '有同事说这个方法不对，现在先不要使用。等作者或维护人看过再说。': 'A colleague said that this method is wrong. Do not use it for now, until its author or a maintainer has looked.',
   '由负责人本人确认，没有第二个人检查过。': 'Confirmed by the person who looks after it. No second person checked it.',
   '同事提出，由负责人确认，没有经过独立检查。': 'A colleague proposed it and the person who looks after it confirmed it. Nobody checked it independently.',
   '负责人同意以后才生效。': 'In force once whoever looks after it agrees.',

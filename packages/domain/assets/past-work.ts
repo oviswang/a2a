@@ -32,6 +32,7 @@ export interface Concern { revision: number; stop: string; at: Date; why?: strin
 /**
  * Of these versions, those whose finished work may need another look, by ref. Whether it does was said by whoever stopped it, or follows from why.
  * Where only the wording changed, the version that took over has the same content: once that one is stopped as wrong, the work made before the change of wording is as wrong. So this goes on along such changes.
+ * One that ended only because people went by another one (`other`, see settleBefore) said something else, so what is wrong with that other one is no matter of the work made before.
  * Nothing after a leak or for its rights, and nothing where this person lost one of the two versions.
  */
 export async function concerning(ctx: Ctx, refs: string[]): Promise<Map<string, Concern>> {
@@ -43,7 +44,7 @@ export async function concerning(ctx: Ctx, refs: string[]): Promise<Map<string, 
         FROM asset_versions v CROSS JOIN ${LAST_STOP} WHERE v.org_id=app_org() AND v.asset_id||'@'||v.revision=ANY($1) AND v.status='suspended'
       UNION ALL SELECT v.asset_id, c.used, v.revision, ${stop}, true
         FROM c CROSS JOIN LATERAL (SELECT n.* FROM asset_versions n WHERE n.org_id=app_org() AND n.asset_id=c.asset_id AND n.revision>c.revision AND n.verified_at>=c.at ORDER BY n.revision LIMIT 1) v CROSS JOIN ${LAST_STOP}
-        WHERE c.past='not_affected' AND c.swapped AND v.status='suspended')
+        WHERE c.past='not_affected' AND c.swapped AND c.reason<>'other' AND v.status='suspended')
     SELECT * FROM c WHERE past='look_again' AND reason<>ALL($2)`, [[...new Set(refs)], UNTOLD])
   const node = (c: Row, r: string): Node => ({ type: 'asset', id: c['asset_id'], revision: c[r] }), lost = await allOutOfReach(ctx, rows.flatMap((c) => [node(c, 'used'), node(c, 'revision')]))
   return new Map(rows.filter((c) => !lost.has(nodeRef(node(c, 'used'))) && !lost.has(nodeRef(node(c, 'revision')))).map((c) => [formatRef(c['asset_id'], c['used']), { revision: c['revision'], stop: String(c['id']), at: c['at'], ...(c['why'] ? { why: c['why'] } : {}), news: c['later'] ? Number(c['id']) : 0 }]))
