@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { newId } from '#core/util.ts'
 import { takeStep, viewVersion, viewWaiting } from '#domain/act.ts'
+import { answer } from '#service/answers.ts'
 import { startTestService } from '#service/testing.ts'
 import { put, share, submit, world } from './assets-fixtures.ts'
 import { rejects, type Session, type World } from '../harness.ts'
@@ -174,7 +175,7 @@ const inDays = (d: number): string => new Date(w.env.now().getTime() + d * DAY *
 test('a fact with a later start day names that day before the yes and after it, in the conversation and on the page', async () => {
   await fresh(); const date = inDays(7), day = `${date} 00:00（北京时间）`, later = (p: Obj): Obj => ({ ...p, payload: { ...p['payload'], valid_from: `${date}T00:00:00+08:00` } }), p = fact(), one = await keep(ann, p)
   const x = await ann.call('prepare_share', later(changed(p, one['ref'], '加急费 80 元'))); assert.equal(x.old_and_new.starts, `从 ${day} 起生效。在那以前，继续用旧的。`); assert.match(x.preview.works_at_once, new RegExp(`^确认后，从 ${day} 起生效`)); assert.ok(!/马上生效/.test(JSON.stringify(x)))
-  const out = await ann.call('commit_share', { intent_id: x.intent_id, digest: x.digest, person_said_yes: true }); assert.equal(out.starts, day); assert.match(out.notice, new RegExp(`从 ${day} 起生效`)); assert.ok(!/已经生效/.test(out.notice)); assert.equal(await usable(kim, one['ref']), true)
+  const out = await ann.call('commit_share', { intent_id: x.intent_id, digest: x.digest, person_said_yes: true }); assert.equal(out.starts, day); assert.match(answer(out).notice, new RegExp(`in force from ${date} 00:00 \\(UTC\\+8\\)\\.`)); assert.equal(answer(x).old_and_new.starts, `In force from ${date} 00:00 (UTC+8). Until then the old one goes on.`); assert.match(out.notice, new RegExp(`从 ${day} 起生效`)); assert.ok(!/已经生效/.test(out.notice)); assert.equal(await usable(kim, one['ref']), true)
   const s = await startTestService(w), b = await readerOf(s, 'zh')('ann'), open = async (url: string): Promise<string> => main(await b.open(new URL(url).pathname))
   try {
     await not(); const q = await ann.call('prepare_share', later(fact())), html = await open(q.confirm_url); assert.match(html, new RegExp(`从 ${day} 起生效`)); assert.ok(!/马上生效/.test(html), html.slice(0, 1500)); assert.match(html, /确认，到那天生效/)

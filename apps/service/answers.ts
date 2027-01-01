@@ -17,7 +17,9 @@ const PATTERNS = Object.entries(MESSAGES).filter(([zh]) => zh.search(HOLE) >= 0)
   const marks = zh.match(HOLE)!, words = zh.split(HOLE).map(escaped)
   return { zh, marks, parts: en.split(HOLE), re: new RegExp(`^${words[0]}${marks.map((m, i) => FORMS[m]! + words[i + 1]).join('')}$`) }
 })
-const inside = (mark: string, s: string): unknown => (mark === '{l}' ? s.split('、').map((x) => own(PARTS, x) ?? x).join(', ') : mark === '{t}' ? telling(s) ?? Object.entries(PARTS).reduce((x, [zh, en]) => (x.endsWith(zh) ? x.slice(0, -zh.length) + en : x), s) : s)
+/** A time as core/util.ts writes it, and nothing else. */
+const CLOCKED = /^(\d{4}-\d\d-\d\d \d\d:\d\d)（北京时间）$/
+const inside = (mark: string, s: string): unknown => (mark === '{l}' ? s.split('、').map((x) => own(PARTS, x) ?? x).join(', ') : mark === '{t}' ? telling(s) ?? Object.entries(PARTS).reduce((x, [zh, en]) => (x.endsWith(zh) ? x.slice(0, -zh.length) + en : x), s) : s.replace(CLOCKED, '$1 (UTC+8)'))
 /** What somebody else says, up to its end. It may be of any length and hold anything, so it is taken as one before the text is cut into sentences. */
 const QUOTES = PATTERNS.filter(({ zh }) => zh.startsWith('作者说明：'))
 /** One text of ours, as it stands in messages.ts or words.ts. */

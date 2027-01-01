@@ -485,11 +485,13 @@ export const UNFINISHED = '内容还不完整，维护人还不能接受。请�
 /** For whoever submitted something that waits for nobody: no one else who looks after it, and no reviewer named. */
 export const NOBODY = '现在还没有人能接受它。请由智能体撤回这一份，指定一位能审核它的人，再共享一次。'
 const submitted = (s: Obj) => ({ submission_id: s['submission_id'], kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString() })
+/** Settled in the conversation by somebody who agreed to that: then no address is put before them. Their own list on the page has it all the same. */
+const noAddress = (ctx: Ctx, s: Obj): boolean => !!s['by_chat'] && !!ctx.connection.chatRulesAt
 const receipt = async (ctx: Ctx, s: Obj) => {
   const alone = await aloneHere(ctx), unfinished = s['flags'].includes('incomplete'), nobody = !alone && !unfinished && !await awaited(ctx, s)
   return { ...submitted(s), status: 'submitted',
     ...(alone ? { notice: `已提交，还没有成为组织版本。${alone}`, ...(unfinished ? { next: UNFINISHED } : {}) } : { notice: nobody ? '已提交，还没有成为组织版本。' : '已提交给审核人，还没有成为组织版本。',
-      next: unfinished ? UNFINISHED : nobody ? NOBODY : `现在等${s['reviewer_id'] ? '指定的检查人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` }) }
+      next: unfinished ? UNFINISHED : nobody ? NOBODY : `现在等${s['reviewer_id'] ? '指定的检查人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。${noAddress(ctx, s) ? '' : `想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}`}` }) }
 }
 
 const BECAME: Record<string, [notice: string, next?: string]> = {
@@ -505,7 +507,7 @@ async function outcome(ctx: Ctx, s: Obj) {
   return { ...submitted(s),
     // A list of operations that a client keeps from before knows no other states, so who confirmed it is a field of its own.
     status: ['confirmed', 'taken_over'].includes(became) ? 'in_use' : became, ...(became === 'confirmed' ? { confirmed_by: 'you' } : became === 'taken_over' ? { confirmed_by: 'maintainer' } : {}), ...(at['ref'] ? { ref: at['ref'] as string } : {}), ...(starts ? { starts } : {}), ...(open && s['reason'] ? { reason: s['reason'] as string } : {}), ...(s['corrected_kind'] ? { corrected_kind: s['corrected_kind'] as Kind } : {}),
-    notice: `${['in_use', 'confirmed', 'taken_over', 'proven'].includes(became) && at['stopped'] ? '这个方法现在已经停用。' : became === 'approved' && at['stopped'] ? '批准过，但现在不能使用。' : notice}${check?.text ?? ''}在这里查看：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}`, ...(then ? { next: then } : {}) }
+    notice: `${['in_use', 'confirmed', 'taken_over', 'proven'].includes(became) && at['stopped'] ? '这个方法现在已经停用。' : became === 'approved' && at['stopped'] ? '批准过，但现在不能使用。' : notice}${check?.text ?? ''}${noAddress(ctx, s) ? '' : `在这里查看：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}`}`, ...(then ? { next: then } : {}) }
 }
 
 export const shareOps: Op[] = [discover, prepare, propose, cancel, commit]

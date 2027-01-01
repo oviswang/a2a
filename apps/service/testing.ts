@@ -15,7 +15,7 @@ import { devJwks, type ServiceConfig } from './config.ts'
 
 export interface Page { status: number; url: string; text: string; headers: Headers }
 export interface Tokens { accessToken: string; refreshToken: string; clientId: string }
-export interface AuthorizeInput { user: string; clientName: string; scope?: string; /** Omit for session mode, or for "no organization" when the scope has no a2a:session. */ singleOrg?: string; /** Agrees to automatic lookup. */ autoLookup?: boolean }
+export interface AuthorizeInput { user: string; clientName: string; scope?: string; /** Omit for session mode, or for "no organization" when the scope has no a2a:session. */ singleOrg?: string; /** Agrees to automatic lookup. */ autoLookup?: boolean; /** Leaves the box ticked that a yes in the conversation is enough. */ chat?: boolean }
 
 let jwks: ServiceConfig['jwks'] | undefined
 
@@ -98,10 +98,10 @@ export function visitors(origin: string, resource = `${origin}/mcp`, extra: Reco
     return new URL(done.url)
   }
   /** Registration, PKCE, sign-in, consent and code exchange, all over HTTP. */
-  const authorize = async ({ user, clientName, scope = 'a2a', singleOrg, autoLookup }: AuthorizeInput): Promise<Tokens> => {
+  const authorize = async ({ user, clientName, scope = 'a2a', singleOrg, autoLookup, chat }: AuthorizeInput): Promise<Tokens> => {
     const redirectUri = 'http://127.0.0.1:33418/callback', clientId = await register(clientName, redirectUri), verifier = randomBytes(32).toString('base64url'), state = randomBytes(8).toString('hex')
     const url = `${origin}/oauth/authorize?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope, state, resource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`
-    const back = await consent(url, user, singleOrg ? `org:${singleOrg}` : scope.split(' ').includes('a2a:session') ? 'session' : 'none', 'approve', autoLookup ? { decision: 'lookup' } : {})
+    const back = await consent(url, user, singleOrg ? `org:${singleOrg}` : scope.split(' ').includes('a2a:session') ? 'session' : 'none', 'approve', { ...(autoLookup ? { decision: 'lookup' } : {}), ...(chat ? { chat: 'yes' } : {}) })
     assert.equal(back.searchParams.get('state'), state)
     const t = await token({ grant_type: 'authorization_code', client_id: clientId, code: back.searchParams.get('code') ?? '', redirect_uri: redirectUri, code_verifier: verifier, resource })
     assert.equal(t.status, 200, JSON.stringify(t.body))

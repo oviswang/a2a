@@ -173,6 +173,8 @@ async function withChat(ctx: Ctx, items: Item[]): Promise<{ items: Item[]; in_ch
   let room = ROOM, n = 0
   const out: Item[] = []
   for (const x of items) {
+    // Answering a colleague takes send_reply and their yes, and what came back is in my_feedback_receipts.
+    if (['request', 'own_request'].includes(x.kind) && ctx.connection.chatRulesAt) { out.push({ ...x, url: '' }); continue }
     const found: Choice[] = n >= may ? [] : x.kind === 'proposal' ? [await startInChat(ctx, x.ref)].filter((c) => c !== null) : x.kind === 'conflict' ? await settleInChat(ctx, x.ref) : []
     if (!found.length) { out.push(x); continue }
     const size = JSON.stringify(found).length, whole = size <= room; if (whole) room -= size

@@ -107,24 +107,25 @@ const CHECKED: Record<Heard, (n: number) => string> = { failed: (n) => `${n} 条
 const HOUR = 3_600_000, QUIET_HOURS = 20
 /** For somebody who was never told anything here: what was decided longer ago is no news. */
 const FIRST_DAYS = DECIDED_DAYS
-/** When they were told last, how many texts of their own ended since without being handed in, how many things they looked after an owner has given to somebody else since, and how many of what they told the A2A.FUN team from here has got an answer: that somebody works on it is none. `between`: a colleague asked something of them, or they of one, at any time. */
-const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed: number; platform: number; between: boolean }> => {
+/** When they were told last, how many texts of their own ended since without being handed in, how many things they looked after an owner has given to somebody else since, and how many of what they told the A2A.FUN team from here has got an answer: that somebody works on it is none. `between`: a colleague asked something of them, or they of one, at any time. `returned`: something that they used was brought back once. */
+const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed: number; platform: number; between: boolean; returned: boolean }> => {
   const r = (await ctx.tx.one(`WITH t AS (SELECT max(told_at) AS at FROM attention_told WHERE org_id=app_org() AND user_id=$1)
-    SELECT t.at, EXISTS (SELECT 1 FROM requests q WHERE q.org_id=app_org() AND $1 IN (q.asker_id, q.to_id)) AS between, (SELECT count(*)::int ${LAPSED} AND c.org_id=app_org() AND (t.at IS NULL OR c.expires_at>t.at)) AS unsent,
+    SELECT t.at, EXISTS (SELECT 1 FROM requests q WHERE q.org_id=app_org() AND $1 IN (q.asker_id, q.to_id)) AS between, EXISTS (SELECT 1 FROM restorations z JOIN uses u ON u.org_id=z.org_id AND u.ref_type='asset' AND u.ref_id=z.asset_id AND u.ref_rev=z.revision AND u.user_id=$1 WHERE z.org_id=app_org()) AS returned, (SELECT count(*)::int ${LAPSED} AND c.org_id=app_org() AND (t.at IS NULL OR c.expires_at>t.at)) AS unsent,
       (SELECT count(DISTINCT l.object_ref)::int FROM audit_log l WHERE l.org_id=app_org() AND l.action='maintainer.assigned' AND l.detail->>'from'=$1 AND l.detail->>'to'<>$1 AND l.actor<>$1 AND l.at>coalesce(t.at, now()-interval '${FIRST_DAYS} days')) AS passed,
       (SELECT count(*)::int FROM platform_reports r CROSS JOIN LATERAL (SELECT e.what, e.at FROM platform_report_events e WHERE e.report_id=r.report_id ORDER BY e.id DESC LIMIT 1) l
         WHERE r.user_id=$1 AND r.from_org=app_org() AND r.withdrawn_at IS NULL AND l.what IN ('more_needed','declined','released') AND l.at>coalesce(t.at, $3::timestamptz-interval '${FIRST_DAYS} days')) AS platform FROM t`, lapsedParams(ctx.user.id, ctx.now)))!
-  return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'], passed: r['passed'], platform: r['platform'], between: r['between'] }
+  return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'], passed: r['passed'], platform: r['platform'], between: r['between'], returned: r['returned'] }
 }
 
-/** Whether a few words in the conversation settle everything that waits for a decision of theirs, so that no address has to be put before them. `said`: what is answered with send_reply. */
-const allInChat = async (ctx: Ctx, said: number, proposals: string[], all: number): Promise<boolean> => {
-  if (said + proposals.length !== all || all > FEW || said && !ctx.connection.chatStepsAt || !await inChatNow(ctx)) return false
-  for (const submission of proposals) if (!await mayStart(ctx, { submission })) return false
-  return true
+/** Whether a few words in the conversation settle something of what waits for a decision of theirs. Then no address is put before them beside other work: once they say so, list_waiting has it, with the address of whatever does take a page. `said`: how many are answered with send_reply. */
+const someInChat = async (ctx: Ctx, said: number, proposals: string[]): Promise<boolean> => {
+  if (!ctx.connection.chatRulesAt) return false
+  if (said) return true
+  if (await inChatNow(ctx)) for (const submission of proposals.slice(0, FEW)) if (await mayStart(ctx, { submission })) return true
+  return false
 }
 /** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. Only what they used and must not use any more is named, because this may be the only time that they hear of it. `named`: what the same answer names elsewhere. `passing`: said beside other work, so what waits for them alone is not said every day. `urgent`: nothing either unless a version they used was stopped, or a colleague asks something of them alone or answered such a thing. `heard`: what is said once, to be noted when it was. */
-async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false, named: Set<string> = new Set()) {
+async function attention(ctx: Ctx, { told, unsent, passed, platform, between, returned }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false, named: Set<string> = new Set()) {
   let stopped = (await stopsToTell(ctx, [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))])).filter((x) => !named.has(x.ref))
   const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), asked = between ? await requestsHere(ctx) : { received: [], sent: [] }
   // What the recurring look told is told. So is what was said here. It is only read where there is something it may have told.
@@ -136,7 +137,7 @@ async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: 
   const uses = stopped.map((x) => x.ref), words = await inWords(ctx, (passing ? stopped : (await notSaid(ctx, stopped, true)).filter((x) => !heardOf(x.key, x.mark))).slice(0, FEW))
   const requests = passing ? asked.received.filter((r) => lastDue(r, ctx.now, look?.get(`request:${r.id}`)) > (told?.getTime() ?? 0)) : asked.received, back = asked.sent.filter((r) => r.news && r.since > since && !heardOf(`own_request:${r.id}`, r.mark))
   // Told to use the newer one in the meantime: the one they used before holds again. Each return once, by its name.
-  const again = (await againNews(ctx)).filter((x) => !named.has(x.ref)).slice(0, FEW)
+  const again = (returned ? await againNews(ctx) : []).filter((x) => !named.has(x.ref)).slice(0, FEW)
   if (urgent && !uses.length && !again.length && !requests.length && !back.length) return undefined
   const follow = await followFor(ctx)
   const waits = await waitingFor(ctx, MOST_APPROVALS, true, asked), { proposals, questions } = waits, fresh = waits.asked.filter((q) => q.replied_at && q.replied_at > since && !(q.status === 'answered' && q.read)); if (fresh.length) look ??= await toldByLook(ctx)
@@ -156,7 +157,7 @@ async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: 
   const decide = [...requests.map((r) => `request/${r.id}`), ...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve, ...settle, ...waits.held.map((x) => x.ref)].map((ref) => `version/${ref}`), ...questions.map((q) => `question/${q.id}`), ...follow.map((f) => `report/${f.issue_id}`)], listed = new Date(ctx.now.getTime() - DECIDED_DAYS * 24 * HOUR)
   // What was decided is no work, so it only leads somewhere when nothing else does, and to the list only while all of it stands there.
   const seen = decide.length || ended > 1 && news.some((r) => r.at <= listed) ? [] : news.map((r) => `proposal/${r.id}`), open = [...decide, ...heard.map((h) => `version/${h.ref}`), ...replies.map((r) => `question/${r.id}`), ...back.map((r) => `request/${r.id}`), ...seen, ...(platform ? [say.length > 1 ? '' : 'platform'] : [])]
-  const page = decide.length && await allInChat(ctx, requests.length + questions.length, proposals.map((p) => p.id), decide.length) ? '想现在处理，本人说一声就行。' : open.length ? `${decide.length ? '可以在这里处理：' : '可以在这里查看：'}${doUrl(ctx.env, open.length === 1 ? open[0] : '')}` : ''
+  const page = decide.length && await someInChat(ctx, requests.length + questions.length, proposals.map((p) => p.id)) ? '想现在处理，本人说一声就行。' : open.length ? `${decide.length ? '可以在这里处理：' : '可以在这里查看：'}${doUrl(ctx.env, open.length === 1 ? open[0] : '')}` : ''
   const said = { ...n, ...more, ...(words.size ? { stopped: [...words.values()] } : {}), ...(again.length ? { holds_again: again.map(({ ref, title, says }) => ({ ref, title, ...(says ? { says } : {}) })) } : {}), refs: [...new Set([...uses.slice(0, FEW), ...again.map((x) => x.ref), ...long.slice(0, FEW).map((x) => x.ref), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...settle.slice(0, FEW), ...waits.held.slice(0, FEW).map((x) => x.ref), ...follow.slice(0, FEW).map((f) => f.issue_id), ...heard.slice(0, FEW).map((h) => h.ref), ...news.slice(0, FEW).map((r) => r.ref), ...questions.slice(0, FEW).map((q) => q.id), ...replies.slice(0, FEW).map((r) => r.id), ...[...requests.slice(0, FEW), ...back.slice(0, FEW)].map((r) => r.id), ...(alone ? stuck.slice(0, FEW) : [])])],
     message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(unsent ? [`有 ${unsent} 份准备好的内容没有提交，已经清除。原因在这里：${ctx.env.appOrigin}/confirm`] : []), ...(ownerless ? [`有 ${ownerless} 项内容没有维护人。可以在这里选择由谁维护：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
   return { said, heard: [...heard, ...again.map(({ ref, word }) => ({ ref, word, named: true })), ...stopped.map((x) => ({ ref: x.ref, word: x.word, named: stopped.length <= FEW || words.has(x.ref) }))] }

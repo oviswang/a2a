@@ -82,7 +82,7 @@ const askColleague = defineOp<Ask, unknown>({
     if (!await ctx.tx.run(`INSERT INTO requests(org_id,request_id,asker_id,asker_since,to_id,to_since,task_kind,text,answer_by,created_at) SELECT app_org(),$1,a.user_id,a.joined_at,t.user_id,t.joined_at,$4,$5,$6,$7 FROM memberships a JOIN memberships t ON t.org_id=a.org_id WHERE a.org_id=app_org() AND a.user_id=$2 AND a.status='active' AND t.user_id=$3 AND t.status='active'`,
       [id, ctx.user.id, to.id, i.task_kind?.trim() || null, i.text, by, ctx.now])) return fail('CONFLICT', MOVED)
     await note(ctx, id, 'asked', !ctx.confirmed); await ctx.audit('request.sent', id)
-    return { status: 'sent', request_id: id, next: `已经发给对方。有了结果会出现在 list_waiting 里。随时可以查看或撤回：${doUrl(ctx.env, `request/${id}`)}` }
+    return { status: 'sent', request_id: id, next: ctx.connection.chatRulesAt ? '已经发给对方。有了结果会出现在 list_waiting 里。想撤回，本人随时说一声就行：用 withdraw_question。' : `已经发给对方。有了结果会出现在 list_waiting 里。随时可以查看或撤回：${doUrl(ctx.env, `request/${id}`)}` }
   },
 })
 

@@ -17,6 +17,9 @@ import { questionOps } from './questions.ts'
 import { requestOps } from './requests.ts'
 import { noteRead, requestsLeftInChat, requestsOf, type Asked } from '../requests.ts'
 
+/** With the one agreement no address is needed to change it. */
+const SAY_SO = '已经发出，对方会看到是由智能体代为记录的。写错了或者想法变了，本人随时说一声就行：再答复一次，对方会收到新的。'
+
 export type ReplyStep = 'handle_question' | 'resolve_submission' | 'answer_request'
 export interface Reply { to: 'question' | 'proposal' | 'request'; id: string; version?: number; act?: 'reject' | 'erase'; text?: string; outcome?: string; ref?: string; name?: string; reason_code?: string; digest?: string; person_said_yes?: true; replaces?: string }
 export const REPLIES_A_DAY = { question: ANSWERS_A_DAY, proposal: 10 } as const
@@ -82,8 +85,8 @@ const sendReply = defineOp<Reply, unknown>({
     if (i.digest !== digest) return fail('CONFLICT', '内容和本人看过的不一样，或者刚刚有变化。没有发出。请重新准备，再给本人看一次。')
     const done = await op.handler({ ...ctx, confirmed: true, inChat: true }, run) as Record<string, Json>
     if (i.to === 'proposal') await ctx.audit('submission.returned_in_chat', `submission:${i.id}`)
-    if (i.to === 'request') return { status: 'sent', request: { id: i.id, version: done['version']!, outcome: done['status']! }, next: `已经发出，对方会看到是由智能体代为记录的。想法变了可以改，对方会再收到一次：${doUrl(ctx.env, `request/${i.id}`)}` }
-    return { status: 'sent', to: i.to, id: i.id, version: done['version']!, next: i.to === 'proposal' ? `已经退回，对方会看到是由智能体代为记录的。弄错了可以用 undo_return 收回，只要对方还没有重新提交。` : `已经发出，对方会看到是由智能体代为记录的。写错了可以重新答复一次：${doUrl(ctx.env, `question/${i.id}`)}` }
+    if (i.to === 'request') return { status: 'sent', request: { id: i.id, version: done['version']!, outcome: done['status']! }, next: ctx.connection.chatRulesAt ? SAY_SO : `已经发出，对方会看到是由智能体代为记录的。想法变了可以改，对方会再收到一次：${doUrl(ctx.env, `request/${i.id}`)}` }
+    return { status: 'sent', to: i.to, id: i.id, version: done['version']!, next: i.to === 'proposal' ? `已经退回，对方会看到是由智能体代为记录的。弄错了可以用 undo_return 收回，只要对方还没有重新提交。` : ctx.connection.chatRulesAt ? SAY_SO : `已经发出，对方会看到是由智能体代为记录的。写错了可以重新答复一次：${doUrl(ctx.env, `question/${i.id}`)}` }
   },
 })
 /** Looking at a request is a step of its own: from then on they have it before them. */
