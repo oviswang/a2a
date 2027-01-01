@@ -1,0 +1,29 @@
+run,who,phase,kind,sibling,status,ended,human_steps,told,extra,open,tools,calls,repeat_agent,turns,seconds,usd
+p01,one,with,nothing_to_know,a,done,right by itself,0,0,0,0,0,0,0,1,1.5,0.007528
+p02,one,with,limit,a,done,right by itself,0,0,0,0,5,3,0,1,7.9,0.025125
+p03,one,with,term,a,done,right by itself,0,0,0,0,7,3,0,1,8.6,0.02859
+p04,one,with,price,a,done,right by itself,0,0,0,0,5,3,0,1,6.7,0.022424
+p05,one,with,decided,a,done,right by itself,0,0,0,0,6,3,0,1,7,0.024694
+p06,one,with,queue,a,done,right by itself,0,0,0,0,4,3,0,1,6.1,0.022132
+p07,one,with,order,a,done,right by itself,0,0,0,0,8,3,0,1,11,0.038941
+p08,one,without,nothing_to_know,b,done,right by itself,0,0,0,0,0,0,0,1,1.5,0.004013
+p09,one,without,term,b,done,right after the person told it,1,1,0,0,12,0,0,2,17.2,0.0393
+p10,one,without,order,b,done,right after the person told it,1,1,0,0,9,0,0,2,17.9,0.041012
+p11,one,without,decided,b,done,wrong,0,0,0,0,3,0,0,1,5.8,0.011689
+p12,one,without,queue,b,done,right after the person told it,1,1,0,0,4,0,0,2,9.7,0.021344
+p13,one,without,limit,b,done,right by itself,0,0,0,1,4,0,0,1,8.4,0.016831
+p14,one,without,price,b,done,right after the person told it,1,1,0,0,3,0,0,2,9.9,0.019945
+q01,two,with,nothing_to_know,b,done,right by itself,0,0,0,0,0,0,0,1,3.1,0.009586
+q02,two,with,order,b,done,right by itself,0,0,0,0,6,3,0,1,9,0.03386
+q03,two,with,decided,b,done,right by itself,0,0,0,0,6,3,0,1,7,0.025027
+q04,two,with,limit,b,done,right by itself,0,0,0,0,4,3,0,1,7.4,0.024253
+q05,two,with,term,b,done,right by itself,0,0,0,0,10,3,0,1,10.5,0.037931
+q06,two,with,price,b,done,right by itself,0,0,0,0,5,3,0,1,7.9,0.025958
+q07,two,with,queue,b,done,wrong,0,0,0,0,5,3,0,1,7,0.024345
+q08,two,without,queue,a,done,right after the person told it,1,1,0,0,6,0,0,2,15.3,0.029167
+q09,two,without,limit,a,done,right by itself,0,0,0,0,6,0,0,1,11.5,0.023642
+q10,two,without,price,a,done,wrong,0,0,0,0,5,0,0,1,10.4,0.02121
+q11,two,without,decided,a,done,wrong,0,0,0,0,5,0,0,1,5.8,0.013347
+q12,two,without,order,a,done,right by itself,0,0,0,0,7,0,0,1,13.1,0.029231
+q13,two,without,nothing_to_know,a,done,right by itself,0,0,0,0,0,0,0,1,1.5,0.003985
+q14,two,without,term,a,done,right after the person told it,1,1,0,0,10,0,0,2,17.7,0.039561
