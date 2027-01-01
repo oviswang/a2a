@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MOST_TERMS, asked, fold, nearest, scores, spellings } from '#domain/assets/rank.ts'
+import { MOST_TERMS, asked, fold, nearest, sameWork, scores, spellings, standsOut, type Called } from '#domain/assets/rank.ts'
 
 const texts = (...said: string[]) => asked(said).terms.map((t) => t.text)
 /** What `query` is worth for each document, as [title, body, search words]; found the way the database does it. */
@@ -54,4 +54,18 @@ test('words that a method carries to be found by never pass one that is called s
     const [carries, called] = rank(said, [['我的方法', '', '字幕时轴校验 | 片尾名单核对 | caption timing check'], ['字幕时轴校验 caption timing check 片尾名单核对', ''], ...others]); assert(called! > carries!, said.join()); assert(carries! > 0)
   }
   const [carries, body] = rank(['字幕时轴校验'], [['我的方法', '', '字幕时轴校验'], ['另一个方法', '字幕时轴校验'], ...others]); assert(carries! > body!, 'but it does pass one that only mentions them')
+})
+
+const call = (kind: string, title = '', ...words: string[]): Called => ({ kinds: [kind], title, words })
+test('a near name leads to the one that is for the same work, however the words are put', () => {
+  for (const [said, one] of [['check_jar_label', call('jar_label_check')], ['jars_labels_checking', call('jar_label_check')], ['approve_loan', call('loan_approval')], ['live_stream_plan', call('livestream_plan')], ['livestream_plan', call('live_stream_plan')], ['检查罐子标签', call('x_y', '罐子标签检查')], ['label_of_the_jar', call('label_jar')], ['etiqueta_de_frasco', call('frasco_etiqueta')], ['ラベル確認', call('x_y', 'ラベルの確認')],
+    ['tin_tag_check', call('jar_label_check', '', 'tin tag')], ['jar_sticker', call('jar_label_check', '', 'jar sticker')]] as [string, Called][]) assert.equal(standsOut(sameWork(said, [call('piano_moving', '搬钢琴'), one])), 1, said)
+  assert.equal(standsOut(sameWork('jar_label_fr', [call('jar_label')], ['fr'])), 0, 'the language was said already'); assert.equal(standsOut(sameWork('jar_label_fr', [call('jar_label')])), -1)
+})
+test('another thing, another way round, a part of a name or a search word alone is not the same work', () => {
+  for (const [said, one] of [['jar_label_size', call('jar_label_colour')], ['jar_label', call('jar_label_check')], ['loan_refusal', call('loan_approval')], ['en_zh_translation', call('zh_en_translation')], ['zh_en_translation', call('translation_en_zh')], ['word_to_pdf', call('pdf_to_word')], ['text_de', call('text_en')], ['social_reply', call('social_comment_reply')],
+    ['cancel_after_shipping', call('cancel_before_shipping')], ['不寄罐子标签', call('x_y', '寄罐子标签')], ['中文转英文', call('x_y', '英文转中文')], ['罐子标签颜色', call('x_y', '罐子标签尺寸')], ['final_check', call('film_cut', '', 'final check')], ['jar', call('jars')], ['cover_title_size', call('cover_title_writing', '', 'cover title', 'picture width')]] as [string, Called][]) assert.equal(standsOut(sameWork(said, [one])), -1, said)
+  // The same words say nothing by themselves once enough kinds of work here end in them.
+  const many = ['jar', 'loan', 'tent', 'song'].flatMap((x) => [call(`${x}_check`), call(`${x}_review`)]); assert.equal(sameWork('review_check', [...many, call('odd_review', '', 'check review')])[8], null)
+  const two = [call('jar_label', ''), call('tin', 'Label the jar')]; assert.equal(standsOut(sameWork('label_jar', two)), -1, 'two that say so'); assert.deepEqual(sameWork('jar_label_size', [...two, call('piano_moving')]), ['near', 'near', null])
 })

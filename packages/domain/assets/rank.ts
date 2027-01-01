@@ -103,6 +103,80 @@ export function closeness(said: string[], of: { name: string; called: string }[]
   for (const words of met) for (const [x] of words) seen.set(x, (seen.get(x) ?? 0) + 1)
   return met.map((words) => words.reduce((sum, [x, part]) => sum + part / seen.get(x)!, 0))
 }
+/** What a method is called: its registered kinds of work, its title and its search words, each a name of its own. */
+export interface Called { kinds: string[]; title: string; words: string[] }
+/** How a method stands to what was asked. `own`: a registered kind or the title says the same work. `same`: a search word does, or several names together. `near`: half of what was asked stands in its names. */
+export type Nearness = 'own' | 'same' | 'near' | null
+/** So many names of kinds have to end in a word, and this part of all that have it, before it counts as one that only says what is done, as check and review do. */
+const ENDS = 3, MOSTLY = 0.75
+/** These only join words, far fewer than GRAMMAR has: not, before and comment are words here. One of two letters at the beginning, at the end or next to a code is a code itself, as in subtitle_de. */
+const JOINS = new Set('a an the of and for in on at by with as our we how y e et und de del der den des du di da do dos das dan la le les el los las un una'.split(' ')), TOWARDS = new Set('to into from'.split(' '))
+interface Name { words: string[]; /** What is written without spaces: 封面尺寸检查. */ runs: string[]; /** What stands on both sides of a word that gives a direction. */ way: string }
+const RUNS = new RegExp(PIECES.map(([r]) => r.source).join('|'), 'gu')
+function nameOf(said: string): Name {
+  const runs: string[] = [], words: string[] = [], way: string[] = [], all = fold(said).replace(RUNS, (run) => { const bare = [...run].filter((c) => !PARTICLES.test(c)).join(''); if (bare) runs.push(bare); return ' ' }).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+  const code = (w: string | undefined) => w === undefined || (w.length === 2 && !JOINS.has(w))
+  for (const [n, w] of all.entries()) { if (TOWARDS.has(w)) { if (n) way.push(`${stem(all[n - 1]!)}>${stem(all[n + 1] ?? '')}`) } else if (!JOINS.has(w) || (w.length === 2 && (code(all[n - 1]) || code(all[n + 1])))) words.push(/^[a-z]{2,3}s$/.test(w) && !/[ius]s$/.test(w) ? w.slice(0, -1) : stem(w)) }      // tags and ads, which are too short for stem()
+  return { words, runs, way: way.join() }
+}
+/** What of `run` is left when `part` is taken out of it, whole or cut once, in either order: 检查封面尺寸 is 封面尺寸检查. Null: it does not stand in there. */
+function without(run: string, part: string): string | null {
+  const at = run.indexOf(part); if (at >= 0) return run.slice(0, at) + run.slice(at + part.length)
+  for (let cut = 2; cut <= part.length - 2; cut++) {
+    const a = part.slice(0, cut), x = run.indexOf(a), left = x < 0 ? '' : `${run.slice(0, x)}\n${run.slice(x + cut)}`, y = left.indexOf(part.slice(cut))
+    if (y >= 0) return (left.slice(0, y) + left.slice(y + part.length - cut)).replace('\n', '')
+  }
+  return null
+}
+/** approve_refund is refund_approval: the word that one name begins with and the other one ends with may have another ending. */
+function turned(words: string[], other: string[]): string[] {
+  const alike = (a: string, b: string): boolean => { let n = 0; while (n < a.length && a[n] === b[n]) n++; return n > 4 && a.length - n <= 3 && b.length - n <= 3 }, last = words.length - 1, [first, end] = [other[0], other.at(-1)]
+  return last < 1 || other.length < 2 ? [...words] : words.map((w, n) => (n === 0 && alike(w, end!) ? end! : n === last && alike(w, first!) ? first! : w))
+}
+/** What the asked name has beyond this one; null where this one does not stand whole in it. Short codes, as of languages and currencies, keep their order, and so do the two sides of a direction: en_zh is not zh_en. */
+function beyond(want: Name, name: Name): string[] | null {
+  if (want.way && name.way && want.way !== name.way) return null
+  const left = turned(want.words, name.words); let runs = want.runs
+  for (let n = 0; n < name.words.length; n++) {
+    const w = name.words[n]!, at = left.indexOf(w); if (at >= 0) { left.splice(at, 1); continue }
+    // Livestream and live stream are one word.
+    const apart = left.findIndex((x, k) => x + left[k + 1] === w); if (apart >= 0) { left.splice(apart, 2); continue }
+    const joined = n + 1 < name.words.length ? left.indexOf(w + name.words[n + 1]!) : -1; if (joined < 0) return null; left.splice(joined, 1); n++
+  }
+  const codes = (x: Name, y: Name) => x.words.filter((w) => w.length <= 3 && y.words.includes(w)).join(); if (codes(want, name) !== codes(name, want)) return null
+  for (const part of name.runs) { const at = runs.findIndex((r) => without(r, part) !== null); if (at < 0) return null; const rest = without(runs[at]!, part)!; runs = runs.toSpliced(at, 1, ...(rest ? [rest] : [])) }
+  return [...left, ...runs]
+}
+/**
+ * Which of these are for the same work as what was asked, by the words of their names alone. Strict on purpose: a wrong one is worse than none. One of its names, of two words or more, has to stand whole in what was asked, and every other
+ * word that was asked in another of its names: so the size of a cover is not its title, and a refusal no approval. No word is taken for another one: what means the same is known from the names it has. A word that ends many kinds of work here
+ * and hardly stands elsewhere only says what is done, and such words alone are no name. Search words alone are for a search: something of what was asked has to stand in a registered kind or the title as well. `known`: what else was said of the work, as its language, which needs not stand in a name.
+ */
+export function sameWork(said: string, of: Called[], known: string[] = []): Nearness[] {
+  const want = nameOf(said), told = new Set(known.flatMap((x) => [fold(x), ...nameOf(x.replace(/[_-]/g, ' ')).words])), pairs = want.runs.flatMap((r) => (r.length < 3 ? [r] : Array.from({ length: r.length - 1 }, (_, n) => r.slice(n, n + 2)))), asks = [...want.words, ...pairs]
+  const ends = new Map<string, [last: number, all: number]>(), count = (x: string, last: boolean) => { const n = ends.get(x) ?? [0, 0]; n[0] += +last; n[1]++; ends.set(x, n) }
+  for (const k of new Set(of.flatMap((m) => m.kinds.map(fold)))) { const { words } = nameOf(k.replace(/[_.-]+/g, ' ')); for (const w of new Set(words)) count(w, w === words.at(-1)) }
+  for (const t of new Set(of.map((m) => fold(m.title)))) for (const r of nameOf(t).runs) if (r.length > 3) count(r.slice(-2), true)
+  const does = (w: string): boolean => { const [last, all] = ends.get(w) ?? [0, 0]; return last >= ENDS && last >= all * MOSTLY }, tells = asks.filter((x) => !does(x))
+  return of.map((m): Nearness => {
+    const text = ` ${fold([...m.kinds, m.title, ...m.words].join(' | ')).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')}`, has = (x: string) => text.includes(/^[a-z0-9]/.test(x) ? ` ${x}` : x)
+    if (!tells.some((x) => has(x.slice(0, 5)))) return null      // most of them: nothing in common that tells anything
+    const names = [...m.kinds, m.title, ...m.words].map((x) => nameOf(x.replace(/[_.-]+/g, ' '))), stands = (x: string, o: Name) => o.words.includes(x) || o.runs.some((r) => r.includes(x)), registered = names.slice(0, m.kinds.length + 1).some((o) => asks.some((x) => stands(x, o))); let same = false
+    for (const [n, name] of names.entries()) {
+      if (name.words.length + name.runs.reduce((sum, r) => sum + Math.floor(r.length / 2), 0) < 2 || (name.words.every(does) && name.runs.every((r) => r.length < 3 && does(r)))) continue
+      const more = beyond(want, name)?.filter((x) => !told.has(x)); if (!more) continue
+      if (!more.length && n <= m.kinds.length) return 'own'
+      if (n > m.kinds.length && !registered) continue
+      same ||= more.every((x) => x.length > 1 && names.some((o, k) => k !== n && stands(x, o)))
+    }
+    return same ? 'same' : tells.some(has) && asks.filter(has).length * 2 >= asks.length ? 'near' : null
+  })
+}
+/** The only one that stands out as being for the same work, or -1: what a registered kind or a title says goes before what search words say, and two alike are none. */
+export function standsOut(near: Nearness[]): number {
+  const at = (what: Nearness) => near.flatMap((x, n) => (x === what ? [n] : [])), own = at('own'), best = own.length ? own : at('same')
+  return best.length === 1 ? best[0]! : -1
+}
 /** What part of the words of the longer of two texts both have. Strict on purpose: whoever is told that two are alike has to go and look. */
 export function shared(a: string, b: string): number {
   const wordsOf = (s: string) => new Set(asked([s]).terms.filter((t) => t.weight === 1).map((t) => t.text)), [x, y] = [wordsOf(a), wordsOf(b)]
