@@ -32,7 +32,7 @@ test('what a tool does to what was there is said for every operation that writes
   assert.equal(box.short.find((t) => t.name === 'run_change_tool')!.annotations!.destructiveHint, true, 'it may run any of them')
 })
 test('the everyday list carries no output schemas, and what it leaves out is found or named', () => {
-  assert.deepEqual([box.short.length, box.short.some((t) => t.outputSchema)], [19, false]); assert.ok(box.short.some((t) => t.name === 'list_waiting'), 'what waits is asked for in plain words, so no search stands before it')
+  assert.deepEqual([box.short.length, box.short.some((t) => t.outputSchema)], [16, false]); assert.ok(box.short.some((t) => t.name === 'list_waiting'), 'what waits is asked for in plain words, so no search stands before it')
   const all = find(), named = [...box.short.map((t) => t.name), ...all.others.map((o: any) => o.name), ...all.done_by_the_person.tools, ...all.not_on_this_connection.tools]
   assert.deepEqual(all.matches, [])
   assert.deepEqual(box.full.map((t) => t.name).filter((n) => !named.includes(n)), [])
@@ -41,7 +41,7 @@ test('the everyday list carries no output schemas, and what it leaves out is fou
   assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'request_org_closure', 'cancel_org_closure', 'resolve_submission', 'manage_license', 'grant_access', 'list_access', 'revoke_access', 'record_review', 'approve_version', 'set_default', 'quarantine_default', 'request_export', 'export_status', 'list_exports', 'handle_question', 'answer_request'] })
   // With the one agreement a yes in the conversation does for these two, so they can be run here. Without it their refusal brings the page.
   for (const n of ['start_use', 'resolve_conflict']) { const [m] = find(n).matches; assert.equal(m.run_with, 'run_change_tool'); assert.ok(m.input_schema.properties.person_said_yes); assert.match(m.description, /yes_in_chat: nothing is done yet/); assert.equal(m.where, undefined) }
-  assert.ok(all.others.every((o: any) => o.title)); assert.ok(JSON.stringify(all).length < 5400)
+  assert.ok(all.others.every((o: any) => o.title)); assert.ok(JSON.stringify(all).length < 5700)
 })
 test('the everyday list shows the same inputs, shorter: only what tells a model nothing is left out, and what only a Companion can fill in', () => {
   const noise = (x: any): any => JSON.parse(JSON.stringify(x, (k, v) => ((k === 'minLength' && v === 1) || (k === 'required' && !v.length) ? undefined : v)))

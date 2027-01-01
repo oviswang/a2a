@@ -6,6 +6,6 @@ description: 把本人选中的一段经验、纠错或反例整理好，先在�
 3. If they already said to share it, go on to 4 without another question: they read the exact content and decide when it is about to leave. Otherwise show the preview and offer three choices: keep it on this machine, share it with the selected organization, or stop.
    - Keep it: call `companion_keep_local`. Stop: do nothing. Neither tells anyone.
    - Share: if no organization is selected, ask which one and use the `space` skill first.
-4. Call `prepare_share` with the same content. The person is asked once to let exactly that content leave. Checking for duplicates with `discover_candidates` is a separate choice; ask before using it.
-5. Show `confirm_url` and wait. Only the person can approve there. Then call `commit_share` with the `intent_id`.
-6. Say what happened: a proposal was submitted. It is not published, reviewed or accepted yet.
+4. Call `prepare_share` with the same content; on a change, what you leave out stays as it is. The person is asked once to let exactly that content leave. Checking for duplicates with `discover_candidates` is a separate choice; ask before using it.
+5. On `yes_in_chat` do as `next` says, without a page. Otherwise show `confirm_url` and wait. Only the person can approve there. Then call `commit_share` with the `intent_id`.
+6. Say what the receipt says: it is in force for colleagues, or it waits for whoever looks after it.
