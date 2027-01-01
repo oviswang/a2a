@@ -175,18 +175,18 @@ bash scripts/check-limits.sh
 - 连接新的智能体时，授权页上有一个已经勾好的选项，写明包括什么、不包括什么。去掉勾就什么都不记。没有选组织时不显示，也不记录。同一个智能体重新连接时会重新问，以这次为准。
 - 开启和关闭都记在组织的操作记录里（`connection.chat_on`、`connection.chat_off`）。
 
-回退到旧版：不用退结构，旧版不认识这一列，价格和规定照旧在网页上确认。回退期间本人在旧版页面上关闭过的，新版不知道。所以**再升级时，新版开始服务以前**，用 `psql "$MIGRATE_DATABASE_URL"` 执行：
+回退到旧版：不用退结构，旧版不认识这一列，价格和规定照旧在网页上确认。回退期间本人在旧版页面上只看得到“留下方法”和“答复”两样；关闭过的，新版不知道另外两样（问同事、价格和规定）也该关闭。所以**再升级时，新版开始服务以前**，用 `psql "$MIGRATE_DATABASE_URL"` 执行：
 
 ```sql
--- forget the agreement on rules where somebody switched off any part of it meanwhile
+-- forget the agreement on rules and on asking colleagues where somebody switched off any part of it meanwhile
 BEGIN;
 ALTER TABLE connections NO FORCE ROW LEVEL SECURITY;
-UPDATE connections SET chat_rules_at=NULL WHERE chat_rules_at IS NOT NULL AND (chat_yes_at IS NULL OR chat_steps_at IS NULL OR chat_asks_at IS NULL OR greatest(chat_yes_at, chat_steps_at, chat_asks_at)>chat_rules_at);
+UPDATE connections SET chat_rules_at=NULL, chat_asks_at=NULL WHERE chat_rules_at IS NOT NULL AND (chat_yes_at IS NULL OR chat_steps_at IS NULL OR chat_asks_at IS NULL OR greatest(chat_yes_at, chat_steps_at, chat_asks_at)>chat_rules_at);
 ALTER TABLE connections FORCE ROW LEVEL SECURITY;
 COMMIT;
 ```
 
-`UPDATE` 后面的数字是有几个连接，0 表示没有。这些连接的价格和规定回到网页上确认，本人可以重新同意。
+`UPDATE` 后面的数字是有几个连接，0 表示没有。这些连接的价格、规定和同事之间的请求回到网页上确认，本人可以重新同意。
 
 ### 9.15 方法因为有错被停用或替换以后，以前的工作逐条看
 
