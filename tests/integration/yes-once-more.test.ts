@@ -301,8 +301,8 @@ test('when it can be used is said in English as well where two things stand in t
   await alone(); const q = fact(), about = (m: string): Obj => ({ ...q['applicability'], markets: [m] }), two: string[] = []; for (const m of ['SG', 'MY']) two.push(await rule({ ...q, applicability: about(m) }, `${m} 一口价`, 'ann'))
   const took = await takenIn({ ...q, title: `统一价${made()}`, details: { statement: '都是 70 元', source_basis: 'own_word' } }), x = await ask(ann, 'resolve_conflict', { issue_ids: [took.conflicts[0]!.issue_ids[0]], keep_ref: took.ref, approval_first: true })
   assert.deepEqual([...x['preview']['什么时候能用'].matchAll(/也处理好以后|还要先检查和批准/g)].length, 2); assert.match(JSON.stringify(answer(x as never)), /once that is settled too\. The one that stays still needs its check and approval\./)
-  // One that a colleague doubted, kept against one of two: also in the list of what waits.
-  await alone(); const r = fact('加急费 90 元'), held = (await keep(ann, r))['ref'], u = await use(kim, held); await kim.call('give_feedback', { use_id: u['use_id'], outcome: 'wrong', note: '不对' })
+  // One that a colleague doubted, kept against one of two: also in the list of what waits. Only so much of what would change stands in one answer, so what earlier tests left open must not take its room.
+  await alone(); await w.sql(`UPDATE issues SET status='closed' WHERE issue_type='conflict' AND status<>'closed'`); const r = fact('加急费 90 元'), held = (await keep(ann, r))['ref'], u = await use(kim, held); await kim.call('give_feedback', { use_id: u['use_id'], outcome: 'wrong', note: '不对' })
   for (const m of ['SG', 'MY']) await takenIn({ ...r, title: `${m}${made()}`, applicability: { ...r['applicability'], markets: [m] }, details: { statement: `${m} 一口价`, source_basis: 'own_word' } })
   const all = await ann.call('list_waiting', { limit: 50 }); assert.match(JSON.stringify(all), /也处理好以后，才能用。有同事说/); assert.match(JSON.stringify(answer(all as never)), /once that is settled too\. A colleague said that this method is wrong/)
 })
