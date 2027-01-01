@@ -178,7 +178,16 @@ bash scripts/check-limits.sh
 - 所有这些合在一起，每人每天最多 10 次，超过以后改在网页上确认。版本页的历史写明是在对话里同意的。
 - 用回以前的一版以后，只有中间被告知要用新版的人、或者读过新版的人会听到一次“以前那一版又有效了”。
 
-回退到旧版：不用退结构，旧版不认识这一列和这张表，价格和规定照旧在网页上确认，已经办好的决定不变。还没有提交的预览也不用处理，旧版会请本人在网页上确认。表里有记录时，`down` 会拒绝执行，因为删掉以后就看不出哪些决定是在对话里同意的。回退期间本人在旧版页面上关闭过的，新版不知道。所以**再升级时，新版开始服务以前**，用 `psql "$MIGRATE_DATABASE_URL"` 执行：
+回退到旧版：不用退结构，旧版不认识这一列和这张表，价格和规定照旧在网页上确认，已经办好的决定不变。还没有提交的预览，旧版会请本人在网页上确认。只有一种旧版办不对：内容用回过以前的一版，现在又要更新。所以旧版运行以后，用 `psql "$MIGRATE_DATABASE_URL"` 执行下面第一段，结束这种预览，重新准备就行。一起退回 `8d46f07` 时，还要执行 9.15 的那一段。表里有记录时，`down` 会拒绝执行，因为删掉以后就看不出哪些决定是在对话里同意的。回退期间本人在旧版页面上关闭过的，新版不知道。所以**再升级时，新版开始服务以前**，执行下面第二段。
+
+```sql
+-- end previews of an update to something that was taken back to an earlier version
+BEGIN;
+ALTER TABLE confirmations NO FORCE ROW LEVEL SECURITY;
+UPDATE confirmations SET status='cancelled', consumed_at=now(), payload=NULL, preview=NULL WHERE status IN ('pending','confirmed') AND action='commit_share' AND (payload->'stops_base'->'of' IS NOT NULL OR payload->'content'->'stops_base'->'of' IS NOT NULL);
+ALTER TABLE confirmations FORCE ROW LEVEL SECURITY;
+COMMIT;
+```
 
 ```sql
 -- forget the agreement on rules where somebody switched off any part of it meanwhile
@@ -189,7 +198,7 @@ ALTER TABLE connections FORCE ROW LEVEL SECURITY;
 COMMIT;
 ```
 
-`UPDATE` 后面的数字是有几个连接，0 表示没有。这些连接的价格和规定回到网页上确认，本人可以重新同意。
+第二段 `UPDATE` 后面的数字是有几个连接，0 表示没有。这些连接的价格和规定回到网页上确认，本人可以重新同意。
 
 ### 9.15 方法因为有错被停用或替换以后，以前的工作逐条看
 

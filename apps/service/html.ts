@@ -180,9 +180,9 @@ export function forPage(action: string, preview: Record<string, unknown> | null,
   return preview
 }
 
-/** A preview as an agent gets it: our words and names of fields in English, codes and everything a person wrote as they are. `label` knows the words that stand alone. */
 /** A time that our texts already hold, for a page in another language. */
 export const onClock = (s: string, tag: Tag): string => s.replace('（北京时间）', pick(tag, '（北京时间）', ' (UTC+8)'))
+/** A preview as an agent gets it: our words and names of fields in English, codes and everything a person wrote as they are. `label` knows the words that stand alone. */
 export function ourPreview(v: unknown, label: (s: string) => string, key = '', whose: Whose = 'ours'): unknown {
   if (Array.isArray(v)) return v.map((x) => ourPreview(x, label, key, whose))
   if (typeof v === 'string') return whose === 'theirs' ? v : key === 'action' ? (v === LATER ? label(v) : v) : ['rights', 'license', '许可名称'].includes(key) ? label(v) : whose !== 'ours' ? v : ['环境', '适用环境'].includes(key) ? sayEnvironment(v) : OURS.has(key) ? say(v) : v
