@@ -1,10 +1,11 @@
 /** What may not stand in a table or long text, and what has to be told before it is kept. All names, numbers and passwords are made up. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkTable, checkText, contactsIn, contactsInText } from '#domain/assets/table-checks.ts'
+import { checkTable, checkText, contactsIn, contactsInText, namesPassword } from '#domain/assets/table-checks.ts'
 import { readTable, writeTable } from '#domain/assets/table.ts'
 
 const table = (csv: string) => { const t = readTable(csv); assert.ok('head' in t, csv); return t }
+const wide = (row: string) => `项目,说明,内容,备注,更多,其他\n${row}${','.repeat(6 - row.split(',').length)}`
 const rules = (csv: string) => { const t = table(csv); return checkTable(t, writeTable(t)) }
 
 test('a password in the cell beside its name, or under its heading, is found, and named by row and column only', () => {
@@ -60,3 +61,19 @@ test('barcodes, order numbers, days, prices and sizes are none', () => {
   assert.equal(contactsInText('小满 138 0013 8000\n开门 08:30，2027-01-02 起\nmei@example.com\n'), 2)
 })
 test('a table of the largest size is checked in no time', () => { const t = table('号,品名,说明\n' + Array.from({ length: 300 }, (_, i) => `P${i},杯子 ${i},说明第 ${i} 条，整箱起订`).join('\n')), at = performance.now(); assert.deepEqual(checkTable(t, writeTable(t)), []); assert.equal(contactsIn(t), 0); assert.ok(performance.now() - at < 1500, `${performance.now() - at} ms`) })
+test('a password further on in the row, or behind its name in one cell or line, is found', () => {
+  for (const row of ['Wi-Fi 密码,客人用,Mugo2027!', 'Wi-Fi password,for guests,ground floor,Mugo2027!', 'WLAN-Passwort,Gäste,Sonne$2027', '门禁码,后门,ab7#kd29!']) assert.deepEqual(rules(wide(row)).map((f) => [f.rule, f.row]), [['credential_assignment', 1]], row)
+  for (const cell of ['密码 Mugo2027!', '密码Mugo2027!', 'Wi-Fi 密码是 mugo2027', 'Wi-Fi password is harbor77', 'Wi-Fi password: harbor77', 'Wi-Fi password Mugo2027!', 'WLAN-Passwort sonne2027', 'mot de passe soleil2027', '报警密码 4711', 'Wi-Fi 密码 12345678', 'Alarm code 90210#', 'Kata sandi kopi2027', 'パスワードは haru2027', 'Пароль Mugo2027!', 'password (guests) Mugo2027!'])
+    { assert.deepEqual(rules(`店,内容\n东店,${cell}`), [{ rule: 'credential_assignment', row: 1, column: 2 }], cell); assert.deepEqual(checkText(`# 开店\n\n${cell}\n`).map((f) => [f.rule, f.row]), [['credential_assignment', 3]], cell) }
+  assert.deepEqual(checkText('客人来了，告诉他 Wi-Fi 密码 Mugo2027!，再倒茶。\n').map((f) => f.row), [1])
+  assert.ok(namesPassword('Wi-Fi 密码 Mugo2027!', '给客人')); assert.ok(namesPassword('开店手册', '开门用，密码是 mugo2027')); assert.ok(namesPassword('Wi-Fi 密码', 'Mugo2027!'))
+})
+test('ordinary tables, handbooks and goods that only speak of passwords, codes and locks go on passing', () => {
+  for (const row of ['密码锁,黑色,DL-2200,128', '指纹密码锁 KL500b,银色,12 件,899', 'Passcode door lock,brushed,KL500b,120', 'Keypad lock,DL-2200,black,89.90', 'Code lock 4-digit,brass,40 mm,12', 'PIN pad lock,A12-77b,8 pcs,35', 'Password notebook A5,blue,NB2027,4.50', '密码本 A6,粉色,MB2027x,9.9', 'Pin header 2x20,2.54 mm,PH2540g,0.35', 'Pin 1204,GND,black,1', 'Zahlenschloss,40 mm,ZS2040m,12', 'Serrure à code,noire,SC2200b,89', 'Cerradura con contraseña,negra,CC2200b,79', 'Кодовый замок,чёрный,KZ2200b,990', '保险箱 带密码,灰色,35x25x25,1', 'USB key 64GB,USB3.0,black,9.90',
+    '密码规则,至少 12 位,含数字,每 90 天换', 'Password policy,12 characters,one symbol (!),every 90 days', '后台密码,问店长,手册第 3 页,2027-01-02', 'Wi-Fi password,ask reception,Floor 2,Room 201', '忘记密码,找阿峰,分机 2207,9:00-18:00', 'Wi-Fi 密码,前台卡片上,每月 1 日换,店长', 'Passwort,beim Chef fragen,Raum 12,ab 8:30', 'Mot de passe,demander à Anne,poste 2207,lundi', 'Şifre,müdüre sorun,Oda 12,09:00', 'Login,admin,https://example.com/in?x=1,mei', 'Password reset,https://example.com/reset?id=A12b,IT,2 h', 'Product code,AB-1207,blue,12', 'Passwort Office365,Anna,2 Jahre', 'Passcode iPhone15,IT desk,10 min', 'Security label,SL2027x,100 pcs,5%', 'Promo code,SPRING27,10% off,2027-03-01',
+    '木火车,J014-3,68 元/件,整箱 12 件 9.5 折', 'M8x40 bolt,A2-70,DIN933,0.12', 'Shampoo 300ml,pH5.5,C&A mix,6.90', 'Cable USB-C 2m,CB200w,100W,12.90', '杯子 350ml,CUP350b,白/蓝,15', 'Filtre à eau,FE2200b,1 pièce,35'])
+    assert.deepEqual(rules(wide(row)), [], row)
+  for (const text of ['# 换密码\n\n每 90 天换一次密码。新密码至少 12 位，要有数字和符号，例如一句话的首字母加年份。\n\n忘了密码，打分机 2207。\n', '# Passwords\n\nChange your password every 90 days. A password needs 12 characters or more and one of !, $ or %.\n\nNever write a password on paper. Forgot your password? Call 62881234.\n', '# Passwörter\n\nDas Passwort wird alle 90 Tage geändert. Es hat mindestens 12 Zeichen.\n', '# Mot de passe\n\nChangez votre mot de passe tous les 90 jours. Ne le donnez à personne.\n', '# パスワード\n\nパスワードは 90 日ごとに変更します。12 文字以上にしてください。\n', '# Пароль\n\nМеняйте пароль каждые 90 дней. Не короче 12 символов.\n', '# 安装密码锁\n\n把密码锁 DL-2200 装在离地 1100 mm 处，用 M8x40 螺丝。默认状态下按 # 键开机。\n', '# Door lock\n\nThe password lock KL500b runs on 4 AA batteries. Hold * for 5 seconds to set a password.\n', '# 开店\n\n1. 8:30 开门，门禁码找店长要。\n2. 打开后台，密码 90 天一换。\n3. 网络密码贴在 2 号柜。\n', '# Lễ tân\n\nĐổi mật khẩu mỗi 90 ngày. Mật khẩu tối thiểu 12 ký tự.\n', '# Recepción\n\nLa contraseña se cambia cada 90 días. La contraseña es personal.\n', '# Access\n\nThe access code is changed by the owner on day 1. The password is hashed with SHA-256.\n'])
+    assert.deepEqual(checkText(text), [], text)
+  for (const [title, about] of [['密码锁价目表 2027', '报价时查单价'], ['Wi-Fi 安装手册', '换路由器时照着做'], ['Password policy', 'How passwords are chosen, 2027'], ['Door locks DL-2200', 'Fitting, 4 steps'], ['门锁型号对照', '密码锁和指纹锁，找配件用'], ['Passwortregeln', 'für neue Kollegen, Stand 2027']] as const) assert.equal(namesPassword(title, about), false, title)
+})

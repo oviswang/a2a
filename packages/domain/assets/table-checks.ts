@@ -26,9 +26,12 @@ const WORDS: Record<What, [RegExp, RegExp]> = {
 const both = (r: RegExp): string => `${r.source}|${r.source.normalize('NFD')}`
 const NAMED = Object.entries(WORDS).map(([what, [inside, alone]]) => [what as What, new RegExp(`${both(inside)}|(?<![\\p{L}\\p{M}\\p{N}])(?:${both(alone)})(?![\\p{L}\\p{M}])`, 'iu')] as const)
 /** About such a thing, and not one: its rules, its length, how to change it, whether there is one, and goods that have one. */
-const ABOUT = new RegExp(`${/密码[锁箱本器]|密碼[鎖箱本器]|规则|規則|政策|要求|长度|長度|位数|重置|重设|修改|更改|更换|找回|忘记|是否|负责|保管|有效|类型|方式|流程|制度|日期|ルール|規定|変更|再設定|有無|長さ|担当|규칙|정책|변경|재설정|길이|여부|นโยบาย|เปลี่ยน|รีเซ็ต|ความยาว/.source}|(?<![\\p{L}\\p{M}])(?:${/polic|rules?|length|reset|chang|forgot|lost|requir|needed|holder|owner|expir|format|type|date|day|grade|band|screen|page|url|pol[íi]tic|regla|regra|longitud|cambi|olvid|restablec|requ|politique|r[èe]gle|longueur|oubli|r[ée]initialis|alter|esquec|comprimento|richtlinie|regel|l[äa]nge|änder|vergess|zurücksetz|lunghezza|dimentic|reimpost|zasad|zmian|długo|kural|değişti|sıfırla|uzunlu|политик|правил|смен|сброс|длин|سياسة|تغيير|طول|پالیسی|تبدیل|नीति|बदल|রিসেট|পরিবর্তন|নীতি|aturan|kebijakan|ganti|ubah|panjang|dasar|tukar|quy định|đổi|độ dài/.source})`, 'iu')
+const ABOUT = new RegExp(`${/规则|規則|政策|要求|长度|長度|位数|重置|重设|修改|更改|更换|找回|忘记|是否|负责|保管|有效|类型|方式|流程|制度|日期|ルール|規定|変更|再設定|有無|長さ|担当|규칙|정책|변경|재설정|길이|여부|นโยบาย|เปลี่ยน|รีเซ็ต|ความยาว/.source}|(?<![\\p{L}\\p{M}])(?:${/polic|rules?|length|reset|chang|forgot|lost|requir|needed|holder|owner|expir|format|type|date|day|grade|band|screen|page|url|pol[íi]tic|regla|regra|longitud|cambi|olvid|restablec|requ|politique|r[èe]gle|longueur|oubli|r[ée]initialis|alter|esquec|comprimento|richtlinie|regel|l[äa]nge|änder|vergess|zurücksetz|lunghezza|dimentic|reimpost|zasad|zmian|długo|kural|değişti|sıfırla|uzunlu|политик|правил|смен|сброс|длин|سياسة|تغيير|طول|پالیسی|تبدیل|नीति|बदल|রিসেট|পরিবর্তন|নীতি|aturan|kebijakan|ganti|ubah|panjang|dasar|tukar|quy định|đổi|độ dài/.source})`, 'iu')
+/** Goods that are only called after it, whatever stands beside them: a number of a lock is none of its codes. */
+const GOODS_OF_IT = /密码[锁箱本器]|密碼[鎖箱本器]|(?<!\p{L})(?:code|password|passcode|pin|keypad) (?:\p{L}+ )?(?:locks?|safes?|box(?:es)?|notebooks?)(?!\p{L})|zahlenschloss|codeschloss|(?:serrure|coffre) à code|cerradura (?:de|con) (?:contraseña|código)|кодов\p{L}+ зам\p{L}+/giu
 /** What a short name of something, as a heading or the cell before the value, names. `about`: only how to change it, its rules and the like. In small letters dni are days, in Polish. */
-function named(s: string): { what: What; about: boolean } | undefined {
+function named(said: string): { what: What; about: boolean } | undefined {
+  const s = said.replace(GOODS_OF_IT, ' ')
   const what = s.length > 48 || /[。！？；;]|[!?] |\p{L}{4}\. /u.test(s) ? undefined : /\bDNI\b/.test(s) ? 'id_number' : NAMED.find(([, re]) => re.test(s))?.[0]; return what && { what, about: ABOUT.test(s) }
 }
 /** As it is, and before that without a remark in brackets: "password (changed monthly)" is one all the same. */
@@ -54,18 +57,31 @@ const pair = (name: string, cell: string, head = false): string | undefined => (
   const n = named(s), known = (): boolean => !head && rulesOf(cell, s).includes('credential_assignment')
   return n && !n.about && (n.what === 'password' || n.what === 'login') ? value(cell, n.what) || known() : value(cell) && (n?.what === 'password' || known())
 }) ? 'credential_assignment' : undefined)
+/** Hardly anything else: letters, a digit and a sign between them or behind. */
+const strange = (x: string): boolean => x.length >= 6 && /[A-Za-z]/.test(x) && /\d/.test(x) && /[!$%&*@^~+=]/.test(x)
+const IS = /is|ist|est|es|è|é|为|為|是|は|:|=/, WITHIN = new RegExp(`(?:${both(WORDS.password[0])}|(?<![\\p{L}\\p{M}\\p{N}])(?:${both(WORDS.password[1])})(?![\\p{L}\\p{M}]))(?: *\\([^)]*\\))?[\\s"'“”*_]*(${IS.source})?[\\s"'“”*_]*(?<![A-Za-z0-9])([!-~]{4,})`, 'giu')
+/**
+ * A name and a password right behind it, in one cell or line. Within a sentence it has to look like nothing else, or the sentence says that this is it. Where the two are all there is, a word with digits or a number is enough, as in two cells;
+ * but no code in capitals or with hyphens, no "12characters", no name of a program and no pin of a plug.
+ */
+const within = (said: string): boolean => { const line = said.normalize('NFKC').replace(ADDRESS, ' ').trim(); return [...line.matchAll(WITHIN)].some((m) => {
+  const x = m[2]!.replace(/[.,;)"'\]]+$/, ''), before = line.slice(0, m.index), whole = before.length <= 24 && m.index + m[0].length === line.length, word = /^(?!\d{1,2}[a-z]+$|(?:office|windows|iphone|android|sha)\d)(?=(?:.*\d){2})[A-Za-z0-9]{8,}$/i.test(x) && /[a-z]/.test(x)
+  return strange(x) || word && (!!m[1] || whole) || whole && /^\d{4,8}#?$/.test(x) && !/^pins?\b/i.test(m[0]) && !ABOUT.test(before)
+}) }
+/** What may not stand in the title or in what it is for: everybody sees both before anything is read. */
+export const namesPassword = (title: string, about: string): boolean => [title, about, `${title} ${about}`].some(within)
 /** The whole as it will be, and each cell. */
 export function checkTable(t: Pick<Table, 'head' | 'rows'>, body: string): Found[] {
   const out: Found[] = [], seen = new Map<string, string[]>(), add = (rule: string, row: number, column?: number): void => { if (!out.some((f) => f.rule === rule && f.row === row && f.column === column)) out.push({ rule, row, ...(column ? { column } : {}) }) }
   const heads = t.head.map(names), pins = /^pins?(?: ?(?:no\.?|number|#))?$/i.test(t.head[0]!.trim())      // those of a plug, by which its rows are named
   for (const [r, cells] of [t.head, ...t.rows].entries()) {
-    let before = ''
+    let before = '', called = false      // whether the row names a password before this cell
     for (const [c, x] of cells.entries()) {
       if (!x) continue
-      const own = seen.get(x) ?? rulesOf(x); seen.set(x, own); for (const rule of own) add(rule, r, c + 1)
-      const beside = pair(before, x, !r) ?? (r && (c || !pins) ? pair(t.head[c]!, x) : undefined); if (beside) add(beside, r, c + 1)
+      const own = seen.get(x) ?? [...rulesOf(x), ...(within(x) ? ['credential_assignment'] : [])]; seen.set(x, own); for (const rule of own) add(rule, r, c + 1)
+      const beside = pair(before, x, !r) ?? (r && (c || !pins) ? pair(t.head[c]!, x) : undefined) ?? (called && x.split(/\s+/).some(strange) && !/[!-~]+@[!-~]+\./.test(x) ? 'credential_assignment' : undefined); if (beside) add(beside, r, c + 1)
       const over = heads[c]; if (r && over && over !== 'password' && over !== 'login') add(over, 0, c + 1)
-      before = x
+      before = x; called ||= names(x) === 'password'
     }
   }
   if (!out.length) for (const rule of rulesOf(body)) add(rule, 0)
@@ -73,11 +89,11 @@ export function checkTable(t: Pick<Table, 'head' | 'rows'>, body: string): Found
 }
 const isRow = (l: string): boolean => /^\s*\|.*\|\s*$/.test(l)
 export function checkText(body: string): Found[] {
-  const lines = body.split('\n'), out: Found[] = []
+  const lines = body.split('\n'), out: Found[] = [], add = (row: number): void => { if (!out.some((f) => f.row === row)) out.push({ rule: 'credential_assignment', row }) }
   for (let i = 0; i < lines.length; i++) {
     if (isRow(lines[i]!)) { const from = i; while (i + 1 < lines.length && isRow(lines[i + 1]!)) i++; const t = readTable(lines.slice(from, i + 1).join('\n')); if ('head' in t) out.push(...checkTable(t, '').map((f) => ({ rule: f.rule, row: from + 1 + (f.row ? f.row + 1 : 0) }))); continue }
     const next = lines.slice(i + 1, i + 3).findIndex((l) => l.trim()), at = i + 1 + next, strip = (s: string): string => s.replace(/^[#>*\s-]+/, ''), cut = /^(.{1,48}?)[:：=]\s*(.+)$/.exec(strip(lines[i]!))
-    if (cut && pair(cut[1]!, cut[2]!)) out.push({ rule: 'credential_assignment', row: i + 1 }); else if (next >= 0 && pair(lines[i]!, strip(lines[at]!))) out.push({ rule: 'credential_assignment', row: at + 1 })
+    if (cut && pair(cut[1]!, cut[2]!) || within(lines[i]!)) add(i + 1); else if (next >= 0 && pair(lines[i]!, strip(lines[at]!))) add(at + 1)
   }
   for (const rule of rulesOf(body)) if (!out.some((f) => f.rule === rule)) { const n = lines.findIndex((l) => rulesOf(l).includes(rule)); out.push({ rule, row: n + 1 }) }
   return out
