@@ -329,7 +329,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
           await ctx.audit(op.name, null)
         }
       }
-      await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(op.nothingDone?.includes(String((out as Record<string, unknown> | null)?.['status'])) ? ANEW : forReplay(out))])
+      await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(op.nothingDone?.includes(String((out as Record<string, unknown> | null)?.['status'])) ? ANEW : forReplay(out, op.notKept))])
       await stillAllowed(ctx)
       if (ctx.org) await countStored(env, tx, ctx.org.id)
       return JSON.parse(JSON.stringify(out ?? null))
@@ -353,9 +353,9 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
 const PENDING: ReadonlySet<unknown> = new Set(['confirmation_required', 'yes_in_chat'])
 /** Kept instead of an answer after which nothing had happened, see `nothingDone`: whoever repeats that call has it done anew. */
 const ANEW = { again: 'nothing_done', nothing_done: true } as const
-function forReplay(out: unknown): unknown {
+function forReplay(out: unknown, notKept: readonly string[] = []): unknown {
   const o = out as Record<string, unknown> | null | undefined
-  if (!PENDING.has(o?.['status'])) return o ?? null
+  if (!PENDING.has(o?.['status'])) return o && notKept.length ? Object.fromEntries(Object.entries(o).filter(([k]) => !notKept.includes(k))) : o ?? null
   const left = o!['agreed_not_submitted'] as Placed['left'] | undefined
   return { ...o!, preview: null, ...(left ? { agreed_not_submitted: left.map((x) => ({ ...x, title: null })) } : {}) }
 }

@@ -64,6 +64,11 @@ test('configuration: time limits and who may create organizations are set by the
   assert.equal(loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).orgCreation, 'open')                  // only on a developer's own machine
 })
 
+test('configuration: whole tables and long texts can be kept only where it says on', async () => {
+  const of = (KEEP_DOCUMENTS?: string) => envFrom(loadConfig({ ...PROD, ...(KEEP_DOCUMENTS === undefined ? {} : { KEEP_DOCUMENTS }) }), w.env.db).keepDocuments
+  assert.deepEqual([of(), of(''), of('off'), of('on')], [false, false, false, true]); assert.throws(() => of('true'), /- KEEP_DOCUMENTS must be on or off/); assert.match(await readFile('render.yaml', 'utf8'), /\{ key: KEEP_DOCUMENTS, value: "(on|off)" \}/, 'in quotes, or it is true or false')
+})
+
 test('configuration: who reads what people tell the A2A.FUN team, whether they may, and what is running', async () => {
   const env = (more: Record<string, string>) => envFrom(loadConfig({ ...PROD, ...more }), w.env.db), of = (more: Record<string, string>) => { const e = env(more); return [e.platformFeedback, e.team, e.commit] }, commit = '0123456789abcdef'.repeat(3).slice(0, 40)
   assert.deepEqual(of({}), ['off', [], undefined]); assert.deepEqual(of({ PLATFORM_FEEDBACK: '', TEAM_EMAILS: ' ', RENDER_GIT_COMMIT: 'main' }), ['off', [], undefined], 'left empty is off, and needs nothing else')

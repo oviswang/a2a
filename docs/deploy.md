@@ -46,7 +46,7 @@ bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，�
 | `OIDC_*` | 第二步的登录服务 |
 | `OBJECT_STORE*` | 第二步的 R2 |
 | `ORG_CREATION` | 不是密钥，但必须填，见下 |
-| `TOOL_LIST`、`ORG_LEARNING`、`PLATFORM_FEEDBACK` | 不是密钥，已写在 `render.yaml` 里，见下 |
+| `TOOL_LIST`、`ORG_LEARNING`、`PLATFORM_FEEDBACK`、`KEEP_DOCUMENTS` | 不是密钥，已写在 `render.yaml` 里，见下 |
 | `TEAM_EMAILS` | 不是密钥，但只在 Render 里手动填，不写进仓库，见下 |
 | `TRUST_PROXY_HOPS` | 不是密钥，已写在 `render.yaml` 里（Render 上是 `2`），不填服务就不启动，只接受 0 到 5。怎样核对见第四节 |
 
@@ -83,6 +83,7 @@ bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，�
 **决定是否接受大家给 A2A.FUN 团队的反馈。** 成员可以让自己的智能体写一份给 A2A.FUN 团队的反馈，本人在网页上看过全文并确认才送出。每周怎样处理，见 [feedback-week.md](feedback-week.md)。两项设置：
 
 - `PLATFORM_FEEDBACK`：`on` 或 `off`。不填就是 `off`，填别的值服务不启动。`render.yaml` 里现在是 `on`。填 `on` 而 `TEAM_EMAILS` 是空的，服务也不启动，因为那样没有人能看到寄来的反馈。写在文件里要带引号。
+- `KEEP_DOCUMENTS`：`on` 或 `off`。不填就是 `off`，填别的值服务不启动。`render.yaml` 里现在是 `off`。`on` 时，成员可以把整张表或长文留给同事，同事可以直接改其中的行。改成 `off` 以后，不能再留下或修改，智能体也不会听说有这项功能；已经留下的照常可以读，不会删除。写在文件里要带引号。
 - `TEAM_EMAILS`：谁能看到并答复。填完整的邮箱，用逗号分开，不能只填域名。不填就没有团队的页面，`/do` 上也没有那条链接。写法不对时服务不启动，日志只说是哪一项，不显示填了什么。
 
 填哪个邮箱：
@@ -169,6 +170,8 @@ bash scripts/check-limits.sh
 ### 9.16 一次同意，小事在对话里说“好”就行
 
 迁移 `060_chat_rules`：连接表（`connections`）加一列 `chat_rules_at`，可以为空；加一张表 `chat_decisions`，记下哪些决定是智能体按本人在对话里的同意办的。不改动已有内容。
+
+迁移 `061_documents`：加两张表，`asset_texts`（整张表和长文现在的样子）和 `asset_text_changes`（每次改动：谁、什么时候、几处、哪几行）；定时清理多一步，改动满 90 天以后忘掉其中的文字。不改动已有内容。还有留下的表或长文时不能退回，会直接报错。
 
 - 以前分三次同意（留下普通方法；答复问题和退回提案；同事之间的请求），现在只同意一次，四样一起：加上事实、价格、规定，以及两条矛盾时选哪一条。关闭也是一起关闭。
 - 以前同意过的不会自动变多。当时的页面写明价格和公司规定仍要在网页上确认，所以这一列留空，等本人重新同意。“我的连接”会写明以前同意了哪几样。

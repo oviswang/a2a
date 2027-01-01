@@ -31,6 +31,8 @@ export interface ServiceConfig {
   orgLearning?: 'on' | 'off'
   /** Whether people may tell the A2A.FUN team something. Only `on` is on. */
   platformFeedback?: 'on' | 'off'
+  /** Whether whole tables and long texts can be kept. Only `on` is on. */
+  keepDocuments?: boolean
   /** Verified addresses in small letters that may open /do/team. Empty: there is no such page. */
   team?: string[]
   /** What the host says is running. */
@@ -130,6 +132,8 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
   const orgLearning = (production ? need('ORG_LEARNING') : get('ORG_LEARNING')) === 'off' ? 'off' : 'on'
   if (get('ORG_LEARNING') && get('ORG_LEARNING') !== orgLearning) problems.push('ORG_LEARNING must be on or off')
 
+  const keepDocuments = get('KEEP_DOCUMENTS') === 'on'
+  if (get('KEEP_DOCUMENTS') && !['on', 'off'].includes(get('KEEP_DOCUMENTS')!)) problems.push('KEEP_DOCUMENTS must be on or off')
   const platformFeedback = get('PLATFORM_FEEDBACK') === 'on' ? 'on' : 'off', team = (get('TEAM_EMAILS')?.split(',') ?? []).map((x) => x.trim().toLowerCase())
   if (get('PLATFORM_FEEDBACK') && get('PLATFORM_FEEDBACK') !== platformFeedback) problems.push('PLATFORM_FEEDBACK must be on or off')
   if (!team.every((x) => /^[^\s@,]+@([a-z0-9-]+\.)+[a-z0-9-]+$/.test(x))) problems.push('TEAM_EMAILS must be empty or a comma separated list of whole email addresses')
@@ -144,7 +148,7 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
   }
   const lookupOffFor = kinds('LOOKUP_OFF_FOR'), schedulesOffFor = kinds('SCHEDULES_OFF_FOR')
   if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`)
-  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, toolList, orgLearning, platformFeedback, team, commit, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, lookupOffFor, schedulesOffFor, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
+  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, toolList, orgLearning, platformFeedback, keepDocuments, team, commit, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, lookupOffFor, schedulesOffFor, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
 }
 
 export function devJwks(): ServiceConfig['jwks'] {

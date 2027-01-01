@@ -45,6 +45,8 @@ export interface Env {
   orgLearning?: 'on' | 'off' | undefined
   /** The operator's switch for what people may tell the A2A.FUN team. Only `on` is on: a forgotten line must not open a way out of the organization. */
   platformFeedback?: 'on' | 'off' | undefined
+  /** The operator's switch for whole tables and long texts. Undefined: off. Then no text that an agent gets names them. */
+  keepDocuments?: boolean | undefined
   /** Who may open the page of the A2A.FUN team: verified addresses in small letters. Undefined: there is no such page. */
   team?: readonly string[] | undefined
   /** The commit that is running, where the host says so. */
@@ -162,6 +164,8 @@ export interface Op<I = any, O = any> {
   repeatable?: true
   /** On a write whose handler does nothing twice: a repeat with the same key is not given the stored answer but asks the handler again, because things have moved on since. */
   answersAnew?: true
+  /** Fields of an answer that hold what somebody wrote. They are not kept with it for a repeat of the call, or taking the text back would leave a copy. */
+  notKept?: readonly string[]
   /** Statuses of answers after which nothing has happened, and which hold what somebody wrote. Such an answer is not kept, or taking the text back would leave a copy; the same call is answered anew. */
   nothingDone?: string[]
 }
