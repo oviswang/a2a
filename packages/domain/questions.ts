@@ -108,7 +108,7 @@ export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string 
 export interface Listed { id: string; text: string; task_kind: string; day: string; status: string; replied_at: Date | null; /** Whether they read that reply. */ read: boolean }
 /** How many answers this person may still have an agent record for them from a conversation today, over all of their connections. One answer to several questions is one. */
 export const ANSWERS_A_DAY = 20
-export const answersLeftInChat = async (ctx: Ctx): Promise<number> => ANSWERS_A_DAY - (await ctx.tx.one(`SELECT count(DISTINCT (at,text,outcome,ref))::int AS n FROM question_events WHERE org_id=app_org() AND actor_id=$1 AND by_chat AND at>$2`, [ctx.user.id, new Date(ctx.now.getTime() - 24 * 3_600_000)]))!['n']
+export const answersLeftInChat = async (ctx: Ctx): Promise<number> => ANSWERS_A_DAY - (await ctx.tx.one(`SELECT count(DISTINCT (at,text,outcome,ref))::int AS n FROM question_events WHERE org_id=app_org() AND actor_id=$1 AND by_chat AND action NOT IN ('asked','added') AND at>$2`, [ctx.user.id, new Date(ctx.now.getTime() - 24 * 3_600_000)]))!['n']
 
 /** When a keeper last answered, asked back or erased the text, whichever the question stands at now. */
 const REPLIED = `(SELECT max(e.at) FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND CASE q.status WHEN 'answered' THEN e.action='answered' WHEN 'needs_more' THEN e.action IN ('asked_back','erased') END)`

@@ -161,7 +161,7 @@ the person's own pages (/do) ───────────── browser ses
     operation under it that only reads, takes something back altogether, or has no organization. What an answer or a page adds of its own asks `env.orgLearning === 'off'`
     (undefined is on). What belongs to it is listed in `tests/integration/org-learning-switch.test.ts`. `ORG_LEARNING=off` in front of any other test runs it with the switch off.
 20. **A question without a method goes to people, and who asked is told to nobody.** The text of `leave_question` reaches the service first, for the person to check
-    on the trusted page; the organization gets it only after they confirm, otherwise it is erased. It is not in the short tool list: the wish is rare, and `find_tools` leads to it. `packages/domain/questions.ts` holds the one condition for who may
+    on the trusted page; the organization gets it only after they confirm, otherwise it is erased. Where they agreed to that (`chat_rules_at`), a yes in the conversation does the same, bound to exactly the preview: nothing is kept before it, and the same call again leaves no second question. It is not in the short tool list: the wish is rare, and `find_tools` leads to it. `packages/domain/questions.ts` holds the one condition for who may
     see a question (`SEES`; whoever deals with them adds `NOT_OWN`, so that their own is missing without a word). No answer, preview, refusal or audit detail for a
     maintainer names or hints at the person who asked: maintainers read the day and not the moment, and a group that holds a question of their own is hidden
     from them whole, or the part they leave out would tell whose it is. Nor is that person told of others who asked the same. A method that an answer names is checked again for the reader

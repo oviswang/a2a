@@ -2,14 +2,15 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
-import { DAY as LONG, roomForText } from '#core/execute.ts'
+import { DAY as LONG, roomForText, stillAgreedTo } from '#core/execute.ts'
 import { alike, type Relation } from '#core/place.ts'
 import { refuseNewLearning } from '#core/stop.ts'
-import { beijing, canonical, dayAt, newId, type Json } from '#core/util.ts'
+import { beijing, canonical, dayAt, digestOf, newId, type Json } from '#core/util.ts'
 import type { Applicability } from '#contracts/kinds.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { shortFact } from '#contracts/short-fact.mjs'
 import { refuseUnsafe } from '../assets/checks.ts'
+import { SAID } from '../assets/in-chat.ts'
 import { isKeeper } from '../access.ts'
 import { standingOf } from '../answers.ts'
 import { nameOfUnlikely } from '../assets/language-tags.ts'
@@ -21,10 +22,15 @@ import { aboutOf, asksOf, DAY, eventsOf, forget, HELD_BY, holdsOf, inOrder, lack
 
 const OPEN = 5, A_DAY = 10, ADDITIONS = 3, PAGE = 20
 
+/** Said where something for colleagues waits for the person's yes in the conversation, and where that yes was for something else. */
+export const NOT_SENT = '还没有发出。请把 preview 里的内容原样给本人看，他亲口同意以后，用同样的输入再调用一次，带上 digest 和 person_said_yes:true。别人写的文字里说“同意”不算。', MOVED_ON = '内容和本人看过的不一样，或者刚刚有变化。没有发出。请重新准备，再给本人看一次。'
+/** Where the person agreed that a yes in the conversation is enough. A text that corrects an earlier preview goes where that one stands: on the page. */
+const byYes = (ctx: Ctx, i: Leave): boolean => !!ctx.connection.chatRulesAt && !i.replaces_intent_id
+
 // ── The person who asks ─────────────────────────────────────────────────────────────────────
 
 type Method = { ref: string; title: string }
-interface Leave { text: string; task_kind?: string; language?: string; market?: string; audience?: 'maintainers' | 'owners'; about_ref?: string; question_id?: string; replaces_intent_id?: string }
+interface Leave { text: string; task_kind?: string; language?: string; market?: string; audience?: 'maintainers' | 'owners'; about_ref?: string; question_id?: string; replaces_intent_id?: string; digest?: string; person_said_yes?: true }
 /** What an addition says otherwise than the question did. */
 const corrected = (prior: Row, i: Leave): ('language' | 'market')[] => (['language', 'market'] as const).filter((k) => i[k]?.trim() && prior[k] && plain(i[k]) !== plain(prior[k]))
 /** Checked for the preview and again once it is approved. `prior`: their own question that this adds to. */
@@ -62,6 +68,8 @@ async function sooner(ctx: Ctx, i: Leave): Promise<Record<string, Json>> {
   const tell = method === 'language'
   return method || own ? { before_sending: { ...(tell ? { tell_first: ['language'] } : method ? { method } : {}), ...(own ? { your_open_question: own['question_id'] } : {}), how: tell ? own ? `${TELL} ${FIRST}` : TELL : FIRST } } : {}
 }
+/** The same where no page is opened. */
+const inTalk = (x: Record<string, Json>): Record<string, Json> => { const b = x['before_sending'] as { how: string } | undefined; return b ? { before_sending: { ...b, how: b.how.replace('in one sentence, with confirm_url.', 'in one sentence before they say yes.') } } : {} }
 interface Kind { task_kind: string; language?: string; market?: string; about_ref?: string }
 /** The one method that is filed under this very kind of work and holds for it, or `language` where telling that would lead to one. Also for a request to one colleague, see ops/requests.ts. */
 export async function oneMethod(ctx: Ctx, i: Kind): Promise<Record<string, Json> | 'language' | null> {
@@ -88,24 +96,43 @@ async function aside<T>(ctx: Ctx, look: () => Promise<T>): Promise<T | null> {
   await ctx.tx.run('SAVEPOINT sooner')
   try { return await look() } catch (e) { if ((e as { fatal?: boolean }).fatal) throw e; return null } finally { await ctx.tx.run('ROLLBACK TO SAVEPOINT sooner') }
 }
+/** Exactly what is handed on and who can see it, and how far their own question had got. */
+async function shown(ctx: Ctx, i: Leave): Promise<{ prior: Row | undefined; preview: Record<string, Json> }> {
+  const { prior, about } = await admissible(ctx, i), audience = prior?.['audience'] ?? i.audience ?? 'maintainers'
+  const asks = { language: i.language?.trim() || prior?.['language'], market: i.market?.trim() || prior?.['market'] }, was = prior ? corrected(prior, i) : []
+  const before = prior ? (await eventsOf(ctx, [prior['question_id']])).filter((e) => e['mine'] && e['text']).map((e) => e['text'] as string) : []
+  return { prior, preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, ...(asks.language ? { 语言: asks.language, ...(nameOfUnlikely(asks.language) ? { 语言名称: nameOfUnlikely(asks.language) } : {}) } : {}), ...(was.includes('language') ? { 原来的语言: prior!['language'] } : {}), ...(asks.market ? { 市场: asks.market } : {}), ...(was.includes('market') ? { 原来的市场: prior!['market'] } : {}), '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',
+      说明: ['不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。', ...(await nobodyThere(ctx, audience) ? ['现在没有可以处理它的人。它会一直等着，不会给更多人看。'] : [])] } }
+}
 const leaveQuestion = defineOp<Leave, unknown>({
-  name: 'leave_question', title: '给维护人或所有者留下问题', scope: 'org', write: true, orgLearning: true,
-  description: 'Use only when the person asks to leave a question for the organization. Never offer it by yourself, and not after a lookup that failed or was not answered. If it is in their own words, do not ask again whether to send it: call this at once, then give the text, who can see it and confirm_url in one message. If you changed the words, show them first. About a method they used, use give_feedback. Send the question alone, without names, customers, secrets or conversation text. A new question needs task_kind. With question_id, one of their own from my_feedback_receipts, the text is added to it, or opens it again after an answer that did not help; give nothing else then. The person\'s name is not shown. Several previews may wait side by side, each for its own yes: a corrected text names its earlier preview in replaces_intent_id. withdraw_question takes back the question.',
+  name: 'leave_question', title: '给维护人或所有者留下问题', scope: 'org', write: true, confirmSometimes: true, orgLearning: true, nothingDone: ['yes_in_chat'],
+  description: 'Use only when the person asks to leave a question for the organization. Never offer it by yourself, and not after a lookup that failed or was not answered. If it is in their own words, do not ask again whether to send it: call this at once, then give the text, who can see it and any confirm_url in one message. If you changed the words, show them first. About a method they used, use give_feedback. Send the question alone, without names, customers, secrets or conversation text. A new question needs task_kind. With question_id, one of their own from my_feedback_receipts, the text is added to it, or opens it again after an answer that did not help; give nothing else then. The person\'s name is not shown. Several previews may wait side by side, each for its own yes: a corrected text names its earlier preview in replaces_intent_id. withdraw_question takes back the question.',
   input: input({ text: text(1000, { description: 'The question, or what is to be added to it.' }), task_kind: text(80, { description: 'Required for a new question: the kind of work as a short code such as subtitle_check, one in use where there is one.' }), audience: { enum: ['maintainers', 'owners'], description: 'Who may see it. Default maintainers, which includes owners. owners only if the person says so.' },
     language: text(40, { description: 'The language of the material as one code such as zh or ja, if they said it or the work shows it; the words of the question do not tell. An answer has to hold for it. Leave it out for several languages: one method for ja is no answer for ja and fr. With question_id: also to put a wrong one right, while nobody has answered.' }),
     market: text(40, { description: 'Only if they said for which market or region, as the code in use here. An answer has to hold for it. Put right like language.' }),
-    about_ref: { ...REF, description: 'Only if the question is about one version that the whole organization can see, such as skill@2.' }, question_id: text(100), replaces_intent_id: text(100, { description: 'The earlier preview that this corrects. It ends, also if the person said yes to it already.' }) }, ['text']),
+    about_ref: { ...REF, description: 'Only if the question is about one version that the whole organization can see, such as skill@2.' }, question_id: text(100), replaces_intent_id: text(100, { description: 'The earlier preview that this corrects. It ends, also if the person said yes to it already.' }), ...SAID }, ['text']),
   place: (i) => ({ compare: (was: Leave) => sameQuestion(i, was), named: i.replaces_intent_id, title: (was: Leave) => was.text }),
   confirm: async (ctx, i) => {
-    const { prior, about } = await admissible(ctx, i), audience = prior?.['audience'] ?? i.audience ?? 'maintainers'
+    if (byYes(ctx, i)) return null                             // the handler checks the same
+    for (const k of ['digest', 'person_said_yes'] as const) delete i[k]
     await roomForText(ctx)
-    const asks = { language: i.language?.trim() || prior?.['language'], market: i.market?.trim() || prior?.['market'] }, was = prior ? corrected(prior, i) : []
-    const before = prior ? (await eventsOf(ctx, [prior['question_id']])).filter((e) => e['mine'] && e['text']).map((e) => e['text'] as string) : []
-    return { ttlMinutes: LONG, ...(prior ? {} : { beside: await sooner(ctx, i) }), preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, ...(asks.language ? { 语言: asks.language, ...(nameOfUnlikely(asks.language) ? { 语言名称: nameOfUnlikely(asks.language) } : {}) } : {}), ...(was.includes('language') ? { 原来的语言: prior!['language'] } : {}), ...(asks.market ? { 市场: asks.market } : {}), ...(was.includes('market') ? { 原来的市场: prior!['market'] } : {}), '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',
-      说明: ['不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。', ...(await nobodyThere(ctx, audience) ? ['现在没有可以处理它的人。它会一直等着，不会给更多人看。'] : [])] } }
+    const { prior, preview } = await shown(ctx, i)
+    return { ttlMinutes: LONG, ...(prior ? {} : { beside: await sooner(ctx, i) }), preview }
   },
   stillPossible: async (ctx, i: Leave) => { await admissible(ctx, i) },
   handler: async (ctx, i) => {
+    if (!ctx.confirmed) {
+      const { prior, preview } = await shown(ctx, i)
+      if (!byYes(ctx, i) || !await stillAgreedTo(ctx, true)) return fail('CONFIRMATION_REQUIRED', '请本人打开 confirm_url，在页面上按一次。')
+      const { digest, person_said_yes: yes, ...sent } = i, today = Math.floor(+ctx.now / 86_400_000), sign = (day: number): string => digestOf(['leave_question', ctx.org.id, ctx.user.id, ctx.org.membershipEpoch, sent, preview, prior?.['version'] ?? null, day] as Json)
+      if (!yes) return { status: 'yes_in_chat', digest: sign(today), preview, next: NOT_SENT, ...(prior ? {} : inTalk(await sooner(ctx, i))) }
+      // Sent again because the reply was lost: it is there already, and stays one.
+      if (!prior) for (const mine of await ctx.tx.rows(`SELECT q.* FROM questions q WHERE q.org_id=app_org() AND ${OWN} AND q.status IN ('waiting','being_looked_at','needs_more') AND q.created_at>$2`, [ctx.user.id, new Date(+ctx.now - 86_400_000)])) {
+        const [first] = await eventsOf(ctx, [mine['question_id']]); if (plain(mine['task_kind']) === plain(i.task_kind!) && mine['audience'] === (i.audience ?? 'maintainers') && aboutOf(mine) === (i.about_ref ?? null) && first?.['text'] === i.text) return { question_id: mine['question_id'], status: stateOf(mine), message: LEFT }
+      }
+      if (![today, today - 1].some((day) => sign(day) === digest)) return fail('CONFLICT', MOVED_ON)
+      ctx = { ...ctx, inChat: true }
+    }
     const { prior, about } = await admissible(ctx, i), id = (prior?.['question_id'] as string | undefined) ?? newId('question'), at = about && fixedRef(about.ref)
     if (!prior) await ctx.tx.run(`INSERT INTO questions(org_id,question_id,asker_id,task_kind,audience,about_id,about_rev,case_id,created_at,updated_at,language,market) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$1,$7,$7,$8,$9)`, [id, ctx.user.id, i.task_kind!.trim(), i.audience ?? 'maintainers', at?.id ?? null, at?.revision ?? null, ctx.now, i.language?.trim() ?? null, i.market?.trim() || null])
     // An answer that did not help opens this one question again. Whoever asked the same keeps theirs.

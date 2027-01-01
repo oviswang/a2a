@@ -18,7 +18,7 @@ const plain = (p: Page): string => main(p).replace(/<[^>]+>/g, '').replace(/&#34
 const STAMPS = ['chat_yes_at', 'chat_steps_at', 'chat_asks_at', 'chat_rules_at'] as const, NONE = [false, false, false, false], ALL = [true, true, true, true]
 const held = async (id: string): Promise<boolean[]> => { const [c] = await w.sql('SELECT * FROM connections WHERE id=$1', [id]); return STAMPS.map((k) => !!c![k]) }
 const ledger = async (id: string): Promise<string[]> => (await w.sql(`SELECT action FROM audit_log WHERE object_ref=$1 ORDER BY id`, [`connection:${id}`])).map((r: Row) => r['action'])
-const COVERS = /留下方法、问一位同事、答复同事、更新你负责的价格和规定，都先给你看内容，你说“好”才生效，说错了可以改回去。(?:<br>)?合同、邀请成员、权限、导出和删除，仍然在网页上确认。/
+const COVERS = /留下方法、向同事提问、答复同事、更新你负责的价格和规定，都先给你看内容，你说“好”才生效，说错了可以改回去。(?:<br>)?合同、邀请成员、权限、导出和删除，仍然在网页上确认。/
 
 const REDIRECT = 'http://127.0.0.1:33418/callback'
 const signed = async (user: string): Promise<Browser> => { const b = new Browser(s.origin); await b.signedIn(await b.open('/login'), user); return b }
