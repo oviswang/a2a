@@ -344,3 +344,20 @@ test('a doubt that is settled lets the contradiction go that stood only meanwhil
   const b = await takenIn({ ...p, title: `另一份${made()}`, details: { statement: '加急费 80 元', source_basis: 'own_word' } }); assert.deepEqual(b.conflicts.map((c) => c.with), [one]); await drainOutbox(w.env); assert.equal((await open(one, b.ref)).length, 2)
   await ann.call('resume_held_version', { ref: two, reason: '核对过，是对的' }); await drainOutbox(w.env); assert.deepEqual([await open(one, b.ref), await contradictions(ann, b.ref), await given(p)], [[], [], [two]])
 })
+test('a rule that does not hold today takes nothing from the replaced one that colleagues fall back on', async () => {
+  for (const when of ['not begun', 'over', 'today']) {
+    await alone(); const p = fact('加急费 50 元'), one = (await keep(mei, p))['ref'], id = one.split('@')[0]!; await keep(mei, plain(changed(p, one, '加急费 80 元')))
+    const other = { ...p, title: `另一条${made()}`, details: { statement: '加急费 80 元', source_basis: 'own_word', ...(when === 'over' ? { valid_until: new Date(w.env.now().getTime() + DAY * 60_000).toISOString() } : {}) } }, its = (await keep(ann, when === 'not begun' ? from(other, inDays(5)) : other))['ref']
+    const days = when === 'over' ? 2 : 0; w.advance(days * DAY); await agreed()
+    try {
+      await w.sql(`UPDATE asset_versions SET revalidate_at=$2 WHERE asset_id=$1 AND revision=2`, [id, new Date(w.env.now().getTime() - 1000)])
+      assert.deepEqual([await given(p), await usable(kim, one)], when === 'today' ? [[its], false] : [[one], true], when)
+    } finally { w.advance(-days * DAY) }
+  }
+})
+test('whether the one that was kept can be used is said of that one, not of a later one that was called off', async () => {
+  await alone(); const p = fact('加急费 50 元'), one = (await keep(ann, p))['ref'], plan = (await keep(ann, from(plain(changed(p, one, '加急费 80 元')), inDays(5))))['ref']
+  const b = await takenIn({ ...p, title: `另一份${made()}`, details: { statement: '加急费 80 元', source_basis: 'own_word' } }), c = b.conflicts.find((x) => x.with === one)!
+  await ann.call('suspend_version', { ref: plan, reason: 'wrong_content', why: '先不涨了' }); const issue = { issue_ids: [c.issue_ids[0]], keep_ref: one }
+  const x = await yes(ann, 'resolve_conflict', issue), again = await ann.call('resolve_conflict', issue); assert.deepEqual([x['usable'], again['usable'], await given(p)], [true, true, [one]])
+})

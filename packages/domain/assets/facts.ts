@@ -53,10 +53,10 @@ export async function pairsOver(ctx: Pick<Ctx, 'tx' | 'now'>, id: string | null 
       AND NOT EXISTS (SELECT 1 FROM links l WHERE l.org_id=v.org_id AND l.relation='contradicted_by' AND l.src_type='asset' AND l.dst_type='asset' AND ARRAY[l.src_id||'@'||l.src_rev,l.dst_id||'@'||l.dst_rev] <@ ARRAY[v.asset_id||'@'||v.revision,w.asset_id||'@'||w.revision])`, [ctx.now, id])
   return rows.filter(({ v, w, n, agrees }) => meets(v, w) && covers(n, v) && (agrees || !meets(n, w))).map((r) => ({ trait: r['trait'], old: r['old'] }))
 }
-/** Of these, the rules that would be given out again only because none after them can be used now, for a doubt or whatever else, while something else says otherwise. Nothing is open between those two: nobody went by this one any more. */
+/** Of these, the rules that would be given out again only because none after them can be used now, for a doubt or whatever else, while something else that holds today says otherwise. Nothing is open between those two: nobody went by this one any more. */
 export async function opposedAgain(ctx: Ctx, refs: string[]): Promise<Set<string>> {
   const out = new Set<string>(), rows = refs.length ? await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.payload, v.applicability, d.details FROM asset_versions v LEFT JOIN asset_details d USING (org_id, asset_id, revision) WHERE v.org_id=app_org() AND v.kind='knowledge' AND v.asset_id||'@'||v.revision=ANY($1) AND ${REPLACED('v', '$2')}`, [refs, ctx.now]) : []
   const good = rows.length ? await ctx.tx.rows('SELECT asset_id, revision FROM asset_access($1,$2,$3) WHERE usable AND asset_id=ANY($4)', [...accessParams(ctx), rows.map((v) => v['asset_id'])]) : []
-  for (const v of rows) if (!good.some((n) => n['asset_id'] === v['asset_id'] && n['revision'] > v['revision']) && (await contradicting(ctx, v as unknown as Fact, true)).length) out.add(refOf(v))
+  for (const v of rows) if (!good.some((n) => n['asset_id'] === v['asset_id'] && n['revision'] > v['revision']) && (await contradicting(ctx, { ...v, payload: { ...v['payload'], valid_from: ctx.now.toISOString() }, details: { ...v['details'], valid_until: new Date(+ctx.now + 1).toISOString() } } as unknown as Fact, true)).length) out.add(refOf(v))
   return out
 }

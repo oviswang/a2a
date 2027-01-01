@@ -8,7 +8,7 @@ import { beijing, digestOf, doUrl, newId, type Json } from '#core/util.ts'
 import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access.ts'
 import type { Job } from '../worker.ts'
 import { refuseUnsafe } from './checks.ts'
-import { REF, array, bodyFor, fixedRef, input, latestVisible, refOf, text, type Obj, type Version } from './common.ts'
+import { REF, array, bodyFor, fixedRef, input, refOf, text, type Obj, type Version } from './common.ts'
 import { askOrGoOn, digestNow, holdYes, marked, noteYes, onlyOnPage, SAID, shownAs, talks, type Before, type Said } from './in-chat.ts'
 import { fromWhen, holdsToday, inForce, LAST_STOP, lostAgainst, noteStop, startsOn, TAKE_BACK } from './stop.ts'
 import { HELD, settleDoubt } from './first-use.ts'
@@ -125,11 +125,11 @@ export async function settleInChat(ctx: Ctx, issue: string): Promise<{ input: Re
 }
 /** The same choice said again once it was made, for whoever may make it and may see what lost: what holds now, and nothing is done twice. */
 async function settled(ctx: Ctx, i: Choice): Promise<{ kept: string; suspended: string[]; usable: boolean } | undefined> {
-  const { id } = fixedRef(i.keep_ref), lost = await ctx.tx.rows(`SELECT x.issue_id, v.asset_id, v.revision FROM issues x JOIN issues k ON k.org_id=x.org_id AND k.trait=x.trait AND k.issue_type='conflict' AND k.target_type='asset' AND k.target_id||'@'||k.target_rev=$2 JOIN issues o ON o.org_id=x.org_id AND o.trait=x.trait AND o.issue_type='conflict' AND o.issue_id<>k.issue_id AND o.target_type='asset'
+  const { id, revision } = fixedRef(i.keep_ref), lost = await ctx.tx.rows(`SELECT x.issue_id, v.asset_id, v.revision FROM issues x JOIN issues k ON k.org_id=x.org_id AND k.trait=x.trait AND k.issue_type='conflict' AND k.target_type='asset' AND k.target_id||'@'||k.target_rev=$2 JOIN issues o ON o.org_id=x.org_id AND o.trait=x.trait AND o.issue_type='conflict' AND o.issue_id<>k.issue_id AND o.target_type='asset'
       JOIN asset_versions v ON v.org_id=o.org_id AND v.asset_id=o.target_id AND v.revision=o.target_rev AND v.status='suspended' JOIN ${LAST_STOP} ON z.reason='conflict' WHERE x.org_id=app_org() AND x.issue_type='conflict' AND x.status='closed' AND x.issue_id=ANY($1)`, [i.issue_ids, i.keep_ref])
   if (new Set(lost.map((l) => l['issue_id'])).size !== new Set(i.issue_ids).size || !await maintains(ctx, 'asset', id)) return undefined
   for (const l of lost) await assetVersion(ctx, l['asset_id'], l['revision'], 'can_see')
-  return { kept: i.keep_ref, suspended: [...new Set(lost.map(refOf))], usable: (await latestVisible(ctx, id))?.access.usable ?? false }
+  return { kept: i.keep_ref, suspended: [...new Set(lost.map(refOf))], usable: (await assetVersion(ctx, id, revision, 'can_see')).access.usable }
 }
 const resolve = defineOp<Choice, unknown>({
   name: STEP, title: '处理相互矛盾的依据', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, byYes: true, nothingDone: ['yes_in_chat'], write: true, page: pageOf,
@@ -167,7 +167,7 @@ const resolve = defineOp<Choice, unknown>({
     if (inChat) await noteYes(ctx, 'settled', i.keep_ref, suspended)
     await ctx.audit('conflict.resolved', i.keep_ref, { issues: i.issue_ids })
     const standard = await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=$1 AND kind='judgment' AND asset_id||'@'||revision=ANY($2) LIMIT 1`, [ctx.org.id, suspended])
-    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false, ...(standard || started ? { notice: [...(started ? [(await inForce(ctx, i.keep_ref, confirmedAs(own))).notice] : []), ...(standard ? ['已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。'] : [])].join('') } : {}), ...(inChat ? { next: back ? TAKE_BACK(back) : UNDO } : {}) }
+    return { kept: i.keep_ref, suspended, usable: (await assetVersion(ctx, keep.id, keep.revision, 'can_see')).access.usable, ...(standard || started ? { notice: [...(started ? [(await inForce(ctx, i.keep_ref, confirmedAs(own))).notice] : []), ...(standard ? ['已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。'] : [])].join('') } : {}), ...(inChat ? { next: back ? TAKE_BACK(back) : UNDO } : {}) }
   },
 })
 /** Both sides of the open contradiction that this issue is about, for the page where it is decided. `mine`: this person may keep it, which nobody can once it was stopped or a later version has done away with what it said. `starts`: it is not in force yet, and the same press puts it there. Undefined: it is over, or they cannot read both and so cannot decide. */
