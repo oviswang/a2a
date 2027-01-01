@@ -13,7 +13,7 @@ import { NEWER_STOPPED, RULE_DISPUTED, caution, contestedWithin, doubtful, newer
 import { beside } from './beside.ts'
 import { confirmedAs } from './confirmed.ts'
 import { HELD, NEW_METHOD, PROVEN } from './first-use.ts'
-import { stoppedHere } from './stop.ts'
+import { holdsNow, stoppedHere, undoOf } from './stop.ts'
 import { refReadable } from './checks.ts'
 import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
 import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standard.ts'
@@ -326,6 +326,8 @@ const getVersion = defineOp<{ ref: string }, unknown>({
         SELECT 'renewed' AS what, reason, actor, at, revalidate_at, id FROM revalidations WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 UNION ALL SELECT 'restored', reason, actor, at, NULL, id FROM restorations WHERE org_id=app_org() AND asset_id=$1 AND revision=$2) x
       LEFT JOIN memberships m ON m.org_id=app_org() AND m.user_id=x.actor ORDER BY x.at DESC, x.id DESC LIMIT 20`, [v['asset_id'], v['revision']]) : []
     await ctx.audit('asset.read', ref)
+    // What one sentence would bring back, for whoever is asked for it on a later day. Not where somebody has gone back already.
+    const before = keeper && (v['status'] === 'verified' || v['status'] === 'suspended' && await holdsNow(ctx, v) === v) ? await undoOf(ctx, ref, true) : null
     const about = usable && ['skill', 'workflow'].includes(v['kind']) && ctx.env.orgLearning !== 'off' ? await beside(ctx, full) : undefined, newer = await newerThan(ctx, v, shown)
     return {
       org: ctx.org.name, ref, kind: v['kind'], title: v['title'], author: more['author_hidden'] ? null : v['author_alias'], maintainer: more['author_hidden'] ? null : await maintainerOf(ctx, v['asset_id']), ...(later ? bodyFor(ctx, v) : shown(v)), applicability: v['applicability'], digest: closed || later ? null : v['digest'], status: v['status'], scope: v['scope'],
@@ -333,7 +335,7 @@ const getVersion = defineOp<{ ref: string }, unknown>({
       license: { license_id: l['license_id'], label: l['label'], purposes: l['purposes'], can_modify: l['can_modify'], can_download: v.access.can_download, valid_until: l['valid_until'], ...(v['kind'] === 'resource' ? { usable_for: l['purposes'].filter((p: string) => (!Array.isArray(v['details']?.allowed_uses) || v['details'].allowed_uses.includes(p)) && (!more['under'] || more['under'].includes(p))) } : {}) },
       usable, ...(usable && !closed && !newer && SETTLES.has(v['kind']) && v['status'] === 'verified' && (!v['first_use_at'] || v['confirmed_by']) && !(more['superseded'] && await replaced(ctx, v)) ? { settled: SETTLED } : {}), ...(keeper && !usable ? { reason: v.access.reason ?? (short ? LACKING : aside!.reason) } : {}), ...(notices.length ? { notice: notices.join('') } : {}),
       newer_version: newer, ...(v['kind'] === 'learning' ? { issue: await issueOf(ctx, v) } : {}), ...(change ? { rollback_ref: change['rollback_ref'] && await refReadable(ctx, change['rollback_ref']) ? change['rollback_ref'] : null, rollback_when: change['rollback_when'] } : {}), ...(conflicts.length ? { conflicts } : {}), ...(v['kind'] === 'decision' ? { later_results: await laterResults(ctx, v) } : {}),
-      ...(said?.opinions_note || said?.opinions.length ? said : {}), ...(again.length ? { approved_again: again } : {}), ...(keeper && await recordedInChat(ctx, v['asset_id'], v['revision']) ? { record_note: BY_CHAT } : {}), ...(about ? { beside: about } : {}), ...await newsInPassing(ctx),
+      ...(said?.opinions_note || said?.opinions.length ? said : {}), ...(again.length ? { approved_again: again } : {}), ...(keeper && await recordedInChat(ctx, v['asset_id'], v['revision']) ? { record_note: BY_CHAT } : {}), ...(before ? { before } : {}), ...(about ? { beside: about } : {}), ...await newsInPassing(ctx),
     }
   },
 })

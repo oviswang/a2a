@@ -12,8 +12,8 @@ import { activeLicense, bodyFor, holdMembers, input, latestVisible, readCursor, 
 import { contradicting, openConflictIssues } from './conflicts.ts'
 import { differences } from './find.ts'
 import { accept } from './accept.ts'
-import { oneLine, stopVersion } from './stop.ts'
-import { WHY } from './stop-words.ts'
+import { lastStop, oneLine, stopVersion } from './stop.ts'
+import { UNTOLD, WHY } from './stop-words.ts'
 import { awaited, REVIEWER, VISIBLE, WAITING, who } from './proposals.ts'
 export { WAITING, who }
 import { KIND, affectedFailures, passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
@@ -75,8 +75,10 @@ const get = defineOp<{ submission_id: string }, unknown>({
     const named = [s['base_revision'] ? formatRef(s['asset_id'], s['base_revision']) : null, s['source_ref'], ...s['regression_refs'], s['rollback_ref']].filter((r) => r && parseRef(r)) as string[], known = await mayName(ctx, [...named, ...around(s)]), hidden = new Set<string | null>()
     for (const r of new Set(named)) if (!known.has(r) && !await refReadable(ctx, r)) hidden.add(r)
     const open = s['status'] === 'submitted' && s['submitter_id'] !== ctx.user.id && await decides(ctx, s), seen = (ref: string | null) => (hidden.has(ref) ? null : ref), page = doUrl(ctx.env, `proposal/${s['submission_id']}`)
+    // Theirs was taken, and somebody stopped it since: said where they look it up, and nowhere else.
+    const end = s['submitter_id'] === ctx.user.id && s['result_revision'] ? await lastStop(ctx, s['asset_id'], s['result_revision']) : undefined, ended = end && { ref: formatRef(s['asset_id'], s['result_revision']), ...(end.why && !UNTOLD.includes(end.reason) ? { why: end.why } : {}) }
     const notices = [...(hidden.size ? [UNSEEN, ...(ctx.org.trusted ? open ? [UNSURE] : [] : [open ? `本人在网站上也许能看到它们。请本人打开这份提案，在那里决定：${page}` : `本人在网站上也许能看到它们。请本人打开这份提案，在那里查看：${page}`])] : []), ...(open && ctx.org.trusted && await ctx.tx.one(`SELECT 1 WHERE ${OPENED}`, [s['asset_id'], s['base_revision'] + 1, s['audience']]) ? [OPENS] : [])]
-    return { ...head(s, known), content: c && c.stops_base?.of ? { ...c, stops_base: { why: c.stops_base.why, ...(c.stops_base.past_work ? { past_work: c.stops_base.past_work } : {}) } } : c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: seen(s['source_ref']), regression_refs: s['regression_refs'].filter(seen), rollback_ref: seen(s['rollback_ref']), reason: s['reason'], ...(s['resolved_by_chat'] ? { by_agent: true } : {}), corrected_kind: s['corrected_kind'], ...more, note: FROM_OTHERS, ...(notices.length ? { notices } : {}) }
+    return { ...head(s, known), ...(ended ? { ended } : {}), content: c && c.stops_base?.of ? { ...c, stops_base: { why: c.stops_base.why, ...(c.stops_base.past_work ? { past_work: c.stops_base.past_work } : {}) } } : c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: seen(s['source_ref']), regression_refs: s['regression_refs'].filter(seen), rollback_ref: seen(s['rollback_ref']), reason: s['reason'], ...(s['resolved_by_chat'] ? { by_agent: true } : {}), corrected_kind: s['corrected_kind'], ...more, note: FROM_OTHERS, ...(notices.length ? { notices } : {}) }
   },
 })
 

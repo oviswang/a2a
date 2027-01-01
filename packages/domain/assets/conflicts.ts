@@ -8,7 +8,7 @@ import { plain } from '../lookup.ts'
 import { refuseUnsafe } from './checks.ts'
 import { REF, array, fixedRef, input, latestVisible, refOf, text, type Obj } from './common.ts'
 import { askOrGoOn, digestNow, holdYes, marked, noteYes, onlyOnPage, SAID, type Before, type Said } from './in-chat.ts'
-import { fromWhen, inForce, noteStop, startsOn } from './stop.ts'
+import { fromWhen, inForce, lostAgainst, noteStop, startsOn, TAKE_BACK } from './stop.ts'
 import { PAST_WORDS } from './stop-words.ts'
 import { confirmedAs } from './confirmed.ts'
 import { mayStart, startAccepted } from './start.ts'
@@ -58,10 +58,22 @@ export async function openConflictIssues(ctx: Ctx, ref: string, others: string[]
 const MOST_READ = 200
 /** What colleagues read of a reason: one line. The whole of it stays with the contradiction. */
 const inBrief = (reason = ''): string | null => { const line = reason.replace(/\s+/g, ' ').trim(), all = [...line]; return line.length < 2 ? null : line.length <= MOST_READ ? line : `${all.slice(0, Math.min(all.length, MOST_READ / 2 - 1)).join('')}…` }
+/** Ends the ones that lost against another, and with them every contradiction that they were part of: a stopped one contradicts nobody. The caller holds the lock of the graph. */
+export async function endAgainst(ctx: Ctx, refs: string[], reason?: string): Promise<void> {
+  for (const ref of refs) {
+    await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id||'@'||revision=$2`, [ctx.org.id, ref])
+    // The other one was the rule all along, so whoever worked by this one may want to look at that again.
+    await noteStop(ctx, fixedRef(ref).id, fixedRef(ref).revision, 'conflict', { why: inBrief(reason), past_work: 'look_again' })
+    await rightsNarrowed(ctx, 'conflict_resolved', ref)
+  }
+  await ctx.tx.run(
+    `UPDATE issues SET status='closed', resolution=$3, updated_at=$4 WHERE org_id=$1 AND issue_type='conflict' AND status<>'closed'
+     AND trait IN (SELECT i.trait FROM issues i JOIN unnest($2::text[]) r ON i.target_id||'@'||i.target_rev=r WHERE i.org_id=$1 AND i.issue_type='conflict')`, [ctx.org.id, refs, reason ?? null, ctx.now])
+}
 interface Choice extends Said { issue_ids: string[]; keep_ref: string; reason?: string; approval_first?: boolean }
 const STEP = 'resolve_conflict'
 const pageOf = (i: Record<string, unknown>): string => { const id = Array.isArray(i['issue_ids']) ? i['issue_ids'][0] : null; return typeof id === 'string' && /^\w{1,80}$/.test(id) ? `report/${id}` : '' }
-/** The one that lost stays stopped, so the way back is to say the right thing again. */
+/** Where the one that lost was never in force, the way back is to say the right thing again. */
 const UNDO = '选错了，本人随时说一声就行：把对的内容用 prepare_share 留在留下的这一份上，带上 stops_base。'
 const ON_PAGE = '这一处矛盾要在网页上看过两份内容以后决定。'
 /** What the person decides here with a yes: both sides next to each other, and what becomes of the one that is not kept. Undefined: they cannot read both, may not keep this one, more than two are concerned, or one of them is for the page whatever was agreed to. */
@@ -110,21 +122,13 @@ const resolve = defineOp<Choice, unknown>({
       // Nobody decides in a conversation on a side that they cannot be shown there.
       const url = doUrl(ctx.env, pageOf({ ...i })), x = await look(ctx, i) ?? fail('CONFIRMATION_REQUIRED', ON_PAGE, { page: url }), asks = await askOrGoOn(ctx, STEP, i, x, url); if (asks) return asks
     }
-    for (const ref of suspended) {
-      await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id||'@'||revision=$2`, [ctx.org.id, ref])
-      // The other one was the rule all along, so whoever worked by this one may want to look at that again.
-      await noteStop(ctx, fixedRef(ref).id, fixedRef(ref).revision, 'conflict', { why: inBrief(i.reason), past_work: 'look_again' })
-      await rightsNarrowed(ctx, 'conflict_resolved', ref)
-    }
-    // A suspended version no longer contradicts anyone, so its other open conflicts end too.
-    await ctx.tx.run(
-      `UPDATE issues SET status='closed', resolution=$3, updated_at=$4 WHERE org_id=$1 AND issue_type='conflict' AND status<>'closed'
-       AND trait IN (SELECT i.trait FROM issues i JOIN unnest($2::text[]) r ON i.target_id||'@'||i.target_rev=r WHERE i.org_id=$1 AND i.issue_type='conflict')`, [ctx.org.id, suspended, i.reason ?? null, ctx.now])
+    await endAgainst(ctx, suspended, i.reason)
     const own = (await assetVersion(ctx, keep.id, keep.revision, 'can_see'))['author_id'] === ctx.user.id, started = i.approval_first ? undefined : await startAccepted(ctx, keep.id, keep.revision, inChat)
+    const back = inChat ? await lostAgainst(ctx, i.keep_ref) : null
     if (inChat) await noteYes(ctx, 'settled', i.keep_ref, suspended)
     await ctx.audit('conflict.resolved', i.keep_ref, { issues: i.issue_ids })
     const standard = await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=$1 AND kind='judgment' AND asset_id||'@'||revision=ANY($2) LIMIT 1`, [ctx.org.id, suspended])
-    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false, ...(standard || started ? { notice: [...(started ? [(await inForce(ctx, i.keep_ref, confirmedAs(own))).notice] : []), ...(standard ? ['已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。'] : [])].join('') } : {}), ...(inChat ? { next: UNDO } : {}) }
+    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false, ...(standard || started ? { notice: [...(started ? [(await inForce(ctx, i.keep_ref, confirmedAs(own))).notice] : []), ...(standard ? ['已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。'] : [])].join('') } : {}), ...(inChat ? { next: back ? TAKE_BACK(back) : UNDO } : {}) }
   },
 })
 /** Both sides of the open contradiction that this issue is about, for the page where it is decided. `mine`: this person may keep it. `starts`: it is not in force yet, and the same press puts it there. Undefined: it is over, or they cannot read both and so cannot decide. */

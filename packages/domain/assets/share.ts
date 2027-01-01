@@ -2,6 +2,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { alsoWaiting, consumeConfirmation, DAY, ENDED_NOW, newerOne, openConfirmation, OWN_TEXTS, preparedElsewhere, PREPARE_AGAIN, roomForText, SENT, stillAgreed } from '#core/execute.ts'
 import { alike, leftOver, LEFT_OVER, placed, takePlace, type Placed, type Relation, type Replaced } from '#core/place.ts'
+import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { canonical, daySql, digestOf, doUrl, formatRef, newId, parseRef, UNTRUSTED, type Json } from '#core/util.ts'
 import { CODE, KINDS, example, fieldGuide, hasContact, hintsFor, settle, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
@@ -27,7 +28,7 @@ import { CONFIRMED, TAKEN_OVER } from './confirmed.ts'
 import { forKeeper, startUse, keeperConfirms, saysWrong, usedFirst, usedOrdinary } from './first-use.ts'
 import { CHAT_YES_A_DAY, chatYesLeft, holdYes, inShort, onlyOnPage } from './in-chat.ts'
 import { fromWhen, holdsNow, inForce, lastStop, mayStop, oneLine, startsLater, startsOn, stopVersion, TAKE_BACK, undoOf } from './stop.ts'
-import { PAST, PAST_WORDS, pastOf, WHY, type Past } from './stop-words.ts'
+import { PAST, PAST_WORDS, pastOf, UNTOLD, WHY, type Past } from './stop-words.ts'
 
 const ACTION = 'commit_share'
 export const KIND = { enum: [...KINDS] }
@@ -204,14 +205,18 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const flags = [...(problems.length ? ['incomplete'] : []), ...(p.origin_known ? [] : ['origin_unknown']), ...(unverified ? ['unverified'] : [])]
   const shown = { title: content.title, payload: content.payload, details: content.details, applicability: content.applicability, license_id: p.license_id, audience: p.audience, export_allowed: p.export_allowed }
   const before = base ? { title: base['title'], ...bodyFor(ctx, base), applicability: base['applicability'], license_id: base['license_id'], audience: base['scope'], export_allowed: base['export_allowed'] } : null
-  const same = await ctx.tx.one(`SELECT v.asset_id, v.revision FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.can_read AND v.digest=$4 LIMIT 1`, [...accessParams(ctx), versionDigest(p.kind, content)])
+  const equal = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.status FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.can_read AND v.digest=$4 ORDER BY v.asset_id=$5, v.revision DESC LIMIT 20`, [...accessParams(ctx), versionDigest(p.kind, content), p.asset_id])
+  // What holds already is not kept a second time. But the price of before, said again, is a change like any other: it holds again from the same yes on, as a version of its own.
+  let same: Row | undefined; for (const v of equal) if (!await heldBefore(ctx, p, v, now)) { same = v; break }
   const runs = runsUnasked(JSON.stringify([content.payload, content.details])), found = { ready: !problems.length && !unverified, copy: !!same, runs }, ordinary = await usedFirst(ctx, p, found), confirmed = !ordinary && await keeperConfirms(ctx, p, found), first = ordinary || confirmed
   // The agent alone must not keep a way of working from colleagues for days.
   if (p.review_first && !confirmed && await usedFirst(ctx, { ...p, review_first: undefined }, { ready: true, copy: false, runs: false })) aside += '这一份设了 review_first，要等维护人批准，同事才能用。只有本人要求先审批，或者它是价格、合同、对客户的承诺、公司规定时才这样。一位成员说“以后大家都这么做”，不算公司规定。不是的话，去掉 review_first 重新预览。'
   const answered = p.answers && await answerBeside(ctx, p.answers, coming(p), first); if (answered) p = { ...p, answers: answered.answers }
-  const alone = !first && await isAlone(ctx), onPage = confirmed || first && !!base?.['proven_at'], on = startsOn(ctx, p.kind, content.payload), old = now?.['status'] === 'verified', handed = !first && !alone && !p.answers && forKeeper(p, found), pageOnly = confirmed && !!await onlyOnPage(ctx, { ...p, approval_first: p.review_first === true }, now)
+  const alone = !first && await isAlone(ctx), onPage = confirmed || first && !!base?.['proven_at'], on = startsOn(ctx, p.kind, content.payload), old = now?.['status'] === 'verified', handed = !first && !alone && !p.answers && forKeeper(p, found), // Allowing less than before is no reason for a page, and the diff names it.
+    pageOnly = confirmed && !!await onlyOnPage(ctx, { ...p, export_allowed: p.export_allowed || now?.['export_allowed'] === true, approval_first: p.review_first === true }, now)
+  const contradicts = p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : []
   const sheet: Obj = {
-    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(now!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!] } : p.content.stops_base ? { until_then: pauses ? '你用过它，又说它不对，所以提交以后它先暂停，同事不会再用到它。负责人同意以后，它就停用。' : '负责人同意以前，旧的继续使用。同意以后，旧的就停用。', why_wrong: p.content.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.content.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
+    ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(now!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!], ...(first ? {} : { until_then: '旧的马上停用，新的还要等另一位维护人批准。在那以前，同事没有可以用的。' }) } : p.content.stops_base ? { until_then: pauses ? '你用过它，又说它不对，所以提交以后它先暂停，同事不会再用到它。负责人同意以后，它就停用。' : '负责人同意以前，旧的继续使用。同意以后，旧的就停用。', why_wrong: p.content.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.content.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : [...readers, ...(named ? standing : [])].map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     ...(confirmed ? { works_at_once: confirms(on, old) } : first ? { works_at_once: '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。' } : {}),
@@ -220,8 +225,8 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
     name_seen_by: '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。',
     ...(alone ? { second_maintainer: `现在组织里还没有第二位维护人。提交以后，要由另一位维护人接受和批准，同事才能用它。可以先邀请一位，或把一位成员设为维护人：${doUrl(ctx.env, 'invite')}` } : {}),
     ...(runs ? { runs_unasked: '正文里有一条命令，会直接下载并运行一个程序，中间不再询问（例如 npx -y）。照着做的人也会运行它。请确认这是你想分享的' } : {}),
-    source_ref: p.source_ref, not_ready: problems, flags, hints: hintsFor(p.kind, p.asset_id, content.payload, content.details, p.source_ref, content.applicability), duplicate_of: same ? refOf(same) : null, similar: await similar(ctx, content.title, 3),
-    contradicts: p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : [],
+    source_ref: p.source_ref, not_ready: problems, flags, hints: hintsFor(p.kind, p.asset_id, content.payload, content.details, p.source_ref, content.applicability), duplicate_of: equal[0] ? refOf(equal[0]) : null, similar: await similar(ctx, content.title, 3),
+    contradicts,
     ...(filled.length ? { filled_in: filled } : {}),
     ...(content.change || p.regression_refs.length ? { regression_refs: p.regression_refs } : {}),
     ...(content.change ? { change, ...(beside ? { counterexample_seen_by: '批准后，这个反例会和新版本一起显示给能读到它的人。' } : {}), rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
@@ -232,9 +237,15 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const shownNow = { ...sheet, ...(place.replaces.length ? { replaces: place.replaces } : {}) } as Record<string, Json>
   const c = still ? stillAgreed(ctx, still, shownNow)
     : await openConfirmation(ctx, ACTION, { ...full, ...(minutes < DAY ? { minutes } : {}), ...(place.took.length ? { took: place.took } : {}) }, shownNow, minutes)
-  return { ...c, target_org_id: ctx.org.id, asset_id: still ? (still.payload as Proposal).asset_id : p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, works_at_once: first, onPage, pageOnly, handed, aside, superseded_confirmations: place.count, alone, standing: unnamed || standing.map((m) => m['alias'] as string),
+  return { ...c, target_org_id: ctx.org.id, asset_id: still ? (still.payload as Proposal).asset_id : p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, works_at_once: first, onPage, pageOnly, handed, differs: await inForceNow(ctx, contradicts.slice(0, 3)), aside, superseded_confirmations: place.count, alone, standing: unnamed || standing.map((m) => m['alias'] as string),
     sides: base ? { old: { ref: refOf(now!), ...inShort(p.kind, now === base ? before! : { title: now!['title'], ...bodyFor(ctx, now!) }) }, new: inShort(p.kind, content), starts: first ? fromWhen(on, old) : '负责人同意以后才生效。' } : on && first ? { new: inShort(p.kind, content), starts: fromWhen(on, false) } : undefined,
     place, sent: place.named === 'sent' ? await ctx.tx.one('SELECT submission_id AS id, status FROM submissions WHERE org_id=$1 AND confirmation_id=$2 AND submitter_id=$3', [ctx.org.id, replaces, ctx.user.id]) ?? null : null, before: (base?.['applicability'].task_kinds ?? []) as string[] }
+}
+/** An earlier version of the thing that is changed, which nobody uses now although nothing was found against what it says: it was replaced, or this person stopped it. */
+async function heldBefore(ctx: Ctx, p: Proposal, v: Row, now: Version | undefined): Promise<boolean> {
+  if (!now || v['asset_id'] !== p.asset_id || v['revision'] === now['revision']) return false
+  const last = v['status'] === 'suspended' ? await lastStop(ctx, p.asset_id, v['revision']) : undefined
+  return v['status'] === 'verified' ? v['revision'] < now['revision'] : !!last && !UNTOLD.includes(last.reason) && (last.swapped || last.actor === ctx.user.id)
 }
 const asRead = (v: Version): string => `${refOf(v)} ${v['status']}`
 /** For how many minutes a preview that quotes this version may wait: a day, or until this person can no longer read it. Rights that somebody narrows are asked again anyway, but nobody does anything when a time runs out. */
@@ -272,15 +283,21 @@ const already = ({ same, not_now, for_some }: There): string => [
     : for_some ? '要让更多人看到：它是本人写的，或者由本人维护，就用它的 asset_id 和 already_there 里的 base_revision 重新预览，用 audience 写明给谁看，带上 replaces_intent_id。不是的话，请它的维护人扩大范围。'
       : same ? '不用再留一份：请调用 cancel_share，并用一句话告诉本人。' : '没有新内容，就调用 cancel_share，并用一句话告诉本人已经有了。是补充或更正，就用它的 asset_id 和 base_revision 重新预览，带上 replaces_intent_id，给本人看改好的全文。',
   same ? '本人仍然要提交，才照下面继续。' : '确实是另一件事，才照下面继续。'].join('')
+interface Differs { ref: string; base_revision: number; title: string; text: string }
+/** Of these facts, those that people go by now, with what they say. */
+const inForceNow = async (ctx: Ctx, refs: string[]): Promise<Differs[]> => (refs.length ? await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.revision AS base_revision, v.title, d.details->>'statement' AS text FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
+  WHERE a.can_read AND v.status='verified' AND v.scope='org' AND v.asset_id||'@'||v.revision=ANY($4) ORDER BY 1`, [...accessParams(ctx), refs]) : []) as Differs[]
+/** Two rules for one thing leave colleagues with none until somebody has chosen. Most often the person means that the old one has changed, and then it is a change of that one. */
+const DIFFERS = (fresh: boolean): string => `组织里正在用的另一条和它说法不同，见 differs_from。先用一句话告诉本人那一条写的是什么。${fresh ? '说的是同一件事，就改那一条：用它的 asset_id 和 base_revision 重新预览，写上 stops_base 和 replaces_intent_id，这样不会有两条互相矛盾的规定。确实是两件事，把 scope 写清楚再预览。' : ''}本人仍然要这样提交，才照下面继续，由负责人选一条。`
 /** What the agent and the person do with a preview. */
-const toConfirm = async <T extends Around & { there?: There | null; intent_id: string; confirm_url: string; works_at_once: boolean; base_revision: number; ready_for_review: boolean; before: string[]; preview: Obj; onPage: boolean; pageOnly: boolean; handed: boolean; sides: Obj | undefined }>(ctx: Ctx, { before, alone, aside, there: found, onPage, pageOnly, handed, sides, place, sent, standing, ...p }: T) => {
+const toConfirm = async <T extends Around & { there?: There | null; intent_id: string; confirm_url: string; works_at_once: boolean; base_revision: number; ready_for_review: boolean; before: string[]; preview: Obj; onPage: boolean; pageOnly: boolean; handed: boolean; differs: Differs[]; sides: Obj | undefined }>(ctx: Ctx, { before, alone, aside, there: found, onPage, pageOnly, handed, differs, sides, place, sent, standing, ...p }: T) => {
   const notice = await beforehand(ctx, { place, sent, alone, aside, standing }, p.base_revision)
-  const left = place.left.length ? LEFT_OVER : '', there = found ? { already_there: found } : {}, look = found ? already(found) : ''
+  const left = place.left.length ? LEFT_OVER : '', there = { ...(found ? { already_there: found } : {}), ...(differs.length ? { differs_from: differs } : {}) }, look = differs.length ? DIFFERS(!p.base_revision) : found ? already(found) : ''
   if (place.still) return { ...p, ...(notice ? { notice } : {}), ...leftOver(place), next: `本人已经确认过内容完全相同的这一份，不用再确认。请直接调用 commit_share。本人不想提交了，就调用 cancel_share，内容会立即清除。${left}` }
   const open = p.works_at_once && p.preview['audience'] === 'org' && !p.preview['answers'] ? await questionsBefore(ctx, p.preview['applicability'], found?.ref) : {}
   if ((p.works_at_once || handed) && !pageOnly && agreedFor(ctx, onPage || handed) && await chatYesLeft(ctx) > 0 && (!p.preview['answers'] || await mayAnswerInChat(ctx))) {
     const { confirm_url, ...rest } = p, name = await newName(ctx, p.preview['applicability'], before)
-    return { ...rest, status: 'yes_in_chat' as const, page_url: confirm_url, ...(sides ? { old_and_new: sides } : {}), ...there, ...name, ...open, ...(notice ? { notice } : {}), ...leftOver(place), next: `${look}${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览。' : ''}${handed ? HAND_IN_CHAT : onPage ? RULE_IN_CHAT : IN_CHAT}${left}` }
+    return { ...rest, status: 'yes_in_chat' as const, ...(onPage || handed ? {} : { page_url: confirm_url }), ...(sides ? { old_and_new: sides } : {}), ...there, ...name, ...open, ...(notice ? { notice } : {}), ...leftOver(place), next: `${look}${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览。' : ''}${handed ? HAND_IN_CHAT : onPage ? RULE_IN_CHAT : IN_CHAT}${left}` }
   }
   const name = await newName(ctx, p.preview['applicability'], before), others = await alsoWaiting(ctx, p.intent_id); return { ...p, ...there, ...name, ...open, ...(notice ? { notice } : {}), ...leftOver(place), next: `${look}${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先按 fields 补齐 not_ready 里的全部内容，再重新预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。否则维护人不能接受。'}${p.ready_for_review && p.preview['hints'].some((h: string) => h !== 'not_a_code') ? 'hints 只是提醒，不必为此重新预览。' : ''}${ctx.connection.mode === 'single_org' ? alone || others ? '请本人打开 confirm_url，核对全部内容。在那里确认就提交了。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容。在那里确认就提交了，不用再做别的。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。'}本人看完不想提交，就调用 cancel_share，内容会立即清除。${place.kinds.length ? `同样标题、类型不同的一份还在等本人确认（${place.kinds.join('、')}）。如果这一份是更正类型，请用 cancel_share 取消那一份。` : ''}${left}${others}`, ...(p.ready_for_review ? {} : { fields: fieldGuide(p.preview['kind']) }) } }
 /** Whether the person agreed on a page, for this connection, that their yes in the conversation does for this one. `rule`: what its keeper puts in force alone, and what takes the place of a method that colleagues have proven. */

@@ -3,12 +3,13 @@ import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { refuseWhenPaused, writesStopped } from '#core/stop.ts'
-import { beijing, formatRef, plainTitle } from '#core/util.ts'
+import { beijing, digestOf, formatRef, plainTitle } from '#core/util.ts'
 import { assetVersion, accessParams, isKeeper, maintains, rightsNarrowed } from '../access.ts'
 import { authorsOf } from '../capabilities/graph.ts'
 import { doubtful, NEWER_STOPPED } from './caution.ts'
 import { refuseUnsafe } from './checks.ts'
 import { fixedRef, READABLE, type Version } from './common.ts'
+import { contradicting } from './conflicts.ts'
 import { settleDoubt } from './first-use.ts'
 import { closeness } from './rank.ts'
 import { PAST_WORK, SAID_WHY, UNTOLD, type Past } from './stop-words.ts'
@@ -74,7 +75,7 @@ export const ownOrdinary = (ctx: Ctx, v: Row): boolean => v['author_id'] === ctx
 export const mayStop = (ctx: Ctx, v: Row): boolean => isKeeper(ctx) || ownOrdinary(ctx, v)
 
 const NOT_IN_PAUSE = '组织已暂停写入，目前只能停用，不能恢复旧版本。', NOT_YOURS_TO_RETURN = '恢复这个旧版本，要由没有参与制作的维护人决定。'
-const NO_WAY_BACK = '这个旧版本不能恢复：它不在使用中，或者是因为别的原因停用的。'
+const NEWER_IN_USE = '现在用的是更新的一版，所以没有恢复旧版本，什么都没有改。', NO_WAY_BACK = '这个旧版本不能恢复：它不在使用中，或者是因为别的原因停用的。'
 /** Whether this person may bring `v` back once everything newer is stopped. `newer`: those that were in force. */
 export async function mayReturn(ctx: Ctx, v: Row, newer: Row[]): Promise<boolean> {
   // One's own ordinary method, after nothing but one's own versions that one stopped oneself. What a colleague stopped, or approved, takes somebody else.
@@ -84,20 +85,28 @@ export async function mayReturn(ctx: Ctx, v: Row, newer: Row[]): Promise<boolean
   return await maintains(ctx, 'asset', v['asset_id']) && !(await authorsOf(ctx.tx, [{ type: 'asset', id: v['asset_id'], revision: v['revision'] }])).has(ctx.user.id)
 }
 const works = async (ctx: Ctx, id: string, revision: number): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 FROM ${READABLE} WHERE a.asset_id=$4 AND a.revision=$5 AND a.usable AND NOT ${NEWER_STOPPED}`, [...accessParams(ctx), id, revision]) && !(await doubtful(ctx, [{ id, revision }])).size
+/** The one that was stopped because it contradicted `ref` and somebody chose that: once it was in force itself, the choice can be taken back in the same way. */
+async function lostTo(ctx: Ctx, ref: string, target: string): Promise<Version | undefined> {
+  const { id, revision } = fixedRef(target), last = await lastStop(ctx, id, revision)
+  if (last?.reason !== 'conflict' || !await ctx.tx.one(`SELECT 1 FROM issues WHERE org_id=app_org() AND issue_type='conflict' AND status='closed' AND trait=$1 LIMIT 1`, [digestOf([ref, target].sort())])) return undefined
+  const v = await assetVersion(ctx, id, revision, 'can_see'); return v['verified_at'] ? v : undefined
+}
 /** The version named to go back to, where it may be one to go back to at all. */
 export async function returnable(ctx: Ctx, id: string, from: number, target: string) {
   const to = fixedRef(target)
-  if (to.id !== id || to.revision >= from) return fail('INVALID', '要恢复的必须是同一项内容的旧版本。')
+  if (to.id !== id) { const v = await lostTo(ctx, formatRef(id, from), target) ?? fail('INVALID', '要恢复的必须是同一项内容的旧版本。'); return { to, v, swapped: true, other: true } }
+  if (to.revision >= from) return fail('INVALID', '要恢复的必须是同一项内容的旧版本。')
   const v = await assetVersion(ctx, id, to.revision, 'can_see'), last = await lastStop(ctx, id, to.revision), swapped = v['status'] === 'suspended' && !!last?.swapped && !UNTOLD.includes(last.reason)
-  if (!v['verified_at'] || v['status'] !== 'verified' && !swapped) return fail('PRECONDITION', NO_WAY_BACK)
-  return { to, v, swapped }
+  if (!v['verified_at'] || v['status'] !== 'verified' && !swapped) return fail('PRECONDITION', NO_WAY_BACK, await otherWay(ctx, id, from, target))
+  return { to, v, swapped, other: false }
 }
 /** SQL: a later version than $2 of the asset $1 is in force and has begun. Going back past it would change nothing. */
 const NEWER_HOLDS = `SELECT 1 FROM asset_versions n WHERE n.org_id=app_org() AND n.asset_id=$1 AND n.revision>$2 AND n.status='verified' AND NOT (n.kind='knowledge' AND as_start(n.payload->>'valid_from')>$3)`
 /** Everybody uses `target` already, after going back from `v`: said again, nothing is done again. */
 export async function isBack(ctx: Ctx, v: Row, target: string | undefined): Promise<boolean> {
   if (v['status'] !== 'suspended' || target === undefined) return false
-  const { id, revision } = fixedRef(target); if (id !== v['asset_id'] || revision >= v['revision'] || (await assetVersion(ctx, id, revision, 'can_see'))['status'] !== 'verified') return false
+  const { id, revision } = fixedRef(target); if (id !== v['asset_id']) return !!await ctx.tx.one(`SELECT 1 FROM audit_log l JOIN asset_versions b ON b.org_id=l.org_id AND b.asset_id||'@'||b.revision=l.object_ref WHERE l.org_id=app_org() AND l.action='version.restored' AND l.object_ref=$1 AND l.detail->>'instead'=$2 AND b.status='verified'`, [target, formatRef(v['asset_id'], v['revision'])])
+  if (revision >= v['revision'] || (await assetVersion(ctx, id, revision, 'can_see'))['status'] !== 'verified') return false
   return !await ctx.tx.one(NEWER_HOLDS, [id, revision, ctx.now]) && await works(ctx, id, revision)
 }
 /** Goes back and takes that back at once, so that whatever stands in the way is said before the person is asked, and nobody agrees to something that is refused afterwards. Null: a later one is agreed upon, and the page says more about that. */
@@ -112,10 +121,11 @@ export async function wouldReturn(ctx: Ctx, v: Row, target: string): Promise<Ver
 export async function goBack(ctx: Ctx, id: string, from: number, target: string, why: string): Promise<string> {
   // Stopping goes on during a pause; putting something in use does not.
   await refuseWhenPaused(ctx.tx, ctx.org.id, NOT_IN_PAUSE)
-  const { to, v, swapped } = await returnable(ctx, id, from, target)
-  if (await ctx.tx.one(NEWER_HOLDS, [id, to.revision, ctx.now])) return fail('PRECONDITION', '现在用的是更新的一版，所以没有恢复旧版本，什么都没有改。')
+  const { to, v, swapped, other } = await returnable(ctx, id, from, target)
+  if (other) return backInstead(ctx, v, formatRef(id, from), why)
+  if (await ctx.tx.one(NEWER_HOLDS, [id, to.revision, ctx.now])) return fail('PRECONDITION', NEWER_IN_USE)
   const newer = await ctx.tx.rows(`SELECT v.revision, v.first_use_at, v.confirmed_by, v.author_id, z.actor FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision>$2 AND v.status='suspended' AND v.verified_at IS NOT NULL`, [id, to.revision])
-  if (!newer.length) return fail('PRECONDITION', NO_WAY_BACK)
+  if (!newer.length) return fail('PRECONDITION', NO_WAY_BACK, await otherWay(ctx, id, from, target))
   if (!await mayReturn(ctx, v, newer)) return fail('FORBIDDEN', NOT_YOURS_TO_RETURN)
   // Counted anew: what was said before it was replaced does not prove it now.
   if (swapped) await ctx.tx.run(`UPDATE asset_versions SET status='verified'${v['first_use_at'] ? ', held_at=NULL, proven_at=NULL, first_use_at=$3' : ', verified_at=$3'} WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [id, to.revision, ctx.now])
@@ -125,6 +135,20 @@ export async function goBack(ctx: Ctx, id: string, from: number, target: string,
   if (!await works(ctx, id, to.revision)) return fail('PRECONDITION', '这个旧版本现在也不能使用，所以什么都没有改。')
   return target
 }
+/** The same for the one that lost against `from`, by whoever looks after it, as where it was decided. Not past a newer one of its own, and not where it would contradict yet another. */
+async function backInstead(ctx: Ctx, v: Version, from: string, why: string): Promise<string> {
+  const id = v['asset_id'] as string, n = v['revision'] as number, ref = formatRef(id, n)
+  if (!await maintains(ctx, 'asset', id)) return fail('FORBIDDEN', NOT_YOURS_TO_RETURN)
+  if (await ctx.tx.one(NEWER_HOLDS, [id, n, ctx.now])) return fail('PRECONDITION', NEWER_IN_USE)
+  const { details } = (await ctx.tx.one('SELECT details FROM asset_details WHERE org_id=app_org() AND asset_id=$1 AND revision=$2', [id, n])) ?? { details: {} }
+  if ((await contradicting(ctx, { asset_id: id, payload: v['payload'], details, applicability: v['applicability'] }, true)).length) return fail('PRECONDITION', NO_WAY_BACK)
+  await ctx.tx.run(`UPDATE asset_versions SET status='verified'${v['first_use_at'] ? ', held_at=NULL, proven_at=NULL, first_use_at=$3' : ', verified_at=$3'} WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [id, n, ctx.now])
+  // No version of its own had taken its place: 0 is none.
+  await ctx.tx.run(`INSERT INTO restorations(org_id,asset_id,revision,past,reason,actor) VALUES (app_org(),$1,$2,'{0}',$3,$4)`, [id, n, why, ctx.user.id])
+  await ctx.enqueue('impact.rebuild', `${ref}:restored:${ctx.requestId}`, {})
+  await ctx.audit('version.restored', ref, { instead: from })
+  return await works(ctx, id, n) ? ref : fail('PRECONDITION', '这个旧版本现在也不能使用，所以什么都没有改。')
+}
 /** The version that was in force before this one, where it could simply go on. Offered by itself; one that was replaced as wrong is only brought back when somebody names it. */
 export async function wayBackFrom(ctx: Ctx, v: Row): Promise<{ ref: string; title: string } | null> {
   if (v['status'] !== 'verified' || (await ctx.tx.one('SELECT writes_paused FROM orgs WHERE id=$1', [ctx.org.id]))!['writes_paused'] || await writesStopped(ctx.tx)) return null
@@ -133,10 +157,12 @@ export async function wayBackFrom(ctx: Ctx, v: Row): Promise<{ ref: string; titl
   return { ref: formatRef(b['asset_id'], b['revision']), title: plainTitle(b['title']) }
 }
 
-/** The version that this person could bring back with one sentence once `ref` is in force: the one right before it, also where it was replaced as wrong. Said where they put the newer one in force, so that a mistake costs no search. */
-export async function undoOf(ctx: Ctx, ref: string): Promise<string | null> {
-  const { id, revision } = fixedRef(ref), v = await ctx.tx.one(`SELECT * FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified'`, [id, revision]); if (!v) return null
-  const newer: Row[] = [{ ...v, actor: ctx.user.id }]; let ended = ''
+/** The one that can come back, for whoever named another: the number right before it is often one that somebody went back from. */
+const otherWay = async (ctx: Ctx, id: string, from: number, target: string): Promise<{ go_back_to?: string }> => { const ref = await undoOf(ctx, formatRef(id, from), true); return ref && ref !== target ? { go_back_to: ref } : {} }
+/** The version that this person could bring back with one sentence once `ref` is in force: the one right before it, also where it was replaced as wrong. Said where they put the newer one in force, so that a mistake costs no search. `stopped`: also once `ref` itself was stopped. */
+export async function undoOf(ctx: Ctx, ref: string, stopped = false): Promise<string | null> {
+  const { id, revision } = fixedRef(ref), v = await ctx.tx.one(`SELECT * FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND (status='verified' OR $3 AND status='suspended')`, [id, revision, stopped]); if (!v) return null
+  const newer: Row[] = [{ ...v, actor: v['status'] === 'verified' ? ctx.user.id : (await lastStop(ctx, id, revision))?.actor }]; let ended = ''
   for (const b of await ctx.tx.rows(`SELECT * FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision<$2 AND verified_at IS NOT NULL ORDER BY revision DESC LIMIT 20`, [id, revision])) {
     const last = b['status'] === 'suspended' ? await lastStop(ctx, id, b['revision']) : undefined
     if (b['status'] === 'verified' || last?.swapped && !UNTOLD.includes(last.reason) && (!ended || BigInt(last.id) > BigInt(ended))) return await mayReturn(ctx, b, newer) ? formatRef(id, b['revision']) : null
@@ -144,7 +170,12 @@ export async function undoOf(ctx: Ctx, ref: string): Promise<string | null> {
     if (!last || last.swapped || newer.length > 1 && BigInt(last.id) < BigInt(ended)) return null
     newer.push({ ...b, actor: last.actor }); ended = last.id
   }
-  return null
+  return newer.length > 1 ? null : await lostAgainst(ctx, ref)
+}
+/** The one that was stopped because it contradicted this one, where there is one alone and this person may bring it back. */
+export async function lostAgainst(ctx: Ctx, ref: string): Promise<string | null> {
+  const { id, revision } = fixedRef(ref), others = await ctx.tx.rows(`SELECT DISTINCT o.target_id||'@'||o.target_rev AS ref FROM issues i JOIN issues o ON o.org_id=i.org_id AND o.trait=i.trait AND o.issue_type='conflict' AND o.target_type='asset' AND o.target_id<>i.target_id WHERE i.org_id=app_org() AND i.issue_type='conflict' AND i.status='closed' AND i.target_type='asset' AND i.target_id=$1 AND i.target_rev=$2 LIMIT 2`, [id, revision]), one = others.length === 1 ? others[0]!['ref'] as string : null
+  return one && await maintains(ctx, 'asset', fixedRef(one).id) && await lostTo(ctx, ref, one).catch(() => undefined) ? one : null
 }
 /** What people go by where the newest version was stopped and an earlier one came back: a change is made on the newest, and takes the place of this one. Otherwise the version itself. */
 export async function holdsNow<T extends Row>(ctx: Ctx, base: T): Promise<T> {
