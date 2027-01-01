@@ -108,7 +108,7 @@ test('discovery: 401 points to the resource metadata, which points to the author
 })
 
 const rpc = async (accessToken: string, method: string, params: object, headers: Record<string, string> = {}) => (await (await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${accessToken}`, ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json() as any).result
-const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_capability', 'report_use', 'check_workflow', 'record_checkpoint', 'give_feedback', 'prepare_share', 'commit_share', 'cancel_share', 'list_waiting', 'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup']
+const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'report_use', 'give_feedback', 'prepare_share', 'commit_share', 'cancel_share', 'list_waiting', 'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup']
 const LISTED = allOps.filter((o) => !o.httpOnly)
 test('tools: the everyday ones and three helpers, the same for everyone; a Companion gets every operation except HTTP-only ones, with honest annotations', async () => {
   const lin = await connect(s, 'lin', 'Cursor', 'org:guild'), zhou = await connect(s, 'zhou', 'Cursor', 'none'), mei = await connect(s, 'mei', 'Claude Code', 'org:studio')
@@ -156,7 +156,7 @@ test('the operator can list everything for every client: other tools are shown, 
   s.env.toolList = 'full'
   try {
     const { tools } = await ask('tools/list'); assert.deepEqual(tools.map((t: any) => t.name).sort(), LISTED.map((o) => o.name).sort())
-    assert.deepEqual(atOnce(tools).sort(), atOnce(short).sort()); assert.equal(await begin(), texts.replace(/\n- For anything else, like invitations, call find_tools\./, '')); assert.doesNotMatch(await begin(), /find_tools/)
+    assert.deepEqual(atOnce(tools).sort(), atOnce(short).sort()); assert.equal(await begin(), texts.replace(/\n- Anything else, like invitations: find_tools\./, '')); assert.doesNotMatch(await begin(), /find_tools/)
     assert.deepEqual(await answers(), usual); s.env.toolList = 'short'; assert.deepEqual((await ask('tools/list')).tools, short)
   } finally { delete s.env.toolList; await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`) }
 })

@@ -44,8 +44,8 @@ export function toolFor(op: Op): Tool {
 
 export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'report_use', 'give_feedback', 'prepare_share', 'commit_share', 'cancel_share',
   'list_waiting', 'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup'] as const
-/** What these say besides while whole tables and long texts can be kept, each in the place of what it says otherwise. */
-const WITH_DOCUMENTS: Record<string, [was: string, is: string]> = {
+/** What these say besides while whole tables and long texts can be kept, each in the place of what it says otherwise; words-to-agents.test.ts holds that it is found there. */
+export const WITH_DOCUMENTS: Record<string, [was: string, is: string]> = {
   prepare_share: [' Another kind: call it', ' Whole tables and long texts: keep_document. Another kind: call it'],
   get_version: ['which method of which organization you use. Before', 'which method of which organization you use. A table or long text comes whole, as it is now: work from it, not from an older file, and it needs no report_use. Before'],
   suggest_assets: [' omitted names more that fits. With titles, do as its how says. narrow_by too.', ' documents: tables and long texts kept here, the current ones. With titles, do as its how says.'],
@@ -102,7 +102,7 @@ const LEFT = new Set(['get_capability', 'check_workflow', 'record_checkpoint'])
 const WAITS = /等我(?!们)|(?:需要|要|该)我(?!们)|待办|待处理|待我|\b(?:waits?|waiting)\b.*\b(?:me|my)\b|\bmy (?:inbox|to-?dos?|tasks)\b|\b(?:i|me) (?:have |need )?to (?:decide|do|approve|review)\b/i
 
 export function toolbox(given: readonly Op[], origin: string, /** env.keepDocuments */ documents = false) {
-  const ops = !documents ? given : given.map((o) => { const [was, is] = WITH_DOCUMENTS[o.name] ?? ['', '']; if (!o.description.includes(was)) throw new Error(`${o.name}: its description no longer says ${was}`); return { ...o, description: o.description.replace(was, () => is) } })
+  const ops = !documents ? given : given.map((o) => { const [was, is] = WITH_DOCUMENTS[o.name] ?? ['', '']; return { ...o, description: o.description.replace(was, () => is) } })
   const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), full = [...listed.values()].map(toolFor), extra = helpers(origin)
   /** The same for every person and organization, so that a client may keep it. Answers are described in openapi.json: no model was seen to get output schemas. */
   const short: Tool[] = [...EVERYDAY.flatMap((n) => {

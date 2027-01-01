@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { allOps } from '#domain/registry.ts'
 import { skillMd } from '#domain/assets/skill-md.ts'
 import { INSTRUCTIONS, WITH_DOCUMENTS } from '#service/mcp.ts'
-import { toolbox } from '#service/tools.ts'
+import { toolbox, WITH_DOCUMENTS as IN_PLACE } from '#service/tools.ts'
 // @ts-expect-error The Companion is plain JavaScript without types.
 import { INSTRUCTIONS as COMPANION } from '../../packages/companion-core/src/bridge.mjs'
 
@@ -33,6 +33,7 @@ test('an offer to keep something has two reasons, comes once, and never after a 
 
 test('whole tables and long texts are named only while the switch for them is on, and both states keep within the limits of a client', () => {
   const NAMES = /keep_document|whole tables?|long texts?|tables and/i
+  for (const [name, [was]] of Object.entries(IN_PLACE)) assert.equal(allOps.find((o) => o.name === name)!.description.split(was).length, 2, `${name} says ${was}`)
   for (const [documents, says] of [[false, INSTRUCTIONS], [true, WITH_DOCUMENTS]] as const) {
     const box = toolbox(allOps, 'https://api.example.test', documents), list = box.list('short', true)
     for (const [kind, text] of Object.entries(says)) { assert.ok(text.length <= 1500, `${kind}: ${text.length}`); assert.ok(text.split('\n')[0]!.length <= 245); assert.equal(NAMES.test(text), documents && kind !== 'none', kind) }

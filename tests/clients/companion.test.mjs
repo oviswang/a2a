@@ -829,7 +829,7 @@ test('the instructions stay short, hold nothing a member wrote, and name only to
   // Some clients hand on no more than the first line, about 250 characters.
   const first = Object.fromEntries(Object.entries(INSTRUCTIONS).map(([kind, text]) => [kind, text.split('\n')[0]])); for (const [kind, line] of Object.entries(first)) assert.ok(line.length <= 245 && line.startsWith('A2A Companion: '), `${kind}: ${line.length}`)
   assert.match(first.auto, /At the start of real work.*call suggest_assets once.*follow it.*after real use call report_use/); assert.match(first.ask, /do not look anything up by yourself.*explicit:true/); assert.match(first.updated, /companion_status once.*client_update.*Do not look anything up/)
-  assert.match(INSTRUCTIONS.auto, /suggest_assets once[^]*report_use[^]*say nothing and carry on[^]*get_version[^]*offer once[^]*Only after a yes/); assert.match(INSTRUCTIONS.ask, /do not look anything up by yourself/)
+  assert.match(INSTRUCTIONS.auto, /suggest_assets once[^]*report_use[^]*If no card fits, do as the answer says, else nothing[^]*get_version[^]*New is no reason to ask[^]*offer once[^]*Only after a yes/); assert.match(INSTRUCTIONS.ask, /do not look anything up by yourself/)
 })
 test('beside a direct connection the first line already says that only one of the two looks things up', () => {
   for (const [kind, text] of Object.entries(BESIDE)) { const first = text.split('\n')[0]; assert.ok(first.length <= 245 && text.length < 2000, `${kind}: ${first.length}, ${text.length}`); assert.doesNotMatch(text, /\$\{|\p{Script=Han}/u) }
@@ -839,7 +839,7 @@ test('beside a direct connection the first line already says that only one of th
 })
 test('one method is named with its organization, "not this time" calls nothing, and the exact text is shown once, before it leaves', () => {
   const { auto, ask } = INSTRUCTIONS
-  assert.match(auto, /subtitle_check[^]*known_task_kinds[^]*too_wide[^]*not_matched[^]*which method of which organization you use[^]*Only after a yes call prepare_share: they read the exact text here and decide\.[^]*"Not this time": call nothing for this work[^]*stop_automatic_lookup[^]*Refused or not answered: carry on/)
+  assert.match(auto, /subtitle_check[^]*do as the answer says[^]*which method of which organization you use[^]*Only after a yes call prepare_share: they read the exact text here and decide\.[^]*"Not this time": call nothing for this work[^]*stop_automatic_lookup/)
   assert.doesNotMatch(auto, /show the exact text/, 'the preview here does that, so it is not approved in the chat as well')
   assert.match(ask, /which method of which organization you use[^]*call prepare_share with exactly that\. They read it in full on this computer and decide there/)
   const find = fs.readFileSync(new URL('../../adapters/claude/skills/find/SKILL.md', import.meta.url), 'utf8'); assert.match(find, /which method of which organization you use/); assert.match(find, /"Not this time"[^]*call nothing/)
