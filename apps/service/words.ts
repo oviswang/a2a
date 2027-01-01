@@ -98,7 +98,7 @@ export const SAYS: Record<string, string> = {
   // a time inside of one of these, see core/util.ts
   '旧的马上停用，新的还要等另一位维护人批准。在那以前，同事没有可以用的。': 'The old one stops at once, and the new one still waits for another maintainer to approve it. Until then colleagues have none to use.',
   '两份说法不同，只能留一份。': 'The two do not agree, and only one can stay.',
-  '停用的那一份适用的范围更大，或者时间更长。留下的这一份没有写到的工作、语言、市场，或者它到期以后，就没有规定了。': 'The one that stops covers more or lasts longer. For work, languages and markets that the one that stays does not name, or once it has ended, there is no rule any more.',
+  '停用的那一份还管到一些留下的这一份没有管到的工作、语言、市场或时间。在那些情况下，这两份都不再适用。': 'The one that stops also holds for some kind of work, language, market or time that the one that stays does not cover. There, neither of the two holds any more.',
   '{}（北京时间）': '{} (UTC+8)',
   // refusals, the same as in messages.ts
   '组织已暂停写入，目前只能停用，不能恢复旧版本。': 'The organization has paused writing. For now this can only be stopped, and no earlier version can come back.',

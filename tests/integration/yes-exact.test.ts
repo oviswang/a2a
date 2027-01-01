@@ -54,13 +54,13 @@ test('nobody is told that an earlier one is back where a newer one holds', async
 test('one yes for a rule that holds for less says so, and for what there is none afterwards', async () => {
   await fresh(); const narrow = (q: Obj): Obj => ({ applicability: { ...q['applicability'], markets: ['SG'] } })
   const { old, p, q } = await against(), sent = await keep(lin, { ...p, ...narrow(q) }), v = (await ask(ann, 'start_use', { submission_id: sent['submission_id'] }))['preview']
-  assert.deepEqual(v['现在用的']['适用范围'].markets, ['*']); assert.deepEqual(v['要用起来的'].applicability.markets, ['SG']); assert.match(v['提醒'], /没有规定/); assert.equal(v['同时停用'], old)
-  const until = `${inDays(20)}T00:00:00+08:00`, two = await against(), ends = await keep(lin, { ...two.p, details: { ...two.p['details'], valid_until: until } }); assert.match((await ask(ann, 'start_use', { submission_id: ends['submission_id'] }))['preview']['提醒'], /没有规定/)
+  assert.deepEqual(v['现在用的']['适用范围'].markets, ['*']); assert.deepEqual(v['要用起来的'].applicability.markets, ['SG']); assert.match(v['提醒'], /这两份都不再适用/); assert.equal(v['同时停用'], old)
+  const until = `${inDays(20)}T00:00:00+08:00`, two = await against(), ends = await keep(lin, { ...two.p, details: { ...two.p['details'], valid_until: until } }); assert.match((await ask(ann, 'start_use', { submission_id: ends['submission_id'] }))['preview']['提醒'], /这两份都不再适用/)
   const same = await against(), plain = await keep(lin, same.p), w_ = (await ask(ann, 'start_use', { submission_id: plain['submission_id'] }))['preview']; assert.equal(w_['提醒'], undefined); assert.equal(w_['现在用的']['适用范围'], undefined)
 })
 test('which of two holds: where they do not hold for the same, both sides say for what', async () => {
   await fresh(); const { old: a, p, q } = await against(), until = `${inDays(20)}T00:00:00+08:00`, sent = await keep(lin, { ...p, applicability: { ...q['applicability'], markets: ['SG'] }, details: { ...p['details'], valid_until: until } }), took = await (await trusted('ann')).call('resolve_submission', { submission_id: sent['submission_id'], expected_version: 1, decision: 'accept', reason: '先收下' }) as Obj, issue = took['conflicts'][0].issue_ids[0]
-  const v = (await ask(ann, 'resolve_conflict', { issue_ids: [issue], keep_ref: took['ref'] }))['preview']; assert.deepEqual([v['留下']['适用范围'].markets, v['同时停用']['适用范围'].markets], [['SG'], ['*']]); assert.match(v['留下']['有效期至'], /北京时间/); assert.match(v['提醒'], /没有规定/)
+  const v = (await ask(ann, 'resolve_conflict', { issue_ids: [issue], keep_ref: took['ref'] }))['preview']; assert.deepEqual([v['留下']['适用范围'].markets, v['同时停用']['适用范围'].markets], [['SG'], ['*']]); assert.match(v['留下']['有效期至'], /北京时间/); assert.match(v['提醒'], /这两份都不再适用/)
   const other = (await ask(ann, 'resolve_conflict', { issue_ids: [issue], keep_ref: a }))['preview']; assert.equal(other['提醒'], undefined); assert.ok(other['同时停用']['适用范围'])
   const even = await contradicting(); assert.equal((await ask(mei, 'resolve_conflict', { issue_ids: [even.issue], keep_ref: even.b }))['preview']['留下']['适用范围'], undefined)
 })

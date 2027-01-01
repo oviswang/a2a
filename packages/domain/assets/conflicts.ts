@@ -24,7 +24,7 @@ const span = (f: Pick<Fact, 'payload' | 'details'>): [number, number] => [at(f.p
 
 /** Whether `a` holds wherever and as long as `b` does. */
 const covers = (a: Fact, b: Fact): boolean => Object.entries(SAME).every(([k, same]) => { const [x, y] = [a, b].map((f) => (f.applicability[k] ?? []) as string[]) as [string[], string[]], all = (l: string[]) => !l.length || l.includes('*'); return all(x) || !all(y) && y.every((one) => x.some((other) => same(one, other))) }) && span(a)[1] >= span(b)[1]
-const LESS = '停用的那一份适用的范围更大，或者时间更长。留下的这一份没有写到的工作、语言、市场，或者它到期以后，就没有规定了。'
+const LESS = '停用的那一份还管到一些留下的这一份没有管到的工作、语言、市场或时间。在那些情况下，这两份都不再适用。'
 /** Where one of two takes the place of the other and they do not hold for the same: for what each of them does, and that something is left without a rule. */
 export function narrower(stays: Fact, ends: Fact): { stays?: Record<string, Json>; ends?: Record<string, Json>; less?: string } {
   const whole = covers(stays, ends); if (whole && covers(ends, stays)) return {}
