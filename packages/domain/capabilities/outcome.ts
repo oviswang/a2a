@@ -58,10 +58,11 @@ export async function unheard(ctx: Ctx, told: { ref: string; told: Told }[]): Pr
   return notSaid(ctx, news)
 }
 /** Of these, what no notice has told this person yet. */
-export async function notSaid<T extends { ref: string; word: string }>(ctx: Ctx, news: T[]): Promise<T[]> {
+export async function notSaid<T extends { ref: string; word: string }>(ctx: Ctx, news: T[], named = false): Promise<T[]> {
   if (!news.length) return []
-  const said = new Set((await ctx.tx.rows(`SELECT object_ref, detail->>'check' AS word FROM audit_log WHERE org_id=app_org() AND actor=$1 AND action='asset.read' AND object_ref=ANY($2) AND detail->>'check' IS NOT NULL`, [ctx.user.id, news.map((x) => x.ref)])).map((r) => `${r['object_ref']} ${r['word']}`))
+  const said = new Set((await ctx.tx.rows(`SELECT object_ref, detail->>'check' AS word FROM audit_log WHERE org_id=app_org() AND actor=$1 AND action='asset.read' AND object_ref=ANY($2) AND detail->>'check' IS NOT NULL AND (NOT $3 OR detail->>'named'='true')`, [ctx.user.id, news.map((x) => x.ref), named])).map((r) => `${r['object_ref']} ${r['word']}`))
   return news.filter((x) => !said.has(`${x.ref} ${x.word}`))
 }
 export type Heard = 'early' | 'failed' | 'again'
-export const noteHeard = async (ctx: Ctx, news: { ref: string; word: string }[]): Promise<void> => { for (const { ref, word } of news) await ctx.audit('asset.read', ref, { check: word }) }
+/** `named`: with its name and all there is to say, so that the recurring look does not say it again. */
+export const noteHeard = async (ctx: Ctx, news: { ref: string; word: string; named?: boolean }[]): Promise<void> => { for (const { ref, word, named } of news) await ctx.audit('asset.read', ref, { check: word, ...(named ? { named } : {}) }) }

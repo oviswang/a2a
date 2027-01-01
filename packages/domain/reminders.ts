@@ -30,7 +30,7 @@ export async function offerOnce(ctx: Ctx, kind: Reminder, seen: string[] | null 
 }
 
 /** Something that waits, for the look. `mark` goes up when somebody else adds what the person has to know, `theirs` when it has become theirs to decide. `by`: until when it has to be decided, where that is on record. */
-export interface Waiting { key: string; /** The item it belongs to: one can be news for several reasons, and is told whole. */ item?: string; mark: number; theirs: boolean; by?: Date }
+export interface Waiting { key: string; /** The item it belongs to: one can be news for several reasons, and is told whole. */ item?: string; mark: number; theirs: boolean; by?: Date; /** It was said beside other work already. */ said?: true }
 /** What a look may tell now, the most important first, and how much is left for the next one. */
 export interface Told { fresh: Set<string>; /** Told before, and changed since by somebody else. */ changed: Set<string>; /** Told before, unchanged, and still theirs to decide. */ open: Set<string>; tell: Set<string>; left: number; /** What this same agent was told a moment ago: it may never have arrived. */ before?: { count: number; cursor: string; /** The ones before that, if nobody fetched them again. */ earlier?: { count: number; cursor: string }[] }; kept: boolean }
 /**
@@ -98,7 +98,7 @@ export async function toTell(ctx: Ctx, now: Waiting[], goesAlong: (key: string) 
   const lately = (w: Waiting): number | undefined => { const x = was(w); return w.theirs && x?.at !== undefined ? Math.max(x.at, ...who.get(w.key)?.values() ?? []) : undefined }
   /** One telling was not enough: only another agent told it, or its last day has begun since. A deadline that passed while nobody looked counts too. */
   const between = (w: Waiting): boolean => { const at = lately(w), by = who.get(w.key), last = w.by && +w.by - DAY; return at !== undefined && time - at >= OTHER && ((!!by && !by.has(me)) || (last !== undefined && time >= last && at < last)) }
-  const isNew = (w: Waiting): boolean => !old.has(w.key) || changed(w) || due(w) || between(w)
+  const isNew = (w: Waiting): boolean => !w.said && (!old.has(w.key) || changed(w) || due(w) || between(w))
   if (again !== undefined && !recent) return null
   const lost = new Set(again === undefined ? [] : recent!.keys), found = now.filter((w) => (again === undefined ? isNew(w) : lost.has(w.key)))
   // What was told before gives way to what was not.

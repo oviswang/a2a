@@ -5,9 +5,9 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
-import { dayAt, digestOf, formatRef, parseRef } from '#core/util.ts'
+import { dayAt, digestOf, formatRef, parseRef, plainTitle } from '#core/util.ts'
 import { allOutOfReach } from '../attention.ts'
-import { requiredClosures, type Node } from '../access.ts'
+import { accessParams, requiredClosures, type Node } from '../access.ts'
 import { nodeRef } from '../capabilities/graph.ts'
 import { onHold, suspect } from './caution.ts'
 import { aboutStopped, ITS_END, LAST_STOP, type About } from './stop.ts'
@@ -21,7 +21,7 @@ export const deliveryOf = (u: Row): Delivery | null => (u['delivery_id'] ? { pro
  * `day`, `fix`: why it is time to look again. `answer`: the number of their last word. `against`: the version that holds now. `cause`: the version whose stop asks them now: the one used, a later one with the same content, or the one they compared with.
  * `news`: 0 as long as the end of the version used is all there is to hear, otherwise which later stop it was. It only goes up.
  */
-export interface PastUse { use_id: string; ref: string; task_alias: string; delivery: Delivery | null; used_at: Date; title: string; why?: string; check: string; looked_at: Looked | null; stop: string; stopped_at: Date; against: number | null; day: boolean; fix: boolean; answer: number; cause: string; news: number; /** Their own version holds again, and what they corrected the work to was taken back: then `ref` is that one. */ back?: true }
+export interface PastUse { use_id: string; ref: string; task_alias: string; delivery: Delivery | null; used_at: Date; title: string; why?: string; check: string; looked_at: Looked | null; stop: string; stopped_at: Date; against: number | null; day: boolean; fix: boolean; answer: number; cause: string; news: number; /** Their own version holds again, and what they corrected the work to was taken back: then `ref` is that one. */ back?: true; /** What took its place was stopped as wrong as well, and they have not said yet what they found: whoever corrected the work as told has that in it. */ relayed?: true }
 export const RECENT_DAYS = 180
 export const stillOpen = (u: PastUse): boolean => !u.looked_at || !!u.looked_at.outdated
 /** They could not tell and have not said that they will never look. */
@@ -74,17 +74,25 @@ export async function pastUses(ctx: Ctx, { only = null, most = 2000, undecided =
     ORDER BY u.created_at DESC, u.use_id LIMIT ${most}`, [...given, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), asked.map((x) => x.ref), asked.map((x) => x.c.stop), undecided, asked.map((x) => x.use)])
   // What they compared their work with, where that was stopped as wrong itself since.
   const held = (u: Row): string => formatRef(u['ref_id'], u['against']), then = await concerning(ctx, rows.flatMap((u) => (u['against'] && u['result'] !== 'cannot_tell' ? [held(u)] : [])))
+  const waiting = [...new Set(rows.flatMap((u) => { const { of, c, use } = asked[u['asked'] - 1]!; return u['result'] || use ? [] : [JSON.stringify([of, c.stop, +c.at])] }))].map((x) => JSON.parse(x) as [string, string, number]), later = await wrongSince(ctx, waiting)
   const known = await aboutStopped(ctx, [...new Set(asked.map((x) => x.of))]), today = dayAt(ctx.now)
   return rows.flatMap((u) => {
     const { of: ref, c, use } = asked[u['asked'] - 1]!, a = known.get(ref); if (!a) return []
     const against = a.instead ? parseRef(a.instead.ref)!.revision : null, waits = u['result'] === 'cannot_tell' && u['look_again'] !== 'never', day = waits && !!u['look_again'] && u['look_again'] <= today, fix = waits && u['fix_usable'] === false && against !== null
-    const wrong = u['against'] && u['result'] !== 'cannot_tell' ? then.get(held(u)) : undefined, late = wrong && !(u['again'] as number[] | null)?.some((r) => r <= wrong.revision) ? wrong : undefined, why = (late ?? c).why
+    const wrong = u['against'] && u['result'] !== 'cannot_tell' ? then.get(held(u)) : undefined, relayed = u['result'] || use ? undefined : later.get(ref), late = wrong && !(u['again'] as number[] | null)?.some((r) => r <= wrong.revision) ? wrong : relayed, why = (late ?? c).why
     // Bound to the person, this membership, the use and this very stop. The end counts the answers so far and names the version that held when it was shown.
     const check = `check_${digestOf([ctx.org.id, ctx.user.id, ctx.org.membershipEpoch, u['use_id'], 'stop', c.stop]).slice(0, 24)}.${u['answers'] ?? 0}${against === null ? '' : `v${against}`}`
     return [{ use_id: u['use_id'], ref: `asset:${ref}`, task_alias: u['task_alias'], delivery: deliveryOf(u), used_at: u['created_at'], title: a.title, ...(why ? { why } : {}), check, stop: c.stop, stopped_at: c.at, against, day, fix, answer: Number(u['answer'] ?? 0),
-      cause: `asset:${formatRef(u['ref_id'], (late ?? c).revision)}`, news: late ? Number(late.stop) : c.news, ...(use ? { back: true as const } : {}),
+      cause: `asset:${formatRef(u['ref_id'], (late ?? c).revision)}`, news: late ? Number(late.stop) : c.news, ...(use ? { back: true as const } : {}), ...(relayed ? { relayed: true as const } : {}),
       looked_at: u['result'] ? { result: u['result'], note: u['note'], at: u['at'], ...(u['look_again'] ? { look_again: u['look_again'] } : {}), ...(day || fix ? { due: true as const } : {}), ...(late ? { outdated: true as const } : {}) } : null }]
   })
+}
+/** Of these stopped versions, the last one that took the place of it after that stop and was stopped as wrong itself: whoever was told of the first was told to use that one. */
+async function wrongSince(ctx: Ctx, stopped: [ref: string, stop: string, at: number][]): Promise<Map<string, Concern>> {
+  const rows = stopped.length ? await ctx.tx.rows(`SELECT x.ref, v.asset_id||'@'||v.revision AS next FROM unnest($1::text[],$2::bigint[]) AS x(ref,stop) JOIN version_stops z ON z.org_id=app_org() AND z.id=x.stop JOIN asset_versions v ON v.org_id=z.org_id AND v.asset_id=z.asset_id AND v.revision>z.revision AND v.verified_at>=z.at AND v.status='suspended'`, [stopped.map(([ref]) => ref), stopped.map(([, stop]) => stop)]) : []
+  const wrong = await concerning(ctx, rows.map((r) => r['next'])), out = new Map<string, Concern>()
+  for (const r of rows) { const c = wrong.get(r['next']), was = out.get(r['ref']); if (c && (!was || Number(c.stop) > Number(was.stop))) out.set(r['ref'], c) }
+  return out
 }
 /**
  * The same by the version in whose line they stand where only a summary is given: one line for each version, and one for each stop. Where they used the version whose stop asks about older work as well, that work is counted there.
@@ -111,9 +119,9 @@ export async function nothingToSay(ctx: Ctx, refs: string[], about?: Map<string,
         OR v.held_at IS NOT NULL AND EXISTS (SELECT 1 FROM feedback f JOIN uses o USING (org_id,use_id) WHERE f.org_id=v.org_id AND o.user_id=$3 AND f.outcome='wrong' AND o.ref_type='asset' AND o.ref_id=v.asset_id AND o.ref_rev=v.revision AND f.created_at>=v.first_use_at)) END`,
   [own, replaced, ctx.user.id, ctx.now])).map((v) => `asset:${v['ref']}`)])
 }
-/** Of each version the work that nobody looked at yet, where it is more than one piece, by one check for all of it: thirty quotes with one old price are one answer. Bound like the check of a single one, and to exactly these uses as they stand. */
+/** Of each version the work that is to be looked at now, because nobody did yet or the day has come that they named, where it is more than one piece, by one check for all of it: thirty quotes with one old price are one answer. Bound like the check of a single one, and to exactly these uses as they stand. */
 export function atOnce(ctx: Ctx, past: PastUse[]): Map<string, { count: number; check: string; uses: PastUse[] }> {
-  const by = new Map<string, PastUse[]>(); for (const u of past.filter(stillOpen)) by.set(u.ref, [...by.get(u.ref) ?? [], u])
+  const by = new Map<string, PastUse[]>(); for (const u of past.filter((u) => stillOpen(u) || u.day || u.fix)) by.set(u.ref, [...by.get(u.ref) ?? [], u])
   return new Map([...by].filter(([, uses]) => uses.length > 1).map(([ref, uses]) => [ref, { count: uses.length, uses, check: `check_${digestOf([ctx.org.id, ctx.user.id, ctx.org.membershipEpoch, ref, 'all', uses.map((u) => u.check).sort()]).slice(0, 24)}.0` }]))
 }
 
@@ -123,12 +131,23 @@ export const keyOfStop = (ref: string, state: 'stopped' | 'held' | 'off'): strin
  * What is worth a word about these versions, one line for each as in what waits, and its `mark` as the recurring look keeps it. Work that nobody looked at yet counts; that somebody's own day has come is for the look alone, and what they looked at or put aside is over.
  * `word`: names this very stop, so that it is told once beside other work and the next one again.
  */
-export async function stopsToTell(ctx: Ctx, refs: string[]): Promise<{ ref: string; key: string; mark: number; word: string }[]> {
+export interface StopLine { ref: string; key: string; mark: number; word: string; /** How much finished work of theirs may need another look, and what was wrong. */ open: number; why?: string }
+export async function stopsToTell(ctx: Ctx, refs: string[]): Promise<StopLine[]> {
   if (!refs.length) return []
   const quiet = await nothingToSay(ctx, refs), past = ctx.env.orgLearning === 'off' ? [] : await pastUses(ctx), inPast = new Set(past.map((u) => u.ref)), here = new Set(refs)
-  const lines = [...[...inLines(past)].flatMap(([ref, all]) => { const open = all.filter((u) => stillOpen(u) && here.has(u.ref)); return open.length ? [{ ref, mark: Math.max(...open.map((u) => u.news)) }] : [] }), ...refs.filter((ref) => !inPast.has(ref) && !quiet.has(ref)).map((ref) => ({ ref, mark: 0 }))]
+  const lines = [...[...inLines(past)].flatMap(([ref, all]) => { const open = all.filter((u) => stillOpen(u) && here.has(u.ref)); const last = open.reduce((a, b) => (b.news > a.news ? b : a), open[0]!); return open.length ? [{ ref, mark: last.news, open: open.length, ...(last.why ? { why: last.why } : {}) }] : [] }), ...refs.filter((ref) => !inPast.has(ref) && !quiet.has(ref)).map((ref) => ({ ref, mark: 0, open: 0 }))]
   const stops = new Map((await ctx.tx.rows(`SELECT 'asset:'||v.asset_id||'@'||v.revision AS ref, coalesce(CASE WHEN v.status='suspended' THEN z.id::text END, extract(epoch FROM v.held_at)::text) AS stop, CASE WHEN v.status<>'verified' THEN 'stopped' WHEN v.held_at IS NOT NULL THEN 'held' ELSE 'off' END AS state FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND 'asset:'||v.asset_id||'@'||v.revision=ANY($1)`, [lines.map((x) => x.ref)])).map((v) => [v['ref'] as string, v]))
   return lines.map((x) => ({ ...x, key: keyOfStop(x.ref, stops.get(x.ref)?.['state'] ?? 'off'), word: `stopped:${stops.get(x.ref)?.['stop'] ?? ''}:${x.mark}` }))
+}
+/** What a person is told of such a line: by its name, what was wrong, what holds now and how much finished work used it. Without a name it may not be said: then it was stopped for a leak or for its rights, or they may not see it. */
+export interface StopSaid { ref: string; title: string; wrong?: string; paused?: true; instead?: NonNullable<About['instead']>; own_uses?: number }
+export async function inWords(ctx: Ctx, lines: StopLine[]): Promise<Map<string, StopSaid>> {
+  const own = (x: StopLine): string => (x.ref.startsWith('asset:') ? x.ref.slice(6) : ''), about = await aboutStopped(ctx, lines.map(own).filter(Boolean)), held = lines.filter((x) => x.key === keyOfStop(x.ref, 'held')).map(own)
+  const titles = new Map((held.length ? await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.title FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.can_see AND v.status='verified' AND v.asset_id||'@'||v.revision=ANY($4)`, [...accessParams(ctx), held]) : []).map((v) => [v['ref'] as string, plainTitle(v['title'])]))
+  return new Map(lines.flatMap((x) => {
+    const a = about.get(own(x)), title = a?.title ?? titles.get(own(x)), wrong = x.why ?? a?.why; if (!title) return []
+    return [[x.ref, { ref: x.ref, title, ...(wrong ? { wrong } : {}), ...(a ? {} : { paused: true as const }), ...(a?.instead ? { instead: a.instead } : {}), ...(x.open ? { own_uses: x.open } : {}) }] as const]
+  }))
 }
 
 /**

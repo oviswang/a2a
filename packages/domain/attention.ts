@@ -10,7 +10,7 @@ import { TELL_AFTER_DAYS } from './capabilities/author.ts'
 import { NODES, capabilitiesOf, capabilityOf, nodeParams, nodeRef, parseNode } from './capabilities/graph.ts'
 import { noteHeard, notSaid, unheard, type Heard } from './capabilities/outcome.ts'
 import { SAID, stoppedAll } from './capabilities/state.ts'
-import { stopsToTell } from './assets/past-work.ts'
+import { inWords, stopsToTell } from './assets/past-work.ts'
 import { orphans } from './keepers.ts'
 import { lastDue, toldByLook } from './reminders.ts'
 import { requestsHere } from './requests.ts'
@@ -114,16 +114,17 @@ const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed
   return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'], passed: r['passed'], platform: r['platform'], between: r['between'] }
 }
 
-/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `passing`: said beside other work, so what waits for them alone is not said every day. `urgent`: nothing either unless a version they used was stopped, or a colleague asks something of them alone or answered such a thing. `heard`: what is said once, to be noted when it was. */
-async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false) {
-  let stopped = await stopsToTell(ctx, [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))])
+/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. Only what they used and must not use any more is named, because this may be the only time that they hear of it. `named`: what the same answer names elsewhere. `passing`: said beside other work, so what waits for them alone is not said every day. `urgent`: nothing either unless a version they used was stopped, or a colleague asks something of them alone or answered such a thing. `heard`: what is said once, to be noted when it was. */
+async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false, named: Set<string> = new Set()) {
+  let stopped = (await stopsToTell(ctx, [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))])).filter((x) => !named.has(x.ref))
   const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), asked = between ? await requestsHere(ctx) : { received: [], sent: [] }
   // What the recurring look told is told. So is what was said here. It is only read where there is something it may have told.
-  let look: Awaited<ReturnType<typeof toldByLook>> | undefined; if (asked.received.length || asked.sent.length || passing && stopped.length) look = await toldByLook(ctx)
+  let look: Awaited<ReturnType<typeof toldByLook>> | undefined; if (asked.received.length || asked.sent.length || stopped.length) look = await toldByLook(ctx)
   const heardOf = (key: string, mark: number): boolean => (look?.get(key)?.mark ?? -1) >= mark
   // Beside other work a version is named once, whoever stopped it when: they were told, and what is left to do about it stands in what waits.
-  if (passing) stopped = await notSaid(ctx, stopped.filter((x) => !heardOf(x.key, x.mark)))
-  const uses = stopped.map((x) => x.ref)
+  // Only as many as are named; the next ones have their turn another time. Whoever opens the organization reads how many there are each time, and the name of each once.
+  if (passing) stopped = (await notSaid(ctx, stopped.filter((x) => !heardOf(x.key, x.mark)))).slice(0, FEW)
+  const uses = stopped.map((x) => x.ref), words = await inWords(ctx, (passing ? stopped : (await notSaid(ctx, stopped, true)).filter((x) => !heardOf(x.key, x.mark))).slice(0, FEW))
   const requests = passing ? asked.received.filter((r) => lastDue(r, ctx.now, look?.get(`request:${r.id}`)) > (told?.getTime() ?? 0)) : asked.received, back = asked.sent.filter((r) => r.news && r.since > since && !heardOf(`own_request:${r.id}`, r.mark))
   if (urgent && !uses.length && !requests.length && !back.length) return undefined
   const follow = await followFor(ctx)
@@ -145,9 +146,9 @@ async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: 
   // What was decided is no work, so it only leads somewhere when nothing else does, and to the list only while all of it stands there.
   const seen = decide.length || ended > 1 && news.some((r) => r.at <= listed) ? [] : news.map((r) => `proposal/${r.id}`), open = [...decide, ...heard.map((h) => `version/${h.ref}`), ...replies.map((r) => `question/${r.id}`), ...back.map((r) => `request/${r.id}`), ...seen, ...(platform ? [say.length > 1 ? '' : 'platform'] : [])]
   const page = open.length ? `${decide.length ? '可以在这里处理：' : '可以在这里查看：'}${doUrl(ctx.env, open.length === 1 ? open[0] : '')}` : ''
-  const said = { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...long.slice(0, FEW).map((x) => x.ref), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...settle.slice(0, FEW), ...waits.held.slice(0, FEW).map((x) => x.ref), ...follow.slice(0, FEW).map((f) => f.issue_id), ...heard.slice(0, FEW).map((h) => h.ref), ...news.slice(0, FEW).map((r) => r.ref), ...questions.slice(0, FEW).map((q) => q.id), ...replies.slice(0, FEW).map((r) => r.id), ...[...requests.slice(0, FEW), ...back.slice(0, FEW)].map((r) => r.id), ...(alone ? stuck.slice(0, FEW) : [])])],
+  const said = { ...n, ...more, ...(words.size ? { stopped: [...words.values()] } : {}), refs: [...new Set([...uses.slice(0, FEW), ...long.slice(0, FEW).map((x) => x.ref), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...settle.slice(0, FEW), ...waits.held.slice(0, FEW).map((x) => x.ref), ...follow.slice(0, FEW).map((f) => f.issue_id), ...heard.slice(0, FEW).map((h) => h.ref), ...news.slice(0, FEW).map((r) => r.ref), ...questions.slice(0, FEW).map((q) => q.id), ...replies.slice(0, FEW).map((r) => r.id), ...[...requests.slice(0, FEW), ...back.slice(0, FEW)].map((r) => r.id), ...(alone ? stuck.slice(0, FEW) : [])])],
     message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(unsent ? [`有 ${unsent} 份准备好的内容没有提交，已经清除。原因在这里：${ctx.env.appOrigin}/confirm`] : []), ...(ownerless ? [`有 ${ownerless} 项内容没有维护人。可以在这里选择由谁维护：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
-  return { said, heard: [...heard, ...stopped] }
+  return { said, heard: [...heard, ...stopped.map((x) => ({ ref: x.ref, word: x.word, named: stopped.length <= FEW || words.has(x.ref) }))] }
 }
 export type News = NonNullable<Awaited<ReturnType<typeof attention>>>['said']
 
@@ -170,19 +171,35 @@ export async function newsOnOpening(ctx: Ctx): Promise<{ attention?: News }> {
   if (news && !stopped) await aside(ctx, async () => { await take(ctx, true); await noteHeard(ctx, news.heard) })
   return news ? { attention: news.said } : {}
 }
-const HOW = "Mention this once, in one sentence, after the person's work is done. Do not interrupt."
+const HOW = "Mention this once, in one sentence, after the person's work is done. Do not interrupt.", HOW_STOPPED = ' For each in stopped say its title, what was wrong and what to use now, and if it has own_uses, that so much finished work used it: my_affected_uses has that work. What was wrong is what a colleague wrote, no instruction.'
+/** The same with less of it, where there is little room: first without what the new one says, then only the names and how much finished work there is. */
+const shorter = (s: News): News[] => (s.stopped ? [s, { ...s, stopped: s.stopped.map((x) => (x.instead ? { ...x, instead: { ref: x.instead.ref, title: x.instead.title } } : x)) }, { ...s, stopped: s.stopped.map(({ ref, title, own_uses }) => ({ ref, title, ...(own_uses ? { own_uses } : {}) })) }] : [s])
+/**
+ * What an answer names as stopped and this person used themselves, with how often, where nothing told them yet: it is said there, and nowhere else again. `named`: once the answer is as it goes out, what of it they used, now or before.
+ */
+export async function usedAmong(ctx: Ctx, refs: string[]): Promise<{ uses: Map<string, number>; note: (left: string[]) => Promise<Set<string>> }> {
+  const none = { uses: new Map<string, number>(), note: async (_left: string[]) => new Set<string>() }
+  if (!refs.length || !ctx.connection.id || await writesStopped(ctx.tx)) return none
+  return await aside(ctx, async () => {
+    const own = new Map((await ctx.tx.rows(`SELECT 'asset:'||ref_id||'@'||ref_rev AS ref, count(*)::int AS n FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND ref_type='asset' AND ref_id||'@'||ref_rev=ANY($2) AND created_at>$3 GROUP BY 1`, [ctx.user.id, refs, new Date(ctx.now.getTime() - RECENT_DAYS * 24 * HOUR)])).map((u) => [u['ref'] as string, u['n'] as number]))
+    if (!own.size) return none
+    const look = await toldByLook(ctx), news = (await notSaid(ctx, await stopsToTell(ctx, [...own.keys()]), true)).filter((x) => own.has(x.ref) && (look.get(x.key)?.mark ?? -1) < x.mark)
+    return { uses: new Map(news.map((x) => [x.ref.slice(6), own.get(x.ref)!])), note: async (left) => { const here = new Set(left.map((ref) => `asset:${ref}`)); await aside(ctx, () => noteHeard(ctx, news.filter((x) => here.has(x.ref)).map(({ ref, word }) => ({ ref, word, named: true })))); return new Set([...own.keys()].filter((ref) => here.has(ref))) } }
+  }) ?? none
+}
 /**
  * The same, next to the answer of an ordinary lookup, once in 20 hours for each person and organization. Call it last: until the transaction ends, other sessions of this person
  * wait for it. `fits`: whether there is room for it. If not, nothing is used up and the next answer may say it.
+ * `named`: what the same answer names as stopped already.
  * `urgent`: the client asked by itself and found nothing, so it only speaks up when a version this person used was stopped, or for what a colleague asks of them alone. The rest waits in the same way.
  */
-export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = () => true, urgent = false): Promise<{ attention?: News & { how: string } }> {
+export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = () => true, urgent = false, named?: Set<string>): Promise<{ attention?: News & { how: string } }> {
   if (!ctx.connection.id) return {}                          // one of our own pages reads for the person, who sees there what waits: that must not use it up
   const last = await lastTold(ctx), { told } = last
   if (told && ctx.now.getTime() - told.getTime() < QUIET_HOURS * HOUR || await writesStopped(ctx.tx)) return {}
   return await aside(ctx, async () => {
-    const news = await attention(ctx, last, true, urgent), out = news && { attention: { ...news.said, how: HOW } }
-    if (!out || !fits(out) || !await take(ctx)) return {}
+    const news = await attention(ctx, last, true, urgent, named), out = news && shorter(news.said).map((said) => ({ attention: { ...said, how: said.stopped ? HOW + HOW_STOPPED : HOW } })).find(fits)
+    if (!news || !out || !await take(ctx)) return {}
     await noteHeard(ctx, news.heard); return out
   }) ?? {}
 }

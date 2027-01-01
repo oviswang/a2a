@@ -50,6 +50,8 @@ export const MESSAGES: Record<string, string> = {
   '作者或维护人停用了它。': 'Its author or a maintainer stopped it.',
   '两份说法不一样，维护人留下了另一份。': 'The two said different things. The other one was kept.', '两份说法不一样，维护人留下的那一份还要检查和批准。': 'Two rules said different things. The one that a maintainer kept still has to be checked and approved.',
   '你用过的这个方法已经停用，现在请用新的': 'You used this method, and it is stopped. Use the new one now',
+  '你用过的这个版本停用了，代替它的那一版后来也停用了，现在请用下面写明的那一版': 'You used this version. It is stopped, and the one that took its place was stopped later as well. Use the one named below now',
+  '你用过的这个版本停用了，代替它的那一版后来也停用了，还没有可以代替的': 'You used this version. It is stopped, and the one that took its place was stopped later as well. Nothing takes its place yet',
   '你用过的这个方法已经停用，还没有可以代替它的': 'You used this method, and it is stopped. Nothing takes its place yet',
   // What a person wrote, where it stands among statements of ours. `tell` takes it as one, however long it is.
   '作者说明：{}': 'The author says: {}', '作者说明：先由{}确认：{}': 'The author says: first to be confirmed by {}: {}',

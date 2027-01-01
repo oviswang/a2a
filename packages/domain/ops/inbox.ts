@@ -11,7 +11,8 @@ import { unattended } from '#domain/assets/proposals.ts'
 import { toHear } from '#domain/answers.ts'
 import { followAmong, stoppedAmong } from '#domain/attention.ts'
 import { accessParams } from '../access.ts'
-import { inLines, keyOfStop, nothingToSay, pastUses, stillOpen, unsure } from '../assets/past-work.ts'
+import { inLines, keyOfStop, nothingToSay, pastUses, stillOpen, stopsToTell, unsure } from '../assets/past-work.ts'
+import { notSaid } from '../capabilities/outcome.ts'
 import { aboutStopped } from '../assets/stop.ts'
 import { requestsHere, saysNews } from '#domain/requests.ts'
 import { linesOf, offerOnce, toldByLook, toTell, type Waiting } from '#domain/reminders.ts'
@@ -79,7 +80,7 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
     if (open.length || days.length || fixes.length) {
       const say = (told: (key: string) => boolean): string => {
         const o = open.length && told(key), d = days.length && told(`${key}/day`), f = fixes.length && told(`${key}/fix`), again = d && f ? 'both' : f ? 'fix' : 'day', n = new Set([...(d ? days : []), ...(f ? fixes : [])]).size
-        return !o ? AGAIN[again] : [all.every((u) => u.back) ? '你后来改用的这个版本被收回了，现在请用下面写明的那一版' : instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', all.every((u) => u.back) ? `你有 ${open.length} 件工作按它改过，可以看看要不要再改` : `你有 ${open.length} 件做完的工作用过它，可以看看要不要改`, ...(n ? [OTHERS[again](n)] : [])].join('。')
+        return !o ? AGAIN[again] : [all.every((u) => u.back) ? '你后来改用的这个版本被收回了，现在请用下面写明的那一版' : open.every((u) => u.relayed) ? instead ? '你用过的这个版本停用了，代替它的那一版后来也停用了，现在请用下面写明的那一版' : '你用过的这个版本停用了，代替它的那一版后来也停用了，还没有可以代替的' : instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', all.every((u) => u.back) ? `你有 ${open.length} 件工作按它改过，可以看看要不要再改` : `你有 ${open.length} 件做完的工作用过它，可以看看要不要改`, ...(n ? [OTHERS[again](n)] : [])].join('。')
       }
       act('stopped_use', ref, title, say(() => true), page(instead)); const item = Object.assign(out.at(-1)!, more), keys: string[] = [], told = (k: string, mark: number, news: string) => { keys.push(k); marks.set(k, { mark, news }) }
       // Each mark only goes up: with a later stop that asks about this work, with a later day, and with a later answer that waits for a version.
@@ -146,9 +147,14 @@ const previews = async (ctx: Ctx): Promise<string[]> => (await ctx.tx.rows(`SELE
 const waitingOf = (all: Item[], marks: Marks, open: string[]): Waiting[] => [...all.flatMap((x) => keysOf(x).map((key) => ({ key, item: keyOf(x), mark: marks.get(key)?.mark ?? 0, theirs: x.group === 'decide', ...(x.by ? { by: x.by } : {}) }))), ...open.map((id) => ({ key: PREVIEW + id, item: PREVIEW + id, mark: 0, theirs: false }))]
 const PREVIEW = 'preview:', REST = 'More is new than fits here. Call again now with scheduled:true and without a cursor, and tell the rest as well, until has_more is false.', REST_STOPPED = 'More is new than fits here. Look through all of it with view:"all" and next_cursor.'
 const LOST = 'Already told to you a moment ago. Only if that answer did not arrive, because the call failed or was cut off, call once more with scheduled:true and this cursor before you decide to say nothing. Otherwise say nothing of it.', EARLIER = ' earlier: the ones before it, each with its own cursor. The same goes for them.'
+/** What was said by its name beside a lookup, as it stands now, is no news for the look. */
+async function passed(ctx: Ctx, all: Item[], now: Waiting[]): Promise<Waiting[]> {
+  const lines = await stopsToTell(ctx, all.flatMap((x) => (x.kind === 'stopped_use' ? [x.ref] : []))), fresh = new Set((await notSaid(ctx, lines, true)).map((x) => x.key)), marks = new Map(lines.filter((x) => !fresh.has(x.key)).map((x) => [x.key, x.mark]))
+  return now.map((w) => ((marks.get(w.key) ?? -1) >= w.mark ? { ...w, said: true as const } : w))
+}
 /** The recurring look: what has come since the last one, or was changed by somebody else. Without anything new there is nothing to say. */
 async function look(ctx: Ctx, limit: number, cursor?: string): Promise<unknown> {
-  const { items, complete, marks } = await everything(ctx), all = theirs(items), t = await toTell(ctx, waitingOf(all, marks, await previews(ctx)), (key) => key.startsWith(PREVIEW), limit, complete, cursor)
+  const { items, complete, marks } = await everything(ctx), all = theirs(items), t = await toTell(ctx, await passed(ctx, all, waitingOf(all, marks, await previews(ctx))), (key) => key.startsWith(PREVIEW), limit, complete, cursor)
   if (!t) return fail('INVALID', '这一次的内容已经不能再取。如果上一次的回答没有收到，请不带 scheduled 和 cursor 查看一次全部，告诉本人还有什么没处理。')
   const now = all.filter((x) => keysOf(x).some((k) => t.fresh.has(k))), n = [...t.fresh].filter((k) => k.startsWith(PREVIEW)).length
   const said = (x: Item): Item => (several.has(x) ? { ...x, why: several.get(x)!.say((k) => t.tell.has(k)) } : t.changed.has(keyOf(x)) && x.group !== 'decide' && marks.get(keyOf(x))?.mark ? { ...x, why: marks.get(keyOf(x))!.news } : t.open.has(keyOf(x)) ? { ...x, still_open: true } : x)
