@@ -112,7 +112,7 @@ type Part = keyof typeof PART
 /** Goes to the ledger of each organization in which this connection can act, since it is there that an agent passes on a yes. */
 async function noteChat(ctx: Ctx, id: string, action: string): Promise<void> {
   for (const m of await ctx.tx.rows(`SELECT m.org_id FROM connections c JOIN memberships m ON m.user_id=c.user_id AND m.status='active' AND (m.org_id=c.bound_org OR c.mode='session') WHERE c.id=$1 AND c.user_id=$2 ORDER BY m.org_id`, [id, ctx.user.id]))
-    await insideOwn(ctx, m['org_id'], true, (c) => c.audit(action, `connection:${id}`))
+    await insideOwn(ctx, m['org_id'], true, (c) => c.audit(action, `connection:${id}`, action === 'connection.chat_on' && ctx.env.keepDocuments ? { documents: true } : undefined))
 }
 /** Only here, too: a client cannot give itself the right to say yes for somebody. What they agreed to before counts from then on. */
 async function agreeInChat(ctx: Ctx, id: string, on: boolean, columns: readonly string[], action: string): Promise<void> {
