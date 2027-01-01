@@ -172,7 +172,7 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
       if (field(req, 'step') === 'keep') {
         const keep = field(req, 'keep'), org = field(req, 'org'), t = inLang(res); if (!keep) return fail('INVALID', '请选择留哪一份。', { field: 'keep' })
         const out = await takeStep(env, me.userId, org, 'resolve_conflict', { issue_ids: [id], keep_ref: keep, ...(field(req, 'reason').trim() ? { reason: field(req, 'reason').trim() } : {}), ...(field(req, 'approval') === 'yes' ? { approval_first: true } : {}) }, taking(req))
-        return send(res, t('已经决定', 'Decided'), html`<p>${out['usable'] ? t('同事现在用的就是你留下的这一份。', 'Colleagues now use the one you kept.') : t('你留下的这一份还要检查和批准，同事才能用。', 'The one you kept still has to be checked and approved before colleagues can use it.')}</p><p><a class="button" href="/do/version/${keep}/${org}">${t('打开它', 'Open it')}</a></p>`)
+        return send(res, t('已经决定', 'Decided'), html`<p>${out['usable'] ? t('同事现在用的就是你留下的这一份。', 'Colleagues now use the one you kept.') : t('你留下的这一份现在还不能用。点下面的按钮，看看还差什么。', 'The one you kept cannot be used yet. Press the button below to see what is still missing.')}</p><p><a class="button" href="/do/version/${keep}/${org}">${t('打开它', 'Open it')}</a></p>`)
       }
       if (field(req, 'step') !== 'follow') return fail('INVALID', '请选择要做什么。')
       if (!Object.hasOwn(HOW, result)) return fail('INVALID', '请选择你看到了什么。', { field: 'result' })
