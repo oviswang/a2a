@@ -8,38 +8,10 @@ import { newId } from '#core/util.ts'
 import { takeStep, viewVersion, viewWaiting } from '#domain/act.ts'
 import { answer } from '#service/answers.ts'
 import { startTestService } from '#service/testing.ts'
-import { put, share, submit, world } from './assets-fixtures.ts'
-import { rejects, type Session, type World } from '../harness.ts'
+import { put, share, submit } from './assets-fixtures.ts'
+import { rejects, type Session } from '../harness.ts'
 import { main, readerOf } from './every-page.kit.ts'
-
-const w: World = await world({ useFirst: true }); await w.join('kim', 'studio'); await w.join('ann', 'studio', ['member', 'maintainer'])
-const on = (n: string) => w.connect(n, 'other', { singleOrg: 'studio' })
-const ann = await on('ann'), mei = await on('mei'), lin = await on('lin'), zhou = await on('zhou'), kim = await on('kim')
-type Obj = Record<string, any>
-let n = 0
-const BY_CHAT = '由智能体按本人的话记录。', DAY = 24 * 60
-/** The one agreement stamps all four, see connect.ts. */
-const agreed = (): Promise<unknown> => w.sql(`UPDATE connections SET chat_yes_at=now(), chat_steps_at=now(), chat_asks_at=now(), chat_rules_at=now()`)
-const not = (): Promise<unknown> => w.sql(`UPDATE connections SET chat_yes_at=NULL, chat_steps_at=NULL, chat_asks_at=NULL, chat_rules_at=NULL`)
-/** What counted towards the day so far is made old, so that no test depends on another one. */
-const fresh = async (): Promise<void> => { await w.sql(`UPDATE submissions SET submitted_at=submitted_at-interval '3 days' WHERE by_chat`); await w.sql(`UPDATE chat_decisions SET at=at-interval '3 days'`); await agreed() }
-const fact = (statement = '加急费 50 元', more: Obj = {}): Obj => { n += 1; return { ...share('knowledge', { title: `加急费口径${n}`, export_allowed: false, origin: undefined, applicability: { task_kinds: [`fee_${n}`], languages: ['*'], markets: ['*'] } }), payload: { ...share('knowledge')['payload'], scope: `费用${n}` }, details: { statement, source_basis: 'own_word' }, ...more } }
-const way = (steps = '先看编号，再看时间'): Obj => { n += 1; return { ...share('skill', { title: `整理方法${n}`, export_allowed: false, origin: undefined, applicability: { task_kinds: [`sort_${n}`], languages: ['*'], markets: ['*'] } }), payload: { ...share('skill')['payload'], steps } } }
-const changed = (p: Obj, ref: string, statement: string, more: Obj = {}): Obj => { const [asset_id, rev] = ref.split('@'); return { ...p, asset_id, base_revision: Number(rev), details: { ...p['details'], statement }, stops_base: { why: '费用涨了' }, ...more } }
-const row = async (ref: string): Promise<Obj> => (await w.sql(`SELECT status, confirmed_by, first_use_at, verified_at FROM asset_versions WHERE org_id='studio' AND asset_id||'@'||revision=$1`, [ref]))[0]!
-const usable = async (s: Session, ref: string): Promise<boolean> => (await s.call('get_version', { ref }).catch(() => ({ usable: false }))).usable
-const use = (s: Session, ref: string): Promise<Obj> => s.call('report_use', { ref, purpose: 'internal_production', task_alias: newId('job'), explicit: true })
-const noPage = (x: unknown): void => assert.ok(!/https?:\/\/[^"\s]*\/(confirm|do)\b/.test(JSON.stringify(x)), JSON.stringify(x).slice(0, 1500))
-/** What the person is asked first, and then their yes for exactly that. */
-const ask = async (s: Session, op: string, input: Obj): Promise<Obj> => { const x = await s.call(op, input); assert.equal(x.status, 'yes_in_chat', JSON.stringify(x)); noPage(x); return x }
-const yes = async (s: Session, op: string, input: Obj): Promise<Obj> => { const x = await ask(s, op, input); return s.call(op, { ...input, digest: x['digest'], person_said_yes: true }) }
-const keep = async (s: Session, p: Obj): Promise<Obj> => { const x = await s.call('prepare_share', p); assert.equal(x.status, 'yes_in_chat', JSON.stringify(x)); return s.call('commit_share', { intent_id: x.intent_id, digest: x.digest, person_said_yes: true }) }
-/** Two rules that contradict each other, the first one approved long ago. `b` was taken in and nobody has put it in force. */
-const contradicting = async (): Promise<{ a: string; b: string; issue: string }> => {
-  const p = fact('加急费 50 元'), a = await put(w, `fee-old-${n}@1`, { kind: 'knowledge', title: p['title'], payload: p['payload'], details: p['details'], about: p['applicability'] })
-  const sent = await keep(lin, { ...p, title: `新口径${n}`, details: { statement: '加急费 80 元', source_basis: 'own_word' } }), done = await (await w.session('ann', 'claude_code', 'studio')).call('resolve_submission', { submission_id: sent['submission_id'], expected_version: 1, decision: 'accept', reason: '先收下' }) as Obj
-  return { a, b: done['ref'], issue: done['conflicts'][0].issue_ids[0] }
-}
+import { agreed, ann, ask, BY_CHAT, changed, contradicting, DAY, fact, fresh, keep, kim, lin, made, mei, not, on, row, usable, use, w, way, yes, zhou, type Obj } from './yes.kit.ts'
 
 test('whoever looks after it keeps a new fact by saying yes, and reads how to take it back', async () => {
   await fresh(); const x = await ann.call('prepare_share', fact()); assert.equal(x.status, 'yes_in_chat'); assert.ok(!x.confirm_url); assert.match(x.next, /不用打开网页/)
@@ -120,7 +92,7 @@ test('after going back, the next change takes the place of what is in force, and
   await yes(ann, 'suspend_version', { ref: out.ref, reason: 'wrong_content', why: '还是原来的', go_back_to: one['ref'] }); assert.equal(await usable(kim, one['ref']), true)
 })
 test('whether earlier work needs another look is corrected with a yes, and the same yes does not work twice', async () => {
-  await fresh(); const p = fact(), ref = await put(w, `fee-past-${n}@1`, { kind: 'knowledge', title: p['title'], payload: p['payload'], details: p['details'], about: p['applicability'] })
+  await fresh(); const p = fact(), ref = await put(w, `fee-past-${made()}@1`, { kind: 'knowledge', title: p['title'], payload: p['payload'], details: p['details'], about: p['applicability'] })
   await mei.confirmed('suspend_version', { ref, reason: 'wrong_content', why: '写错了' })
   const input = { ref, reason: 'wrong_content', past_work: 'not_affected' }, x = await ask(mei, 'suspend_version', input); assert.match(x['preview']['改为'], /不用回头看/); const said = { ...input, digest: x['digest'], person_said_yes: true }
   assert.match((await mei.call('suspend_version', said)).past_work, /不用回头看/); await yes(mei, 'suspend_version', { ...input, past_work: 'look_again' }); await rejects(mei.call('suspend_version', said), 'CONFLICT')
@@ -140,7 +112,7 @@ test('what cannot be taken back, leaves the organization or needs a second perso
   // A plain stop, and one for a leak or for rights, also where a version to go back to is named.
   await off(mei, 'suspend_version', { ref: two['ref'], reason: 'wrong_content', why: '不对' }); for (const reason of ['leaked_content', 'rights_problem']) await off(ann, 'suspend_version', { ref: two['ref'], reason, go_back_to: one['ref'], ...said })
   assert.equal((await row(two['ref']))['status'], 'verified')
-  const ref = await put(w, `waits-${n}@1`, { status: 'candidate' })
+  const ref = await put(w, `waits-${made()}@1`, { status: 'candidate' })
   await off(mei, 'approve_version', { ref, reason: '可以' }); await off(mei, 'record_review', { target: `asset:${ref}`, sample_digest: 'sample', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '看过了' })
   await off(mei, 'manage_license', { action: 'create', license_id: 'l-new', label: '新许可', purposes: ['internal_production'], can_read: true }); await off(mei, 'grant_access', { asset_id, user_id: 'user_kim', actions: ['read'], purpose: '看' })
   await off(mei, 'invite_member', { email: 'new@demo.invalid', permissions: ['member'] }); await off(mei, 'remove_member', { user_id: 'user_kim' }); await off(mei, 'set_member_permissions', { user_id: 'user_kim', permissions: ['member', 'maintainer'] }); await off(mei, 'request_export', { scope: 'all' }); await off(mei, 'request_org_closure', { confirm_name: 'studio' }); await off(mei, 'set_org_controls', { writes_paused: true })
