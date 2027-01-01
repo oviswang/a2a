@@ -109,7 +109,8 @@ test('discovery: 401 points to the resource metadata, which points to the author
 
 const rpc = async (accessToken: string, method: string, params: object, headers: Record<string, string> = {}) => (await (await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${accessToken}`, ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json() as any).result
 const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'report_use', 'give_feedback', 'prepare_share', 'commit_share', 'cancel_share', 'list_waiting', 'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup']
-const LISTED = allOps.filter((o) => !o.httpOnly && !['keep_document', 'erase_document'].includes(o.name))     // these two are switched off here
+const LISTED = allOps.filter((o) => !o.httpOnly)
+const OFF = LISTED.map((o) => o.name).filter((n) => !['keep_document', 'erase_document'].includes(n))
 test('tools: the everyday ones and three helpers, the same for everyone; a Companion gets every operation except HTTP-only ones, with honest annotations', async () => {
   const lin = await connect(s, 'lin', 'Cursor', 'org:guild'), zhou = await connect(s, 'zhou', 'Cursor', 'none'), mei = await connect(s, 'mei', 'Claude Code', 'org:studio')
   const { tools: short } = await lin.client.listTools()
@@ -126,7 +127,10 @@ test('tools: the everyday ones and three helpers, the same for everyone; a Compa
   const listOf = async (accessToken: string) => (await rpc(accessToken, 'tools/list', {})).tools as typeof short
   const [tools, ...same] = await Promise.all([{ clientName: 'A2A Companion (Codex)', singleOrg: 'studio', autoLookup: true }, { clientName: 'A2A Companion (Claude Code)', singleOrg: 'studio' }, { clientName: 'X', scope: 'a2a a2a:session' }].map(async (c) => listOf((await s.authorize({ user: 'lin', ...c })).accessToken)))
   for (const other of same) assert.deepEqual(other, tools)
-  assert.deepEqual(tools!.map((t) => t.name).sort(), LISTED.map((o) => o.name).sort())
+  // Whole tables and long texts are named nowhere until the operator switches them on, and then to everybody.
+  assert.deepEqual(tools!.map((t) => t.name).sort(), OFF.sort())
+  s.env.keepDocuments = true
+  try { const on = (await lin.client.listTools()).tools, c = await s.authorize({ user: 'lin', clientName: 'X', scope: 'a2a a2a:session' }); assert.deepEqual([on.map((t) => t.name).filter((n) => !short.some((t) => t.name === n)), (await listOf(c.accessToken)).map((t) => t.name).sort()], [['keep_document'], LISTED.map((o) => o.name).sort()]); assert.ok(JSON.stringify(on).length < 32_000) } finally { s.env.keepDocuments = false }
   for (const t of [...tools!, ...short.filter((x) => EVERYDAY.includes(x.name))]) {
     const op = allOps.find((o) => o.name === t.name)!
     assert.deepEqual(t.annotations, toolFor(op).annotations, `${t.name}: tools.test.ts holds the table`)
@@ -155,7 +159,7 @@ test('the operator can list everything for every client: other tools are shown, 
   await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); const [short, texts, usual] = [(await ask('tools/list')).tools, await begin(), await answers()]
   s.env.toolList = 'full'
   try {
-    const { tools } = await ask('tools/list'); assert.deepEqual(tools.map((t: any) => t.name).sort(), LISTED.map((o) => o.name).sort())
+    const { tools } = await ask('tools/list'); assert.deepEqual(tools.map((t: any) => t.name).sort(), OFF.sort())
     assert.deepEqual(atOnce(tools).sort(), atOnce(short).sort()); assert.equal(await begin(), texts.replace(/\n- Anything else, like invitations: find_tools\./, '')); assert.doesNotMatch(await begin(), /find_tools/)
     assert.deepEqual(await answers(), usual); s.env.toolList = 'short'; assert.deepEqual((await ask('tools/list')).tools, short)
   } finally { delete s.env.toolList; await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`) }
