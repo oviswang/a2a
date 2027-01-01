@@ -10,6 +10,7 @@ import { readCursor, writeCursor, input } from '#domain/assets/common.ts'
 import { unattended } from '#domain/assets/proposals.ts'
 import { toHear } from '#domain/answers.ts'
 import { followAmong, stoppedAmong } from '#domain/attention.ts'
+import { accessParams } from '../access.ts'
 import { inLines, keyOfStop, nothingToSay, pastUses, stillOpen, unsure } from '../assets/past-work.ts'
 import { aboutStopped } from '../assets/stop.ts'
 import { requestsHere, saysNews } from '#domain/requests.ts'
@@ -88,11 +89,12 @@ export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: b
       several.set(item, { keys, say })
     } else if (aside.length) { const day = aside.flatMap((u) => u.looked_at!.look_again ?? []).sort()[0]; wait('stopped_use', ref, title, day ? `你说过还不能判断，定在 ${day} 再看` : '你说过还不能判断，先放在这里，不会催你', page(instead)); Object.assign(out.at(-1)!, more) }
   }
-  const quiet = await nothingToSay(ctx, ended.map((u) => u.ref), about), others = ended.filter((u) => !looked.has(u.ref) && !quiet.has(u.ref)), known = new Map((others.length ? await ctx.tx.rows(`SELECT 'asset:'||asset_id||'@'||revision AS ref, title, status<>'verified' AS stopped, status='verified' AND held_at IS NOT NULL AS held FROM asset_versions WHERE org_id=app_org() AND 'asset:'||asset_id||'@'||revision=ANY($1)
-    UNION ALL SELECT 'capability:'||capability_id||'@'||revision, title, status<>'verified', false FROM capability_versions WHERE org_id=app_org() AND 'capability:'||capability_id||'@'||revision=ANY($1)`, [others.map((u) => u.ref)]) : []).map((v) => [v['ref'] as string, v]))
+  // Of one that was stopped for a leak or for its rights, and of one that they may not see any more, not even the title is said.
+  const quiet = await nothingToSay(ctx, ended.map((u) => u.ref), about), others = ended.filter((u) => !looked.has(u.ref) && !quiet.has(u.ref)), known = new Map((others.length ? await ctx.tx.rows(`SELECT 'asset:'||v.asset_id||'@'||v.revision AS ref, CASE WHEN v.status='verified' AND a.can_see THEN v.title END AS title, v.status<>'verified' AS stopped, v.status='verified' AND v.held_at IS NOT NULL AS held FROM asset_versions v LEFT JOIN asset_access($2,$3,$4) a ON a.asset_id=v.asset_id AND a.revision=v.revision WHERE v.org_id=app_org() AND 'asset:'||v.asset_id||'@'||v.revision=ANY($1)
+    UNION ALL SELECT 'capability:'||capability_id||'@'||revision, CASE WHEN status='verified' THEN title END, status<>'verified', false FROM capability_versions WHERE org_id=app_org() AND 'capability:'||capability_id||'@'||revision=ANY($1)`, [others.map((u) => u.ref), ...accessParams(ctx)]) : []).map((v) => [v['ref'] as string, v]))
   for (const u of others) {
     const a = about.get(u.ref.slice(6)), v = known.get(u.ref), held = v?.['held'] === true
-    act('stopped_use', u.ref, a?.title ?? (v ? plainTitle(v['title']) : u.ref), held ? '有同事说你用过的这个方法不对，已经暂停，等负责人看过。请先不要继续使用' : !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', page(a?.instead))
+    act('stopped_use', u.ref, a?.title ?? (v?.['title'] ? plainTitle(v['title']) : u.ref), held ? '有同事说你用过的这个方法不对，已经暂停，等负责人看过。请先不要继续使用' : !a ? '你用过的这个版本现在不能继续使用' : a.instead ? '你用过的这个方法已经停用，现在请用新的' : '你用过的这个方法已经停用，还没有可以代替它的', page(a?.instead))
     keys.set(out.at(-1)!, keyOfStop(u.ref, v?.['stopped'] === true ? 'stopped' : held ? 'held' : 'off')); if (a) Object.assign(out.at(-1)!, { ...(a.why ? { wrong: a.why } : {}), ...(a.instead ? { instead: a.instead } : {}) })
   }
   // What became of an answer, until they looked or the recurring look told it. Whoever has read it and used the version whose end it is about has been told of that above.
