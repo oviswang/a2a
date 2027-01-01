@@ -12,14 +12,14 @@ import { control } from '../../scripts/service-control.ts'
 import { eraseAccount, eraseOrg, Refused, showAccount, showOrg } from '../../scripts/erase.ts'
 import { seedDemo } from '../../scripts/seed.ts'
 import { fill, likeProduction, type Shape } from '../../scripts/synthetic.ts'
-import { adminUrl, World } from '../harness.ts'
+import { adminUrl, type Session, World } from '../harness.ts'
 import { accept, share, submit } from './assets-fixtures.ts'
 
 const c = new pg.Client({ connectionString: adminUrl }); let p: Shape, w: World
 const home = mkdtempSync(join(tmpdir(), 'a2a-erase-'))
 before(async () => {
   await c.connect(); p = await likeProduction(c, adminUrl)
-  const db = new Db(p.login, 8); await seedDemo(db); w = new World(p.at(p.from), db); w.clock = new Date(); w.env.orgLearning = 'on'          // leaving a question belongs to it
+  const db = new Db(p.login, 8); await seedDemo(db); w = new World(p.at(p.from), db); w.clock = new Date(); w.env.orgLearning = 'on'; w.env.keepDocuments = true          // leaving a question belongs to it
   await withClient(p.at(p.from), async (x) => { for (const org of ['large', 'other']) await fill(x, { org, people: 6, capabilities: 4, assets: 60, revisions: 2, receipts: 20 }) })
   await w.sql(`INSERT INTO attention_told(org_id,user_id,told_at) VALUES ('large','user_large-p1',now()), ('large','user_large-p2',now()), ('other','user_other-p1',now())`)
   await w.sql(`INSERT INTO connections(id,user_id,client_id,client_kind,mode,bound_org,bound_membership_epoch,grant_id) VALUES ('conn_tied','user_large-p3','cl','codex','single_org','large',1,'grant_tied'), ('conn_free','user_large-p1','cl','codex','session',NULL,NULL,NULL)`)
@@ -45,6 +45,9 @@ const holding = async (needle: string): Promise<string[]> => {
   for (const { n } of await w.sql(`SELECT relname AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' ORDER BY 1`)) if ((await w.sql(`SELECT 1 FROM "${n}" x WHERE strpos(lower(x::text),lower($1))>0 LIMIT 1`, [needle])).length) out.push(n)
   return out
 }
+/** A table that colleagues keep, with words in it that stand nowhere else. */
+const keep = async (s: Session, title: string, word: string): Promise<string> => (await s.confirmed('keep_document', { title, about: '报价时查单价', task_kinds: ['price_quote'], text: `品名,单价\n${word},10\n漆盒,30\n`, rows: 2, person_said_yes: true })).ref
+const change = (s: Session, ref: string, old: string, now: string) => s.confirmed('keep_document', { ref, edits: [{ old, new: now }], person_said_yes: true })
 /** What somebody told the A2A.FUN team, and what the team answered. */
 const told = async (id: string, user: string, org: string, answer?: { what: string; task?: string; note?: string }) => {
   await w.sql(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,expected,client_kind,created_at) VALUES ($1,$2,$3,'problem','WORDS TO THE TEAM','EXPECTED WORDS','codex',now())`, [id, user, org])
@@ -86,6 +89,7 @@ test('an account: the person leaves everywhere by the same rules, and nothing sa
   await w.sql(`UPDATE users SET alias='LIN-WITH-A-NAME', verified_email='lin.private@demo.invalid' WHERE id='user_lin'`); await w.sql(`UPDATE memberships SET alias='LIN-WITH-A-NAME' WHERE user_id='user_lin'`)
   const mine = await w.session('lin', 'claude_code', 'studio'), kept = await accept(mei, (await submit(mine, share('knowledge', { title: 'ACCEPTED METHOD' }))).submission_id); await submit(mine, share('failure', { title: 'STILL OPEN' }))
   await mine.confirmed('leave_question', { task_kind: 'cut_check', text: 'A QUESTION OF LIN' })
+  const table = await keep(mine, 'PRICE LIST', 'KEPT CUP'); await change(mine, table, '漆盒,30', '漆盒,32'); await mine.call('keep_document', { title: 'NEVER CONFIRMED', about: 'x', task_kinds: ['price_quote'], text: '# A\n\nOPEN TEXT OF LIN\n', person_said_yes: true })
   await w.sql(`INSERT INTO web_sessions(token_hash,user_id,csrf,expires_at) VALUES ('lin','user_lin','c',now()+interval '1 day')`); await w.sql(`INSERT INTO oauth_store(model,id,payload) VALUES ('Session','s','{"accountId":"user_lin"}')`)
   await w.sql(`INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,inviter_email,target_email,permissions,status,expires_at,created_by) VALUES ('other','to_lin','x','x','x@demo.invalid','lin.private@demo.invalid','{member}','pending',now()+interval '1 day','user_other-p1')`)
   await told('of_lin', 'user_lin', 'studio', { what: 'planned', task: '2026-W52-1' }); await told('of_lin_too', 'user_lin', 'guild', { what: 'declined', note: 'NOTE OF THE TEAM' }); await told('of_zhou', 'user_zhou', 'studio', { what: 'planned', task: '2026-W52-1' })
@@ -104,6 +108,8 @@ test('an account: the person leaves everywhere by the same rules, and nothing sa
   assert.deepEqual(await w.sql(`SELECT id FROM oauth_store WHERE id='s'`), []); assert.deepEqual(await w.sql('SELECT count(*)::int AS n FROM asset_versions'), versions)
   assert.deepEqual(await w.sql(`SELECT org_id, user_id, alias, status FROM memberships WHERE user_id<>'user_lin' ORDER BY 1,2`), others)
   const still = await (await w.session('mei', 'claude_code', 'studio')).call('get_version', { ref: kept.ref }); assert.equal(still.title, 'ACCEPTED METHOD'); assert.match((await w.sql(`SELECT author_alias AS a FROM asset_versions WHERE org_id='studio' AND asset_id||'@'||revision=$1`, [kept.ref]))[0].a, /^deleted-[0-9a-f]{8}$/)
+  // What colleagues work by stays as well, and no longer says whose work it was.
+  const list = (await (await w.session('mei', 'claude_code', 'studio')).call('get_version', { ref: table })).document; assert.match(list.text, /KEPT CUP,10\n漆盒,32/); assert.match(list.last_change.by, /^deleted-/); assert.match(list.changed[0].by, /^deleted-/); assert.deepEqual(await holding('OPEN TEXT OF LIN'), [])
   await assert.rejects(w.sql(`UPDATE asset_versions SET title='x' WHERE org_id='studio'`), /immutable/, 'the rule for everybody else is back')
   await assert.rejects(eraseAccount(p.source, 'user_lin'), Refused)
 })
@@ -111,9 +117,13 @@ test('an account: the person leaves everywhere by the same rules, and nothing sa
 test('an organization with everything that real work leaves behind goes the same way', async () => {
   const zhou = await w.session('zhou', 'claude_code', 'studio'), mei = await w.session('mei', 'claude_code', 'studio'), use = { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: 'episode' }
   const { use_id } = await zhou.call('report_use', use); await zhou.call('report_use', { ...use, task_alias: 'again' }); await w.sql(`UPDATE uses SET repeat_of=$1 WHERE org_id='studio' AND use_id<>$1`, [use_id])
+  // Tables with their changes, one that is erased already, one that is stopped, and one still waiting for a yes. Another organization keeps one of its own.
+  const ref = await keep(zhou, '器物价目', 'ROW OF STUDIO'); await change(mei, ref, 'ROW OF STUDIO,10', 'ROW OF STUDIO,11'); await change(zhou, ref, '漆盒,30', ''); await mei.confirmed('erase_document', { ref: await keep(zhou, '旧价目', 'ERASED ROW') }); await zhou.call('suspend_version', { ref: await keep(zhou, '停用的价目', 'STOPPED ROW'), reason: 'other' })
+  await zhou.call('keep_document', { title: '没有确认的', about: 'x', task_kinds: ['price_quote'], text: '# A\n\nOPEN TEXT OF ZHOU\n', person_said_yes: true }); await w.sql(`INSERT INTO asset_texts(org_id,asset_id,revision,body) SELECT org_id, asset_id, revision, 'ROW OF ANOTHER' FROM asset_versions WHERE org_id='other' LIMIT 1`); assert.ok((await holding('ROW OF STUDIO')).includes('asset_text_changes'))
   await submit(zhou, share('success')); await zhou.confirmed('leave_question', { task_kind: 'cut_check', text: '怎么检查？' }); await mei.confirmed('request_org_closure', { keep_days: 1 }); await w.sql(`UPDATE org_closures SET keep_until=now()-interval '1 minute' WHERE org_id='studio'`)
-  const before = await others('studio'), said = (await eraseOrg(p.source, 'studio')).join('\n'); for (const t of ['uses：2', 'submissions：', 'questions：', 'audit_log：', 'capability_versions：2']) assert(said.includes(`- ${t}`), `${t} in ${said}`)
+  const before = await others('studio'), said = (await eraseOrg(p.source, 'studio')).join('\n'); for (const t of ['uses：2', 'submissions：', 'questions：', 'audit_log：', 'capability_versions：2', 'asset_texts：4', 'asset_text_changes：7']) assert(said.includes(`- ${t}`), `${t} in ${said}`)
   const now = await others('studio'); for (const t of ['connections']) { delete before[t]; delete now[t] } assert.deepEqual(now, before); assert.deepEqual(await holding('(studio,'), [])
+  for (const word of ['ROW OF STUDIO', 'STOPPED ROW', 'ERASED ROW', 'KEPT CUP', 'OPEN TEXT OF']) assert.deepEqual(await holding(word), [], word); assert.deepEqual(await holding('ROW OF ANOTHER'), ['asset_texts'])
 })
 
 test('what a member told the A2A.FUN team belongs to them: it stays when the organization goes, and no longer says from which it came', async () => {
