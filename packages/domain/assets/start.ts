@@ -150,7 +150,7 @@ const start = defineOp<Start, unknown>({
     else if (stops && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [s!['asset_id'], parseRef(stops.ref)!.revision])) await stopVersion(ctx, s!['asset_id'], parseRef(stops.ref)!.revision, 'wrong_content', { why: stops.why, past_work: stops.past_work, swapped: true })
     await tookPlace(ctx, parseRef(ref)!.id, parseRef(ref)!.revision)
     if (inChat) await noteYes(ctx, 'started', ref, against?.ends ?? (stops ? [stops.ref] : []))
-    return { ref, status: 'in_use', confirmed, ...(confirmed ? await inForce(ctx, ref, confirmedAs(own)) : { notice: IN_USE }), ...(inChat ? { ...(stops ? { stopped: stops.ref } : {}), next: confirmed ? TAKE_BACK(against ? refOf(against.v) : await undoOf(ctx, ref)) : own ? '不想让同事再用它，本人随时说一声就行：用 suspend_version 停用它。' : STOP_THEIRS } : {}) }
+    return { ref, status: 'in_use', confirmed, ...(confirmed ? await inForce(ctx, ref, confirmedAs(own)) : { notice: IN_USE }), ...(inChat ? { ...(stops ? { stopped: stops.ref } : {}), next: confirmed ? TAKE_BACK(await undoOf(ctx, ref)) : own ? '不想让同事再用它，本人随时说一声就行：用 suspend_version 停用它。' : STOP_THEIRS } : {}) }
   },
 })
 export const startOps: Op[] = [start]

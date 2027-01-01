@@ -209,7 +209,7 @@ export async function lostAgainst(ctx: Ctx, ref: string): Promise<string | null>
   const { id, revision } = fixedRef(ref), others = await ctx.tx.rows(`SELECT o.target_id||'@'||max(o.target_rev) AS ref FROM issues i JOIN issues o ON o.org_id=i.org_id AND o.trait=i.trait AND o.issue_type='conflict' AND o.target_type='asset' AND o.target_id<>i.target_id JOIN asset_versions v ON v.org_id=o.org_id AND v.asset_id=o.target_id AND v.revision=o.target_rev AND v.status='suspended' AND NOT ${NEVER_BEGAN('v')} JOIN ${LAST_STOP} ON z.reason='conflict' WHERE i.org_id=app_org() AND i.issue_type='conflict' AND i.status='closed' AND i.target_type='asset' AND i.target_id=$1 AND i.target_rev=$2 GROUP BY o.target_id LIMIT 2`, [id, revision]), one = others.length === 1 ? others[0]!['ref'] as string : null
   if (!one || !await maintains(ctx, 'asset', fixedRef(one).id)) return null
   await lockGraph(ctx)      // for whoever only reads; everybody else holds it
-  try { await wouldReturn(ctx, await assetVersion(ctx, id, revision, 'can_see'), one); return one } catch (e) { if (e instanceof AppError) return null; throw e }
+  try { return await wouldReturn(ctx, await assetVersion(ctx, id, revision, 'can_see'), one) && one } catch (e) { if (e instanceof AppError) return null; throw e }
 }
 /** What people go by where the newest version was stopped and an earlier one came back: a change is made on the newest, and takes the place of this one. Otherwise the version itself. */
 export async function holdsNow<T extends Row>(ctx: Ctx, base: T): Promise<T> {

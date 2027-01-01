@@ -319,3 +319,28 @@ test('a yes that comes second hears what holds now', async () => {
   const r = fact('运费 8 元'), his = await rule(r, '运费 8 元', 'ann'), few = await rule(r, '运费 12 元', 'mei', { scope: 'restricted' }); await found(few, his); const issue = { issue_ids: [(await w.sql(`SELECT issue_id FROM issues WHERE target_id||'@'||target_rev=$1`, [his]))[0]!['issue_id']], keep_ref: his }
   await (await trusted('mei')).call('resolve_conflict', issue); const e = await tried(ann.call('resolve_conflict', issue)); assert.equal(e['code'], 'NOT_FOUND', JSON.stringify(e)); assert.ok(!JSON.stringify(e).includes(few))
 })
+
+test('the way back is named after start_use as well only where one sentence does it', async () => {
+  const told = async (out: Obj): Promise<void> => { assert.equal(named(out), undefined, out['next']); assert.match(out['next'], /prepare_share/) }
+  // A third one says the same as the new one and waits: the one that ended would stand against that.
+  await alone(); const { old: a, p } = await against(); await takenIn(p); await told(await yes(ann, 'start_use', { submission_id: (await keep(lin, { ...p, title: `我的${made()}` }))['submission_id'] })); assert.equal((await row(a))['status'], 'suspended')
+  // A later version of the one that was kept is agreed upon, so the page says more about going back.
+  await alone(); const { old: c, p: q } = await against(), b = await takenIn(q); await put(w, `${b.ref.split('@')[0]}@2`, { kind: 'knowledge', title: q['title'], payload: from(q, inDays(9))['payload'], details: { ...q['details'], statement: '加急费 50 元' }, about: q['applicability'] })
+  await told(await yes(ann, 'resolve_conflict', { issue_ids: [b.conflicts[0]!.issue_ids[0]], keep_ref: b.ref })); assert.equal((await ann.call('suspend_version', undo(b.ref, c)))['status'], 'confirmation_required')
+})
+test('the page that takes back a choice speaks of no work made with one that still waited', async () => {
+  await alone(); const { old: a, p } = await against(), b = await takenIn(p); await yes(ann, 'resolve_conflict', { issue_ids: [b.conflicts[0]!.issue_ids[0]], keep_ref: b.ref, approval_first: true })
+  await not(); const x = await ann.call('suspend_version', undo(b.ref, a)); assert.deepEqual([x['status'], x['preview']['恢复版本'], x['preview']['以前的工作']], ['confirmation_required', a, undefined])
+})
+test('a replaced rule is not given out again beside one that says otherwise, whatever keeps the later one from being used', async () => {
+  for (const how of ['due', 'disputed']) {
+    await alone(); const p = fact('加急费 50 元'), one = (await keep(mei, p))['ref'], id = one.split('@')[0]!; await keep(mei, plain(changed(p, one, '加急费 80 元'))); const mine = (await keep(ann, { ...p, title: `另一条${made()}`, details: { statement: '加急费 80 元', source_basis: 'own_word' } }))['ref']
+    if (how === 'due') await w.sql(`UPDATE asset_versions SET revalidate_at=$2 WHERE asset_id=$1 AND revision=2`, [id, new Date(w.env.now().getTime() - 1000)]); else await takenIn({ ...p, title: `第三条${made()}` })
+    assert.deepEqual([await given(p), await usable(kim, one), await open(one)], [how === 'due' ? [mine] : [], false, []], how)
+  }
+})
+test('a doubt that is settled lets the contradiction go that stood only meanwhile', async () => {
+  await alone(); const p = fact('加急费 50 元'), one = (await keep(ann, p))['ref'], two = (await keep(ann, plain(changed(p, one, '加急费 80 元'))))['ref'], u = await use(kim, two); await kim.call('give_feedback', { use_id: u['use_id'], outcome: 'wrong', note: '不对' })
+  const b = await takenIn({ ...p, title: `另一份${made()}`, details: { statement: '加急费 80 元', source_basis: 'own_word' } }); assert.deepEqual(b.conflicts.map((c) => c.with), [one]); await drainOutbox(w.env); assert.equal((await open(one, b.ref)).length, 2)
+  await ann.call('resume_held_version', { ref: two, reason: '核对过，是对的' }); await drainOutbox(w.env); assert.deepEqual([await open(one, b.ref), await contradictions(ann, b.ref), await given(p)], [[], [], [two]])
+})

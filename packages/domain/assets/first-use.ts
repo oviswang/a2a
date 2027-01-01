@@ -119,6 +119,7 @@ const goOn = defineOp<{ ref: string; reason: string }, unknown>({
       // Counted anew from here: what was said before the doubt does not prove it now.
       await ctx.tx.run('UPDATE asset_versions SET held_at=NULL, proven_at=NULL, first_use_at=$3, confirmed_by=CASE WHEN confirmed_by IS NULL THEN NULL ELSE $4 END WHERE org_id=app_org() AND asset_id=$1 AND revision=$2', [id, revision, ctx.now, ctx.user.id])
       await settleDoubt(ctx, id, revision)
+      await ctx.enqueue('impact.rebuild', `${i.ref}:goes_on:${ctx.requestId}`, {})      // what stood only meanwhile against the one before it is over
       await ctx.audit('version.goes_on', i.ref, { reason: i.reason, ...(ctx.connection.id ? { told: true } : {}) })
     }
     return { ref: i.ref, status: 'in_use', confirmed: !!v['confirmed_by'], notice: v['confirmed_by'] ? `同事现在又能找到它。同事会看到：${confirmedAs(v['author_id'] === ctx.user.id)}` : '同事现在又能找到它。它仍然标为新方法，要重新验证。' }
