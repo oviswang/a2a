@@ -184,3 +184,7 @@ test('that the origin is not known stands where the technical details are, for a
   await fresh(); const sent = await keep(lin, fact()), s = await startTestService(w)
   try { const html = main(await (await readerOf(s, 'zh')('ann')).open(`/do/proposal/${sent['submission_id']}`)), open = html.replace(/<details[\s\S]*?<\/details>/g, ''); assert.match(html, /无法核实内容来自哪个组织/); assert.ok(!/无法核实内容来自哪个组织|请特别留意/.test(open), open) } finally { await s.close() }
 })
+test('the agent is asked to show both texts as they stand, not a summary of them', async () => {
+  await fresh(); const p = fact(), one = await keep(ann, p), x = await ann.call('prepare_share', changed(p, one['ref'], '加急费 90 元')), sent = await keep(lin, changed(p, one['ref'], '加急费 95 元')), y = await lin.call('prepare_share', changed(p, one['ref'], '加急费 96 元')), z = await ask(ann, 'start_use', { submission_id: sent['submission_id'] })
+  for (const r of [x, y, z]) assert.match(r['next'], /原文/); assert.match((await ann.call('list_waiting', { limit: 50 }))['in_chat_how'], /word for word/)
+})
