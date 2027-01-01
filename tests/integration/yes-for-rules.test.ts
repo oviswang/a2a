@@ -193,10 +193,18 @@ test('the earlier one comes back: whoever was told to use the newer one hears on
   for (const s of [zhou, lin, ann, mei]) assert.ok(!JSON.stringify(await s.call('suggest_assets', LOOK)).includes('holds_again'))
   w.advance(DAY); assert.ok(!JSON.stringify(await kim.call('suggest_assets', LOOK)).includes('holds_again'))
 })
+test('whoever has looked at all of their work since and found nothing to do hears nothing of it', async () => {
+  await fresh(); const p = fact(), one = await keep(ann, p), { use_id } = await use(kim, one['ref']), two = await keep(ann, changed(p, one['ref'], '加急费 80 元', { stops_base: { why: '写错了', past_work: 'look_again' } }))
+  assert.ok((await kim.call('list_waiting')).items.length); const mine = (await kim.call('my_affected_uses')).uses.find((u: Obj) => u['ref'] === `asset:${one['ref']}`); await kim.call('record_follow_up', { use_id, result: 'no_impact', note: '看过了，没有影响', checks: [mine['own_uses'][0].check] })
+  await yes(ann, 'suspend_version', { ref: two['ref'], reason: 'wrong_content', why: '没有涨价', go_back_to: one['ref'] }); w.advance(DAY)
+  assert.ok(!JSON.stringify((await kim.call('list_waiting', { scheduled: true })).items).includes(one['ref'])); assert.ok(!JSON.stringify(await kim.call('suggest_assets', LOOK)).includes('holds_again'))
+})
 test('the recurring look and a list they asked for tell it as well, and only until it was told', async () => {
   await fresh(); const p = fact(), one = await keep(ann, p); await use(kim, one['ref']); await use(zhou, one['ref']); const two = await keep(ann, changed(p, one['ref'], '加急费 80 元', { stops_base: { why: '写错了', past_work: 'look_again' } }))
   const at = (list: Obj): Obj | undefined => (list['items'] as Obj[]).find((x) => x['ref'] === `asset:${one['ref']}`)
   assert.equal(at(await kim.call('list_waiting', { scheduled: true }))?.['instead'].ref, two['ref']); assert.equal(at(await zhou.call('list_waiting'))?.['instead'].ref, two['ref'])
   await yes(ann, 'suspend_version', { ref: two['ref'], reason: 'wrong_content', why: '没有涨价', go_back_to: one['ref'] }); w.advance(DAY)
-  for (const s of [kim, zhou]) { const x = at(await s.call('list_waiting', { scheduled: true }))!; assert.ok(x, 'told'); assert.match(x['why'], /又有效了/); assert.equal(x['instead'].ref, one['ref']); assert.equal(x['url'], ''); w.advance(DAY); assert.equal(at(await s.call('list_waiting', { scheduled: true })), undefined); assert.equal(at(await s.call('list_waiting')), undefined) }
+  // Asked for, it is told there, and then no more: not in the next list, by the look or beside a lookup.
+  const own = at(await zhou.call('list_waiting')); assert.match(own?.['why'], /又有效了/); assert.equal(at(await zhou.call('list_waiting')), undefined); w.advance(DAY); assert.equal(at(await zhou.call('list_waiting', { scheduled: true })), undefined); assert.ok(!JSON.stringify(await zhou.call('suggest_assets', LOOK)).includes('holds_again'))
+  for (const s of [kim]) { const x = at(await s.call('list_waiting', { scheduled: true }))!; assert.ok(x, 'told'); assert.match(x['why'], /又有效了/); assert.equal(x['instead'].ref, one['ref']); assert.equal(x['url'], ''); w.advance(DAY); assert.equal(at(await s.call('list_waiting', { scheduled: true })), undefined); assert.equal(at(await s.call('list_waiting')), undefined) }
 })

@@ -9,7 +9,7 @@ import { brief, digestOf, doUrl, parseRef, plainTitle } from '#core/util.ts'
 import { readCursor, writeCursor, input } from '#domain/assets/common.ts'
 import { unattended } from '#domain/assets/proposals.ts'
 import { toHear } from '#domain/answers.ts'
-import { againNews, holdsAgain, noteListed, type Again } from '../assets/again.ts'
+import { againNews, holdsAgain, noteListed, noteTold, type Again } from '../assets/again.ts'
 import { chatYesLeft, inChatNow } from '../assets/in-chat.ts'
 import { settleInChat } from '../assets/conflicts.ts'
 import { startInChat } from '../assets/start.ts'
@@ -204,6 +204,8 @@ const listWaiting = defineOp<{ view?: 'all' | 'decisions'; limit?: number; curso
     const before = (n: number) => digestOf(items.slice(0, n).map((x) => [x.kind, x.ref, x.group]))
     if (at && at[1] !== before(from)) fail('INVALID', '翻页位置已失效，请重新查询。')
     await noteStops(ctx, items.slice(from, from + limit))
+    // Not while there are more pages: they go on from what stood here.
+    const back = !at && items.length <= limit ? new Set(items.filter((x) => x.why === BACK).map((x) => x.ref)) : new Set(); if (back.size) await noteTold(ctx, (await holdsAgain(ctx)).filter((x) => back.has(x.ref)))
     const open = await previews(ctx), n = open.length, whole = view === 'all' && !at && items.length <= limit
     return { org: ctx.org.name, view, complete: found.complete, total: found.complete ? items.length : null, counts: found.complete ? Object.fromEntries(ORDER.map((g) => [g, items.filter((x) => x.group === g).length])) : null,
       ...await withChat(ctx, items.slice(from, from + limit)), has_more: items.length > from + limit, next_cursor: items.length > from + limit ? writeCursor(ctx, query, [from + limit, before(from + limit)]) : null,

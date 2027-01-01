@@ -1,11 +1,11 @@
 /**
  * Going back is one sentence, so it happens often enough that somebody was told in between to use the newer version. They hear once that the one they used before holds again: work done by the newer one in the meantime may need another look.
- * Nobody hears of it who was told nothing of the newer one, and nobody twice: whoever recorded a use of the newer one is told of that one's stop, and whoever corrected finished work by it has that work in my_affected_uses.
+ * Nobody hears of it who was told nothing of the newer one, or who has looked at all of their work since and found nothing to do, and nobody twice: whoever recorded a use of the newer one is told of that one's stop, and whoever corrected finished work by it has that work in my_affected_uses.
  */
 import type { Ctx } from '#core/types.ts'
 import { formatRef, plainTitle } from '#core/util.ts'
 import { accessParams } from '../access.ts'
-import { notSaid } from '../capabilities/outcome.ts'
+import { noteHeard, notSaid } from '../capabilities/outcome.ts'
 import { toldByLook } from '../reminders.ts'
 import { NEWER_STOPPED } from './caution.ts'
 import { READABLE } from './common.ts'
@@ -24,6 +24,7 @@ export async function holdsAgain(ctx: Ctx): Promise<Again[]> {
       -- They have worked by it again since, or used what had taken its place: then they know already, or hear of it there.
       AND NOT EXISTS (SELECT 1 FROM uses u WHERE u.org_id=v.org_id AND u.user_id=$4 AND NOT u.trial AND u.ref_type='asset' AND u.ref_id=v.asset_id AND (u.ref_rev=ANY(r.past) OR u.ref_rev=v.revision AND u.created_at>greatest(v.verified_at,v.first_use_at)))
       AND NOT EXISTS (SELECT 1 FROM uses u JOIN use_rechecks k ON k.org_id=u.org_id AND k.use_id=u.use_id AND k.result='corrected' AND k.against=ANY(r.past) WHERE u.org_id=v.org_id AND u.user_id=$4 AND u.ref_type='asset' AND u.ref_id=v.asset_id)
+      AND EXISTS (SELECT 1 FROM uses u WHERE u.org_id=v.org_id AND u.user_id=$4 AND NOT u.trial AND u.ref_type='asset' AND u.ref_id=v.asset_id AND u.ref_rev=v.revision AND coalesce((SELECT k.result FROM use_rechecks k WHERE k.org_id=u.org_id AND k.use_id=u.use_id AND k.stop_id=(SELECT max(z.id) FROM version_stops z WHERE z.org_id=v.org_id AND z.asset_id=v.asset_id AND z.revision=v.revision) ORDER BY k.id DESC LIMIT 1),'')<>'no_impact')
       -- No newer one is in force: then that one is what holds.
       AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified')
     ORDER BY r.id DESC LIMIT 50`, [...accessParams(ctx), ctx.user.id, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000)])
@@ -44,6 +45,8 @@ export async function againNews(ctx: Ctx, all?: Again[]): Promise<Again[]> {
   const look = await toldByLook(ctx)
   return (await notSaid(ctx, found)).filter((x) => (look.get(x.key)?.mark ?? -1) < x.mark)
 }
+/** An answer that they asked for themselves has said these. Nothing is left to do about them, so they do not stand there a second time. */
+export async function noteTold(ctx: Ctx, lines: Again[]): Promise<void> { await noteHeard(ctx, (await notSaid(ctx, lines)).map(({ ref, word }) => ({ ref, word, named: true }))) }
 /** Once for each version: an answer that they asked for themselves named these as stopped, with what to use instead. */
 export async function noteListed(ctx: Ctx, refs: string[]): Promise<void> {
   for (const { ref, word } of await notSaid(ctx, refs.map((ref) => ({ ref, word: LISTED })))) await ctx.audit('asset.read', ref, { check: word })

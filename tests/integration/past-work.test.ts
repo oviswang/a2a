@@ -113,7 +113,9 @@ test('while two versions contradict each other no successor is named; one that i
   const { w, lin, zhou, one, replace } = await studio(), a = await uses(zhou, one, PIECE(1)); w.advance(1); const two = await replace(one, '每行不超过20字'), check = (await own(zhou, a))['check'], [asset] = one.split('@')
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,env_id,issue_type,trait,severity,status,occurrences,created_at,updated_at) VALUES ('studio','clash','asset',$1,2,'*','conflict','x','critical','open',1,$2,$2)`, [asset, w.clock]); await w.sql(`UPDATE issues SET confirmed_at=$1`, [w.clock])
   assert.deepEqual([(await row(zhou, one))!['instead'], (await waits(zhou))[0]!['instead']], [undefined, undefined]); await refresh(say(zhou, a, 'no_impact', check)); await w.sql('DELETE FROM issues')
-  await lin.call('suspend_version', { ref: two, reason: 'wrong_content', why: '还是旧的对', go_back_to: one }); assert.deepEqual([await row(zhou, one), await waits(zhou)], [undefined, []]); await rejects(say(zhou, a, 'no_impact', check), 'PRECONDITION')
+  await lin.call('suspend_version', { ref: two, reason: 'wrong_content', why: '还是旧的对', go_back_to: one })
+  // They had been told to use the other one and had said nothing of it yet, so they hear once that this one holds again. That asks nothing of them.
+  const [told, ...more] = await waits(zhou); assert.deepEqual([await row(zhou, one), more, told!['url'], await waits(zhou)], [undefined, [], '', []]); assert.match(told!['why'], /又有效了/); await rejects(say(zhou, a, 'no_impact', check), 'PRECONDITION')
   // Stopped once more: another stop, so what was said or shown of the first says nothing about it.
   w.advance(1); await lin.call('suspend_version', { ref: one, reason: 'wrong_content', why: '又不对了' }); await refresh(say(zhou, a, 'no_impact', check)); assert.equal((await own(zhou, a))['looked_at'], null)
 })

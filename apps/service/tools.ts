@@ -24,12 +24,14 @@ export function resultSchema(op: Op): Record<string, unknown> {
 // Clients check structured errors against the same schema, so it has to describe both outcomes.
 const ERROR = { code: { type: 'string' }, message: { type: 'string' }, retryable: { type: 'boolean' }, details: { type: 'object' } }
 
+/** Where a yes in the conversation does for a part of it. */
+const FIRST = "Often needs the person's yes: the first call then only returns a preview, with yes_in_chat or confirm_url."
 export function toolFor(op: Op): Tool {
   const properties = (op.input['properties'] ?? {}) as Record<string, unknown>
   for (const k of [...(op.confirm ? ['intent_id'] : []), ...(op.write ? ['idempotency_key'] : [])]) if (k in properties) throw new Error(`${op.name}: input must not define ${k}`)
   return {
     name: op.name, title: titleOf(op),
-    description: !op.confirm ? op.description : op.confirmSometimes ? `${op.description} Often needs the person's approval: the first call then only returns a preview and confirm_url.` : `${op.description} Needs the person's approval: the first call only returns a preview and confirm_url.`,
+    description: !op.confirm ? op.description : op.nothingDone?.includes('yes_in_chat') && op.confirmSometimes ? `${op.description} ${FIRST}` : op.confirmSometimes ? `${op.description} Often needs the person's approval: the first call then only returns a preview and confirm_url.` : `${op.description} Needs the person's approval: the first call only returns a preview and confirm_url.`,
     inputSchema: { ...op.input, type: 'object', properties: { ...properties, ...(op.confirm ? { intent_id: INTENT } : {}), ...(op.write && !op.repeatable ? { idempotency_key: KEY } : {}) },
       ...(op.write && !op.repeatable ? { required: [...(op.input['required'] as string[] | undefined ?? []), 'idempotency_key'] } : {}) } as Tool['inputSchema'],
     outputSchema: { type: 'object', required: ['request_id'], properties: { ...resultSchema(op)['properties'] as object, ...ERROR } } as Tool['outputSchema'],
@@ -66,14 +68,14 @@ const helpers = (origin: string): Tool[] => {
     helper('find_tools', 'Find other operations / 查找其他操作', true, `Call this when the person wants something from A2A.FUN that no listed tool does, such as members, invitations, creating or leaving an organization, ${QUESTION}${TEAM}connected clients, reviews, known issues, licenses, downloads, business results or exports, or when a text names an operation that is not listed. Returns the best matches with their input schemas, and the names of all others. Then call run_read_tool or run_change_tool, as run_with says. It says nothing about the organization.`,
       { query: { type: 'string', maxLength: 200, description: 'A few English or Chinese words, or the exact name of one operation.' } }),
     helper('run_read_tool', 'Run a query / 执行一项查询', true, `Runs one operation that only reads, named by find_tools. All operations are also described at ${origin}/v1/openapi.json.`, which(), ['tool']),
-    helper('run_change_tool', 'Make a change / 执行一项更改', false, "Runs one operation that changes something, named by find_tools. Only for what the person asked for. Some need the person's approval: the first call then only returns a preview and confirm_url.", which(', idempotency_key and intent_id included'), ['tool']),
+    helper('run_change_tool', 'Make a change / 执行一项更改', false, "Runs one operation that changes something, named by find_tools. Only for what the person asked for. Some need the person's yes: the first call then only returns a preview. Do as next says.", which(', idempotency_key and intent_id included'), ['tool']),
   ]
 }
 
 /** Nothing but a refusal while the service allows no real evaluation, and what closes a run that was open before. */
 const STARTS_A_RUN: ReadonlySet<string> = new Set(['request_adaptation_eval', 'reserve_eval_run']), CLOSES_A_RUN: ReadonlySet<string> = new Set(['record_eval_run', 'reconcile_eval_cost'])
 /** Everyday words that lead to an operation although neither its name nor its title has them. */
-const ALSO: Record<string, string> = { prepare_approval: 'approve review / 批准 审核 检查 批准这个 批准这份 检查这份', send_reply: 'answer reply send back request colleague / 答复同事 回答同事 回复同事 追问 退回 拒绝提案 清除问题', ask_colleague: 'colleague promise provide decide / 问同事 请同事 同事答应 同事决定', my_feedback_receipts: 'my question / 我的问题 问题的答复', my_affected_uses: 'my finished work old version / 以前的工作 做完的工作 要不要重做 回头看', undo_return: 'undo take back / 收回退回', weekly_summary: 'week weekly what is new what helped digest / 这周 本周 每周 一周 小结 周报 新方法', resume_held_version: 'held paused resume continue / 暂停 继续 恢复使用', list_connections: 'which agents / 智能体 我的智能体', send_platform_feedback: 'a2a.fun itself bug complaint wish suggestion security / 平台 故障 建议 意见 安全问题', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
+const ALSO: Record<string, string> = { suspend_version: 'go back undo earlier version again / 改回去 改回来 用回 换回 恢复旧版本 恢复原来的 说错了 撤销更改', start_use: 'accept the correction put it in force / 同意更正 同事的更正 采纳 更正 生效', resolve_conflict: 'two rules contradict which one holds stays / 两条规定 矛盾 留哪一条 以哪个为准', prepare_approval: 'approve review / 批准 审核 检查 批准这个 批准这份 检查这份', send_reply: 'answer reply send back request colleague / 答复同事 回答同事 回复同事 追问 退回 拒绝提案 清除问题', ask_colleague: 'colleague promise provide decide / 问同事 请同事 同事答应 同事决定', my_feedback_receipts: 'my question / 我的问题 问题的答复', my_affected_uses: 'my finished work old version / 以前的工作 做完的工作 要不要重做 回头看', undo_return: 'undo take back / 收回退回', weekly_summary: 'week weekly what is new what helped digest / 这周 本周 每周 一周 小结 周报 新方法', resume_held_version: 'held paused resume continue / 暂停 继续 恢复使用', list_connections: 'which agents / 智能体 我的智能体', send_platform_feedback: 'a2a.fun itself bug complaint wish suggestion security / 平台 故障 建议 意见 安全问题', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
 /**
  * What goes to the A2A.FUN team leads out of the organization, which has a team, reports and issues of its own. `itself`: the words speak to the A2A.FUN team or of a fault of A2A.FUN, so its operations are compared with
  * all others. `named`: they name A2A.FUN and something that may be meant for it, so the best of its operations stands after the three answers and takes no place from them. Anything else does not lead there.
@@ -100,12 +102,13 @@ export function toolbox(ops: readonly Op[], origin: string) {
     return [t]
   }), ...extra]
   const atOnce = (tools: Tool[]) => tools.map((t) => (AT_ONCE.has(t.name) ? { ...t, _meta: { ...t._meta, 'anthropic/alwaysLoad': true } } : t)), usual = { short, full }, looking = { short: atOnce(short), full: atOnce(full) }
-  const elsewhere = (o: Op) => !!o.sensitive || COMPANION_ONLY.has(o.name), runWith = (o: Op) => (o.write ? 'run_change_tool' : 'run_read_tool')
+  // Those with `byYes` run here as well, where the person agreed to that. Where they did not, the refusal brings the address of their page.
+  const elsewhere = (o: Op) => !!o.sensitive && !o.byYes || COMPANION_ONLY.has(o.name), runWith = (o: Op) => (o.write ? 'run_change_tool' : 'run_read_tool')
   // PREPARED_STEP is found by what it fills in, whose answers bring it along, and answering a request by send_reply. Their own words would only stand before those.
   const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ([PREPARED_STEP, 'answer_request'].includes(op.name) ? { op, verb: words(''), heading: words(''), use: words(''), text: words('') } : [SEND_REPLY, 'ask_colleague'].includes(op.name) ? { op, verb: words(op.name === SEND_REPLY ? '' : 'colleague'), heading: words(ALSO[op.name]!), use: words(''), text: words('') } : { op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)} ${ALSO[op.name] ?? ''}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
   /** The verb of its name counts more, so that inviting comes before the three other things done with an invitation. Rare words count more too, so that "which of my" says little. */
   const weight = (word: string, among: typeof rest) => { const n = among.filter((o) => o.heading.has(word) || o.text.has(word)).length; return n ? Math.log(1 + among.length / n) : 0 }
-  const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && o.page?.({}) !== undefined
+  const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && !o.byYes && o.page?.({}) !== undefined
   /** Where the Companion is not what it takes, or only for a part of it: named among the rest, because running it says the same. */
   const instead: Record<string, string> = { ...Object.fromEntries([...SESSIONS].map((n) => [n, tell(oneOrg({ appOrigin: origin }))!])), set_org_controls: `The person switches automatic lookup on or off for their own agents at ${manageUrl({ appOrigin: origin })} . To stop it, stop_automatic_lookup does the same. An owner allows or stops automatic lookup for the members at ${manageUrl({ appOrigin: origin })} . For the other switches: ${WHERE}` }
   const filling = listed.get(PREPARED_STEP), filler = filling && { name: PREPARED_STEP, run_with: 'run_change_tool', input_schema: plain(toolFor(filling).inputSchema) }
