@@ -7,10 +7,11 @@
 - A malicious program on your own computer can pose as the A2A Companion when it asks for access. The page explains what that would mean and you decide, but it cannot tell the difference.
 - Some rare steps have no page yet and need the A2A Companion. They are listed [below](#what-needs-the-a2a-companion-for-now). An owner without it cannot pause writes or exports in an emergency; the operator can stop writes, but only for every organization at once.
 - An organization cannot require that its members read a text on their own computer before it is sent. That happens only with the A2A Companion, and using it is an agreement among the members: the service does not check it. Pausing writes stops everybody, those with the Companion too.
-- An ordinary method works for the whole organization before anybody checked it. The checks at that moment find secrets, copies and programs that would run, never whether the method is right. It is marked as new until two colleagues say that it worked, and a wrong one may be used a few times before somebody says so. An owner can switch back to approval first.
+- An ordinary method works for the whole organization before anybody checked it. The checks at that moment find secrets, copies and programs that would run, never whether the method is right. Until two colleagues say that it worked, its page says that it is new, and answers to agents carry that as a code; agents are not told to mention it or to ask whether it worked. So fewer methods become proven, and a wrong one may be used a few times before somebody says so. An owner can switch back to approval first.
 - Whether a method is ordinary depends on its kind and on what the author's agent says about it. A price or a company rule that was kept as an ordinary method works at once too; the page asks the author not to do that.
-- Whoever looks after a price, a fact or a company rule puts it in force alone. A mistake in it reaches everybody at once, until somebody says that it is wrong or it is taken back. Colleagues see that no second person checked it. Whether something is a contract or a promise to a customer is up to that person and their agent; the page reminds them.
-- Somebody who agreed to say yes in the conversation relies on their agent to report that yes truthfully. It counts for keeping a method, asking and answering colleagues, and the prices and rules that they look after, up to a number a day, and can be switched off on “My connections”. A wrong price confirmed this way reaches everybody at once, without a second person. A mistake can be put right, but not what colleagues already read or did with it.
+- Whoever looks after a price, a fact or a company rule puts it in force alone. A mistake in it reaches everybody at once, until somebody says that it is wrong or it is taken back. That no second person checked it stands on its page and as a code in the answers to agents; colleagues hear it only if they ask. Whether something is a contract or a promise to a customer is up to that person and their agent; the page reminds them.
+- Somebody who agreed to say yes in the conversation relies on their agent to report that yes truthfully. One call with the text and that yes keeps it at once. No field can prove that the person was really shown these words; the receipt says them again, and only what the words do not say is asked once more. It counts for keeping a method, asking and answering colleagues, and the prices and rules that they look after, up to a number a day, and can be switched off on “My connections”. A wrong price confirmed this way reaches everybody at once, without a second person. A mistake can be put right, but not what colleagues already read or did with it.
+- A correction that somebody handed in is shown to colleagues beside the text in force before anybody confirmed it, without a name, as not confirmed yet. Whether to go by it is up to them and their agent. This holds for corrections handed in since this is so, not for earlier ones.
 - The sentence that says why a method was stopped is written by the person who stopped it. Colleagues who could read the method see it, and nobody checks it.
 - A fact kept on somebody's own word says so. The service did not look for a source.
 - One colleague who says that a method is wrong holds it for everybody until its author or a maintainer looks.
@@ -58,10 +59,11 @@ These steps have no page, and a direct connection refuses them. They work in Cla
 - 你电脑上的恶意程序可以冒充 A2A Companion（个人端）请求授权。网页会说明后果并由你决定，但不能识别它。
 - 有些很少用到的步骤还没有网页，需要 A2A Companion，[下面](#目前只能通过-a2a-companion-做的)全部列出。没有它的所有者，紧急时不能暂停写入或导出；运营方可以停止写入，但会同时停止所有组织的。
 - 组织不能要求成员先在自己的电脑上看过全文再发出。只有 A2A Companion 会这样做，而用不用它是成员之间的约定，服务不检查。暂停写入会让所有人都不能写，用 A2A Companion 的人也一样。
-- 普通方法在有人检查之前，全组织就能用。留下时的自动检查只找密钥、重复内容和会自动运行的程序，判断不了方法对不对。两位同事说有效之前，它一直标着“新方法”；不对的方法，可能要被用过几次才有人指出。所有者可以改回先批准、后使用。
+- 普通方法在有人检查之前，全组织就能用。留下时的自动检查只找密钥、重复内容和会自动运行的程序，判断不了方法对不对。两位同事说有效之前，它的网页上写着是新方法，给智能体的回答里也有代码标明；智能体不会主动提起，也不会追问好不好用。所以变成“已验证”的方法会少一些，不对的方法，可能要被用过几次才有人指出。所有者可以改回先批准、后使用。
 - 一个方法算不算普通，看它的类型，以及作者的智能体怎么说明它。把价格或公司规定当普通方法留下，也会马上生效；网页会提醒作者不要这样做。
-- 价格、事实和公司规定，由负责人一个人确认就生效。写错了，会马上影响所有人，直到有人说不对，或者负责人收回。同事会看到没有第二个人检查过。一项内容算不算合同或对客户的承诺，由负责人和负责人的智能体判断，网页会提醒。
-- 同意“以后在对话里确认”的人，要靠自己的智能体如实转达那句“好”。它对留下方法、问同事、答复同事，以及自己负责的价格和规定有效，每天有次数上限，随时可以在“我的连接”里关闭。这样确认的价格如果错了，会马上影响所有人，没有第二个人检查。说错了可以改回去，但同事已经读到的、已经照着做的，收不回来。
+- 价格、事实和公司规定，由负责人一个人确认就生效。写错了，会马上影响所有人，直到有人说不对，或者负责人收回。没有第二个人检查过，这一点写在网页上，给智能体的回答里有代码标明；同事问起才会听到。一项内容算不算合同或对客户的承诺，由负责人和负责人的智能体判断，网页会提醒。
+- 同意“以后在对话里确认”的人，要靠自己的智能体如实转达那句“好”。带着原文和这句“好”调用一次，就留下了。没有哪个字段能证明本人真的看过这段文字；回执会把它再写一遍，只有文字里没有说到的，才会再问一次。它对留下方法、问同事、答复同事，以及自己负责的价格和规定有效，每天有次数上限，随时可以在“我的连接”里关闭。这样确认的价格如果错了，会马上影响所有人，没有第二个人检查。说错了可以改回去，但同事已经读到的、已经照着做的，收不回来。
+- 有人交来的更正，在负责人确认之前，就会和现在用的文字一起给同事看到：不写是谁交的，写明还没确认。照不照着做，由同事和他们的智能体判断。只有这样显示以后交来的才会，更早的不会。
 - 只要有一位同事说方法不对，它就会对所有人暂停，直到作者或维护人看过。
 - 成员能看到一个方法有人独立检查过，但看不到是谁。维护人能看到名字，除非自己参与写过。
 - 谁看过别人对某个版本的意见，这份记录和阅读记录一样，在 365 天后删除。到那时版本还没有批准的，这个人之后的检查会重新算作独立检查。
