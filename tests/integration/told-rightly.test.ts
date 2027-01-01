@@ -88,3 +88,10 @@ test('on the day they named, one answer settles all of their finished work with 
 test('beside other work the rule that lost is named with the sentence of the service in the language of whoever reads it', async () => {
   const { h, a, b, issue } = await disputed(); await keeps(h.mei, issue, b); h.w.advance(1); const said = (await h.zhou.call('suggest_assets', { task_kind: 'something_else' }))['attention'].stopped; assert.deepEqual([said.length, said[0].ref, said[0].instead.ref, said[0].own_uses], [1, `asset:${a}`, b, 1]); assert.match(said[0].wrong, /The two said different things/)
 })
+test('whoever said that something was wrong reads what came of it: what to use now, or why it is right after all', async () => {
+  const h = await house(), { lin, zhou, yang } = h, k = 'lives', p = way(k, '直播开场怎么说', '先报价格'), { ref } = await lin.yes('prepare_share', p), z = (await zhou.works(k, 'z1'))!; const says = (who: Obj, x: Obj, note: string) => who['call']('give_feedback', { use_id: x['use_id'], outcome: 'wrong', note }); await says(zhou, z, '观众马上走了')
+  const receipt = async (who = zhou): Promise<Obj> => (await who.call('my_feedback_receipts'))['receipts'][0]; assert.equal((await receipt())['status'], 'open')
+  await lin.call('resume_held_version', { ref, reason: '换了主播再试，没有这个问题' }); const on = await receipt(); assert.deepEqual([on['changed'], on['fixed']], ['换了主播再试，没有这个问题', null]); assert.match(on['message'], /is right after all|nothing wrong/)
+  const y = (await yang.works(k, 'y1'))!; await says(yang, y, '价格报早了'); const { ref: two } = await lin.yes('prepare_share', then(p, ref, '先讲故事再报价', '报价太早')), done = await receipt(yang); assert.deepEqual([done['changed'], done['fixed'].ref, done['fixed'].verified], ['报价太早', `asset:${two}`, true]); assert.match(done['message'], /stopped/)
+  assert.deepEqual([(await receipt())['fixed'].ref, (await receipt())['status']], [`asset:${two}`, 'closed'])
+})

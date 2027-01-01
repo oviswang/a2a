@@ -11,6 +11,7 @@ import type { Kind } from '#contracts/kinds.ts'
 import { assetVersion, isKeeper, maintains, OPENED } from '../access.ts'
 import { recordLearning } from '#domain/evaluation/learning.ts'
 import { accept } from './accept.ts'
+import { refuseUnsafe } from './checks.ts'
 import { fixedRef, input, REF } from './common.ts'
 import { confirmedAs } from './confirmed.ts'
 import { contradicting } from './conflicts.ts'
@@ -103,10 +104,10 @@ export async function heard(ctx: Ctx, use: Row, outcome: 'worked' | 'wrong'): Pr
 
 const goOn = defineOp<{ ref: string; reason: string }, unknown>({
   name: 'resume_held_version', title: '让暂停的方法继续使用', scope: 'org', write: true,
-  description: 'Resume a held version. Only when somebody had said that it is wrong, and its author or a maintainer read that and says it is right after all. Then colleagues find it again, as new and not yet proven. A wrong one is corrected with prepare_share instead. Never on your own judgment: reason says, in the person\'s words, what they saw.',
+  description: 'Resume a held version. Only when somebody had said that it is wrong, and its author or a maintainer read that and says it is right after all. Then colleagues find it again, as new and not yet proven. A wrong one is corrected with prepare_share instead. Never on your own judgment: reason says, in the person\'s words, what they saw; whoever said that it is wrong reads it.',
   input: input({ ref: REF, reason: { type: 'string', minLength: 1, maxLength: 500 } }, ['ref', 'reason']),
   handler: async (ctx, i) => {
-    const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')
+    const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see'); refuseUnsafe(ctx, { reason: i.reason })
     if (!v['first_use_at']) return notFound()
     if (v['confirmed_by'] && !await maintains(ctx, 'asset', id)) return fail('FORBIDDEN', '只有负责它的维护人或组织所有者可以让它继续使用。')
     if (v['author_id'] !== ctx.user.id && !isKeeper(ctx)) return fail('FORBIDDEN', '只有作者或维护人可以让它继续使用。')
@@ -115,11 +116,16 @@ const goOn = defineOp<{ ref: string; reason: string }, unknown>({
       // Counted anew from here: what was said before the doubt does not prove it now.
       await ctx.tx.run('UPDATE asset_versions SET held_at=NULL, proven_at=NULL, first_use_at=$3, confirmed_by=CASE WHEN confirmed_by IS NULL THEN NULL ELSE $4 END WHERE org_id=app_org() AND asset_id=$1 AND revision=$2', [id, revision, ctx.now, ctx.user.id])
       await settleDoubt(ctx, id, revision)
-      await ctx.audit('version.goes_on', i.ref, { reason: i.reason })
+      await ctx.audit('version.goes_on', i.ref, { reason: i.reason, ...(i.reason === SEEN_ON_PAGE ? {} : { told: true }) })
     }
     return { ref: i.ref, status: 'in_use', confirmed: !!v['confirmed_by'], notice: v['confirmed_by'] ? `同事现在又能找到它。同事会看到：${confirmedAs(v['author_id'] === ctx.user.id)}` : '同事现在又能找到它。它仍然标为新方法，要重新验证。' }
   },
 })
+/** What a page gives as the reason, where it asks for none. */
+export const SEEN_ON_PAGE = '本人在页面上看过，认为没有问题。'
+/** Why these versions go on after somebody said that they are wrong, and since when, for whoever said so. Without words where none were written for them. */
+export const wentOn = async (ctx: Ctx, refs: string[]): Promise<Map<string, { at: Date; why: string | null }>> => new Map((refs.length ? await ctx.tx.rows(`SELECT DISTINCT ON (l.object_ref) l.object_ref AS ref, l.at, CASE WHEN l.detail->>'told'='true' THEN l.detail->>'reason' END AS why FROM audit_log l JOIN asset_versions v ON v.org_id=l.org_id AND v.asset_id||'@'||v.revision=l.object_ref AND v.status='verified' AND v.held_at IS NULL
+  WHERE l.org_id=app_org() AND l.action='version.goes_on' AND l.object_ref=ANY($1) ORDER BY l.object_ref, l.at DESC`, [refs]) : []).map((r) => [r['ref'] as string, { at: r['at'], why: r['why'] }]))
 /** The report that held it says nothing any more once somebody who may decide has looked at it, or the version has ended. */
 export const settleDoubt = (ctx: Ctx, id: string, revision: number): Promise<unknown> => ctx.tx.run(`UPDATE issues SET status='closed', resolution='looked_at', updated_at=$3 WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND issue_type='said_to_be_wrong' AND status<>'closed'`, [id, revision, ctx.now])
 /** What a page about such a version says of it. `said`: why somebody held it, in their words and without a name. Null for a version that a person approved or still has to. */

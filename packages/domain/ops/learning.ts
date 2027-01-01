@@ -7,6 +7,7 @@ import type { Row } from '#core/db.ts'
 import { accessParams, isKeeper, maintains } from '#domain/access.ts'
 import { outOfReach, stoppedAmong, stoppedUses } from '#domain/attention.ts'
 import { aboutStopped, type About } from '../assets/stop.ts'
+import { wentOn } from '../assets/first-use.ts'
 import { afterSpot, atOnce, concerning, ownUses, partOf, pastUses, readPlace, RECENT_DAYS, SPOT_AT, spotParams, stillOpen, writePlace, type Looked, type PastUse, type Place } from '../assets/past-work.ts'
 import { lookAtOwn } from '#domain/answers.ts'
 import { lookAt, saysAll } from '#domain/requests.ts'
@@ -387,11 +388,13 @@ const myReceipts = defineOp({
     const { shown, next } = page(rows, 'issue_id'), receipts = [], earlier = await earlierClosings(ctx, shown)
     const used = new Map((await ctx.tx.rows(`SELECT DISTINCT ON (e.issue_id) e.issue_id, f.use_id FROM learning_events_now e JOIN feedback f ON f.org_id=e.org_id AND f.feedback_id=e.event_id WHERE e.org_id=$1 AND e.source='feedback' AND e.reported_by=$2 AND e.issue_id=ANY($3) ORDER BY e.issue_id, e.created_at DESC, f.use_id`, [ctx.org.id, ctx.user.id, shown.map((r) => r['issue_id'])])).map((r) => [r['issue_id'], r['use_id']]))
     // A doubt that ended with the version has no words of its own: what counts is what was said when it was stopped.
-    const why = await aboutStopped(ctx, shown.flatMap((r) => (r['target_type'] === 'asset' ? [formatRef(r['target_id'], r['target_rev'])] : []))), saidOf = (c: Row): string | null => (c['resolution'] === 'looked_at' ? why.get(formatRef(c['target_id'], c['target_rev']))?.why ?? null : c['resolution'])
+    const own = shown.flatMap((r) => (r['target_type'] === 'asset' ? [formatRef(r['target_id'], r['target_rev'])] : [])), why = await aboutStopped(ctx, own), goes = await wentOn(ctx, own)
+    const refOfIt = (c: Row): string => formatRef(c['target_id'], c['target_rev']), saidOf = (c: Row): string | null => (c['resolution'] === 'looked_at' ? why.get(refOfIt(c))?.why ?? goes.get(refOfIt(c))?.why ?? null : c['resolution'])
     for (const r of shown) {
-      const withheld = await outOfReach(ctx, parseTarget(targetOf(r))), fix = r['status'] === 'closed' && !withheld ? await fixedVersion(ctx, r['fixed_ref']) : null
+      const withheld = await outOfReach(ctx, parseTarget(targetOf(r))), seen = r['status'] === 'closed' && !withheld && r['resolution'] === 'looked_at' && r['target_type'] === 'asset', ended = seen ? why.get(refOfIt(r)) : undefined
+      const fix = r['status'] === 'closed' && !withheld ? await fixedVersion(ctx, ended?.instead ? `asset:${ended.instead.ref}` : r['fixed_ref']) : null, came = ended ? ended.instead ? '你反馈的这一版已经停用，现在请用 fixed 里写明的那一版。' : '你反馈的这一版已经停用，还没有可以代替它的。' : seen && goes.has(refOfIt(r)) ? '写它的人或负责它的人看过以后，认为它没有错，可以继续使用。' : undefined
       receipts.push({ issue_id: r['issue_id'], target: withheld ? null : targetOf(r), issue_type: r['issue_type'], reported_at: r['first_at'], status: r['status'],
-        changed: r['status'] === 'closed' && !withheld ? saidOf(r) : null, fixed: fix && plainly(fix), watch_until: r['status'] === 'closed' ? r['watch_until'] : null, message: messageFor(r, fix), use_id: used.get(r['issue_id']) ?? null,
+        changed: r['status'] === 'closed' && !withheld ? saidOf(r) : null, fixed: fix && plainly(fix), watch_until: r['status'] === 'closed' ? r['watch_until'] : null, message: fix?.held ? messageFor(r, fix) : came ?? messageFor(r, fix), use_id: used.get(r['issue_id']) ?? null,
         ...(!withheld && earlier.has(r['issue_id']) ? { earlier: earlier.get(r['issue_id'])!.map((c) => ({ changed: saidOf({ ...c, target_id: r['target_id'], target_rev: r['target_rev'] }), closed_at: c['closed_at'], reopened_at: c['reopened_at'] })) } : {}) })
     }
     const questions = at ? [] : await lookAtOwn(ctx), requests = at ? [] : await lookAt(ctx)

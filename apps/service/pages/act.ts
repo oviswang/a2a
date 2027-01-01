@@ -15,6 +15,7 @@ import { saysNews } from '#domain/requests.ts'
 import { REMIND_AFTER_DAYS } from '#domain/capabilities/author.ts'
 import type { Told } from '#domain/capabilities/outcome.ts'
 import { viewConnections } from '#domain/connect.ts'
+import { SEEN_ON_PAGE } from '#domain/assets/first-use.ts'
 import { EXAMPLE } from '#domain/assets/example.ts'
 import { NOBODY, UNFINISHED } from '#domain/assets/share.ts'
 import { PAST_WORDS } from '#domain/assets/stop-words.ts'
@@ -89,7 +90,6 @@ const LICENSE_OVER = ['它的许可现在无效。', 'Its license is not valid n
 }
 
 /** Kept as the reason where the page asks for none. */
-const SEEN_ON_PAGE = '本人在页面上看过，认为没有问题。'
 /** How many people one form invites. */
 const INVITED = 20
 
