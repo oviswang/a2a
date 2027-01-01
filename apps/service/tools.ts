@@ -68,8 +68,12 @@ const helper = (name: string, title: string, reads: boolean, description: string
 })
 /** Neither listed nor found while KEEP_DOCUMENTS is off. Called by name all the same, the first says that it is off. What is there can still be erased, as it can still be read: by name, and on its page. */
 const DOCUMENTS: ReadonlySet<string> = new Set(['keep_document', 'erase_document'])
-/** Nor does what an answer may hold speak of them then. */
-const unnamed = (t: Tool): Tool => { const data = t.outputSchema?.properties?.['data'] as { properties?: Record<string, unknown> } | undefined; if (!data?.properties?.['document']) return t; const { document: _, ...properties } = data.properties; return { ...t, outputSchema: { ...t.outputSchema!, properties: { ...t.outputSchema!.properties, data: { ...data, properties } } } } }
+/** Nor does what an answer may hold speak of them then, nor the step that an agent can fill in. Filled in all the same, it is taken. */
+const unnamed = (t: Tool): Tool => {
+  const { step, ref: _r, ...others } = (t.inputSchema.properties ?? {}) as { step?: { enum?: string[] }; ref?: unknown }
+  if (t.name === PREPARED_STEP) return { ...t, inputSchema: { ...t.inputSchema, properties: { step: { ...step, enum: step!.enum!.filter((x) => !DOCUMENTS.has(x)) }, ...others } } }
+  const data = t.outputSchema?.properties?.['data'] as { properties?: Record<string, unknown> } | undefined; if (!data?.properties?.['document']) return t; const { document: _, ...properties } = data.properties; return { ...t, outputSchema: { ...t.outputSchema!, properties: { ...t.outputSchema!.properties, data: { ...data, properties } } } }
+}
 /** Not said while ORG_LEARNING is off, because find_tools does not lead there then. */
 const QUESTION = 'a question to leave for the maintainers, '
 /** Not said unless PLATFORM_FEEDBACK is on, for the same reason. */
@@ -109,7 +113,7 @@ const WAITS = /等我(?!们)|(?:需要|要|该)我(?!们)|待办|待处理|待�
 
 export function toolbox(given: readonly Op[], origin: string, /** env.keepDocuments */ documents = false) {
   const ops = !documents ? given : given.map((o) => { const [was, is] = WITH_DOCUMENTS[o.name] ?? ['', '']; return { ...o, description: o.description.replace(was, () => is) } })
-  const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), shownHere = (o: Op) => documents || !DOCUMENTS.has(o.name), full = [...listed.values()].filter(shownHere).map((o) => (documents ? toolFor(o) : unnamed(toolFor(o)))), extra = helpers(origin)
+  const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), shownHere = (o: Op) => documents || !DOCUMENTS.has(o.name), shape = (o: Op): Tool => (documents ? toolFor(o) : unnamed(toolFor(o))), full = [...listed.values()].filter(shownHere).map(shape), extra = helpers(origin)
   /** The same for every person and organization, so that a client may keep it. Answers are described in openapi.json: no model was seen to get output schemas. */
   const short: Tool[] = [...EVERYDAY.flatMap((n) => {
     const op = listed.get(n); if (!op || !shownHere(op)) return []
@@ -127,8 +131,8 @@ export function toolbox(given: readonly Op[], origin: string, /** env.keepDocume
   const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && !o.byYes && o.page?.({}) !== undefined
   /** Where the Companion is not what it takes, or only for a part of it: named among the rest, because running it says the same. */
   const instead: Record<string, string> = { ...Object.fromEntries([...SESSIONS].map((n) => [n, tell(oneOrg({ appOrigin: origin }))!])), set_org_controls: `The person switches automatic lookup on or off for their own agents at ${manageUrl({ appOrigin: origin })} . To stop it, stop_automatic_lookup does the same. An owner allows or stops automatic lookup for the members at ${manageUrl({ appOrigin: origin })} . For the other switches: ${WHERE}` }
-  const filling = listed.get(PREPARED_STEP), filler = filling && { name: PREPARED_STEP, run_with: 'run_change_tool', input_schema: plain(toolFor(filling).inputSchema) }
-  const show = (op: Op) => (Object.hasOwn(instead, op.name) ? { name: op.name, title: englishTitle(op), where: instead[op.name] } : byPerson(op) ? { name: op.name, title: englishTitle(op), ...(canFillIn(op.name) ? { fill_in_with: filler } : {}), where: ((url: string) => insteadOf(op.name, url))(doUrl({ appOrigin: origin }, op.page!({}))).en } : elsewhere(op) ? { name: op.name, title: englishTitle(op), where: WHERE } : { name: op.name, run_with: runWith(op), description: toolFor(op).description, input_schema: toolFor(op).inputSchema })
+  const filling = listed.get(PREPARED_STEP), filler = filling && { name: PREPARED_STEP, run_with: 'run_change_tool', input_schema: plain(shape(filling).inputSchema) }
+  const show = (op: Op) => (Object.hasOwn(instead, op.name) ? { name: op.name, title: englishTitle(op), where: instead[op.name] } : byPerson(op) ? { name: op.name, title: englishTitle(op), ...(canFillIn(op.name) ? { fill_in_with: filler } : {}), where: ((url: string) => insteadOf(op.name, url))(doUrl({ appOrigin: origin }, op.page!({}))).en } : elsewhere(op) ? { name: op.name, title: englishTitle(op), where: WHERE } : { name: op.name, run_with: runWith(op), description: toolFor(op).description, input_schema: shape(op).inputSchema })
 
   const check = (name: string, args: Record<string, unknown>): void => {
     const problems = validate(extra.find((t) => t.name === name)!.inputSchema as Record<string, unknown>, args)

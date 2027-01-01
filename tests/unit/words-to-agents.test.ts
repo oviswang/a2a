@@ -32,13 +32,13 @@ test('an offer to keep something has two reasons, comes once, and never after a 
 })
 
 test('whole tables and long texts are named only while the switch for them is on, and both states keep within the limits of a client', () => {
-  const NAMES = /keep_document|whole tables?|long texts?|tables and/i
+  const NAMES = /keep_document|erase_document|the kept one, such as|whole tables?|long texts?|tables and/i
   for (const [name, [was]] of Object.entries(IN_PLACE)) assert.equal(allOps.find((o) => o.name === name)!.description.split(was).length, 2, `${name} says ${was}`)
   for (const [documents, says] of [[false, INSTRUCTIONS], [true, WITH_DOCUMENTS]] as const) {
     const box = toolbox(allOps, 'https://api.example.test', documents), list = box.list('short', true)
     for (const [kind, text] of Object.entries(says)) { assert.ok(text.length <= 1500, `${kind}: ${text.length}`); assert.ok(text.split('\n')[0]!.length <= 245); assert.equal(NAMES.test(text), documents && kind !== 'none', kind) }
     for (const t of list) assert.ok(t.description!.length <= 1000, `${t.name}: ${t.description!.length}`)
-    assert.ok(JSON.stringify(list).length < 32_000); assert.equal(NAMES.test(JSON.stringify([list, box.full, box.find({})])), documents)
+    assert.ok(JSON.stringify(list).length < 32_000); assert.equal(NAMES.test(JSON.stringify([list, box.full, box.find({}), box.find({ query: 'prepare_step' }), box.find({ query: 'remove_member' })])), documents)
     for (const n of ['get_capability', 'check_workflow', 'record_checkpoint']) { assert.ok(!list.some((t) => t.name === n)); const [m] = (box.find({ query: n }) as any).matches; assert.equal(m.name, n); assert.match(m.run_with, /^run_(read|change)_tool$/) }
   }
 })
