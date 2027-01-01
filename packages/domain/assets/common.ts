@@ -129,5 +129,7 @@ export function shortened(s: string, most = 120): string { const signs = [...s];
 
 /** A whole table or long text that colleagues share. What stands in it is in asset_texts, and only keep_document writes one. */
 export const isDocument = (v: { details?: Obj | null | undefined } | Row): boolean => !!(v['details'] as Obj | null | undefined)?.['document']
+/** SQL: the same, by its details as `d`. Such an entry has a list of its own (documentsFor in documents.ts), so it takes the place of no card and no title. */
+export const DOCUMENT = `coalesce(d.details ? 'document',false)`
 /** Nobody takes one for an ordinary fact: its rows are changed where they stand. Nor does anybody hand in a fact that calls itself one. */
 export const refuseDocument = (ctx: Ctx, v: { details?: Obj | null | undefined } | Row | undefined): void => { if (v && isDocument(v)) ctx.env.keepDocuments ? fail('INVALID', '这是大家共用的整张表或长文，要一行一行地改，不能这样修改。什么都没有保存。', { rule: 'is_document', use: 'keep_document' }) : fail('INVALID', '这一份不能这样修改。什么都没有保存。') }

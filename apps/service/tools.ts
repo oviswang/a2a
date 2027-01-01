@@ -68,7 +68,7 @@ const helper = (name: string, title: string, reads: boolean, description: string
 /** Neither listed nor found while KEEP_DOCUMENTS is off. Called by name all the same, it says that it is off. */
 const DOCUMENTS = 'keep_document'
 /** Nor does what an answer may hold speak of them then. */
-const unnamed = (t: Tool): Tool => { const data = t.outputSchema?.properties?.['data'] as { properties?: Record<string, unknown> } | undefined; if (!data?.properties?.['document']) return t; const { document: _, ...properties } = data.properties; return { ...t, outputSchema: { ...t.outputSchema!, properties: { ...t.outputSchema!.properties, data: { ...data, properties } } } } }
+const unnamed = (t: Tool): Tool => { const data = t.outputSchema?.properties?.['data'] as { properties?: Record<string, unknown> } | undefined; if (!data?.properties || !['document', 'documents'].some((k) => k in data.properties!)) return t; const { document: _, documents: __, more_documents: ___, ...properties } = data.properties; return { ...t, outputSchema: { ...t.outputSchema!, properties: { ...t.outputSchema!.properties, data: { ...data, properties } } } } }
 /** Not said while ORG_LEARNING is off, because find_tools does not lead there then. */
 const QUESTION = 'a question to leave for the maintainers, '
 /** Not said unless PLATFORM_FEEDBACK is on, for the same reason. */

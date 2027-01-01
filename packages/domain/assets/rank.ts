@@ -203,6 +203,9 @@ export function shared(a: string, b: string): number {
 /** SQL: the numbers, from 0, of the terms that stand in `body`. Letters only count where a word begins; elsewhere nobody writes where that is. */
 export const FOUND = (body: string, texts: string, words: string): string => `ARRAY(SELECT (n-1)::int FROM unnest(${texts}::text[],${words}::bool[]) WITH ORDINALITY AS q(t,word,n)
   WHERE strpos(${body},t)>0 AND (NOT word OR strpos(${body},' '||t)>0 OR ${body} ~ ('(?<![a-z0-9\\u0370-\\u045f])'||replace(t,'.','\\.'))))`
+/** The same of a text that is here, folded. */
+export const foundIn = (body: string, terms: { text: string; word: boolean }[]): number[] => terms.flatMap(({ text, word }, n) =>
+  body.includes(text) && (!word || body.includes(` ${text}`) || new RegExp(`(?<![a-z0-9\\u0370-\\u045f])${text.replaceAll('.', '\\.')}`).test(body)) ? [n] : [])
 
 export interface Hit { /** In the title or the name of the kind of work. */ head: number[]; /** In the search words. */ words?: number[]; body: number[] }
 /** A match in the body alone says less than one in what the method is called. The search words stand between: whoever puts the names of other methods there does not pass them. */
