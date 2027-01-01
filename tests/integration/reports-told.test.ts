@@ -60,7 +60,7 @@ test('a report on a later version opens earlier ones again, and names only those
 
 test('two pieces of evidence that contradict each other: whoever cannot see both is told who can decide, and is sent to no other program', async () => {
   const { w, page } = await studio(); await put(w, 'fact@1', { kind: 'knowledge', keeper: 'ana' }); await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity) VALUES ('studio','i-c','asset','fact',1,'conflict','normal')`)
-  const text = main(await page('ana', '/do/report/i-c')); assert.match(text, /留哪一份，要由两份都能看到的维护人或组织所有者决定/); assert.doesNotMatch(text, /Companion|name="keep"/)
+  const text = main(await page('ana', '/do/report/i-c')); assert.match(text, /留哪一份，只有两份都能看到的人可以决定，组织所有者也一样/); assert.doesNotMatch(text, /Companion|name="keep"/)
   assert.match(main(await page('mei', '/do/people')), /以后由……维护……/)
 })
 

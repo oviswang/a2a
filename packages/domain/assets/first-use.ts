@@ -116,14 +116,12 @@ const goOn = defineOp<{ ref: string; reason: string }, unknown>({
       // Counted anew from here: what was said before the doubt does not prove it now.
       await ctx.tx.run('UPDATE asset_versions SET held_at=NULL, proven_at=NULL, first_use_at=$3, confirmed_by=CASE WHEN confirmed_by IS NULL THEN NULL ELSE $4 END WHERE org_id=app_org() AND asset_id=$1 AND revision=$2', [id, revision, ctx.now, ctx.user.id])
       await settleDoubt(ctx, id, revision)
-      await ctx.audit('version.goes_on', i.ref, { reason: i.reason, ...(i.reason === SEEN_ON_PAGE ? {} : { told: true }) })
+      await ctx.audit('version.goes_on', i.ref, { reason: i.reason, ...(ctx.connection.id ? { told: true } : {}) })
     }
     return { ref: i.ref, status: 'in_use', confirmed: !!v['confirmed_by'], notice: v['confirmed_by'] ? `同事现在又能找到它。同事会看到：${confirmedAs(v['author_id'] === ctx.user.id)}` : '同事现在又能找到它。它仍然标为新方法，要重新验证。' }
   },
 })
-/** What a page gives as the reason, where it asks for none. */
-export const SEEN_ON_PAGE = '本人在页面上看过，认为没有问题。'
-/** Why these versions go on after somebody said that they are wrong, and since when, for whoever said so. Without words where none were written for them. */
+/** Why these versions go on after somebody said that they are wrong, and since when, for whoever said so. Without words where none were written for them: a page asks for none. */
 export const wentOn = async (ctx: Ctx, refs: string[]): Promise<Map<string, { at: Date; why: string | null }>> => new Map((refs.length ? await ctx.tx.rows(`SELECT DISTINCT ON (l.object_ref) l.object_ref AS ref, l.at, CASE WHEN l.detail->>'told'='true' THEN l.detail->>'reason' END AS why FROM audit_log l JOIN asset_versions v ON v.org_id=l.org_id AND v.asset_id||'@'||v.revision=l.object_ref AND v.status='verified' AND v.held_at IS NULL
   WHERE l.org_id=app_org() AND l.action='version.goes_on' AND l.object_ref=ANY($1) ORDER BY l.object_ref, l.at DESC`, [refs]) : []).map((r) => [r['ref'] as string, { at: r['at'], why: r['why'] }]))
 /** The report that held it says nothing any more once somebody who may decide has looked at it, or the version has ended. */

@@ -122,7 +122,8 @@ test('a person hears on opening the organization that versions they used are sto
   await mei.confirmed('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })
   const mine = (await zhou.call('my_affected_uses')).uses; assert.deepEqual(mine.map((u: any) => [u.ref, u.state]), [['asset:skill@1', 'suspended']])
   assert.deepEqual((await mei.call('my_affected_uses')).uses, [], 'only the caller\'s own uses')
-  assert.deepEqual((await open(w, 'zhou')).attention, { stopped_uses: 1, proposals: 0, follow_ups: 0, refs: ['asset:skill@1'], message: '你用过的 1 个版本现在不能继续使用。' })
+  const told = { stopped_uses: 1, proposals: 0, follow_ups: 0, refs: ['asset:skill@1'], message: '你用过的 1 个版本现在不能继续使用。' }, { stopped, ...first } = (await open(w, 'zhou')).attention
+  assert.deepEqual(first, told); assert.deepEqual(stopped.map((x: any) => [x.ref, x.own_uses]), [['asset:skill@1', 1]], 'by its name, the first time'); assert.deepEqual((await open(w, 'zhou')).attention, told)
   // A proposal waits for whoever has to decide on it, not for its author or for other members.
   const { submission_id } = await submit(lin, share('skill', { title: '待审技能' }))
   const news = (await open(w, 'mei')).attention; assert.deepEqual([news.proposals, news.refs], [1, [submission_id]]); assert.doesNotMatch(JSON.stringify(news), /待审技能|lin/)
