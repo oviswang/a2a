@@ -8,8 +8,8 @@ const MAX_ROWS = 1000, MAX_CELL = 200, MAX_LISTED = 50
 export interface RowError extends Problem { row: number }
 export interface Preview { events: BusinessEvent[]; counts: { rows: number; ready: number; duplicate: number; unmapped_project: number; errors: number }; errors: RowError[] }
 
-/** RFC 4180 cells. Null when the quoting is broken. */
-export function parseCsv(text: string): string[][] | null {
+/** RFC 4180 cells, also with another sign between them, such as a tab. Null when the quoting is broken. */
+export function parseCsv(text: string, between = ','): string[][] | null {
   const rows: string[][] = []
   let row: string[] = [], cell = '', quoted = false, closed = false
   const endRow = () => { row.push(cell); if (row.length > 1 || row[0] !== '') rows.push(row); row = []; cell = ''; closed = false }
@@ -18,7 +18,7 @@ export function parseCsv(text: string): string[][] | null {
     if (quoted) {
       if (c !== '"') cell += c
       else if (text[i + 1] === '"') { cell += c; i++ } else { quoted = false; closed = true }
-    } else if (c === ',') { row.push(cell); cell = ''; closed = false }
+    } else if (c === between) { row.push(cell); cell = ''; closed = false }
     else if (c === '\n') endRow()
     else if (c === '\r' && text[i + 1] === '\n') continue
     else if (c === '"' && cell === '' && !closed) quoted = true
