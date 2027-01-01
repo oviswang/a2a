@@ -95,7 +95,7 @@ test('names of work with one stopped version never cost what is said of another 
   for (const [cards, stops, whole] of [[2, 2, true], [3, 1, false]] as const) {
     const h = await house(), { lin, amy, w } = h, stop: string[] = [], p = price('caption', '字幕放在画面下方三分之一处，留出商标的位置', { title: '字幕位置' })
     for (let n = 0; n < stops; n++) { stop.push((await lin.yes('prepare_share', way('poster', `海报怎么排${n}`, `贴左边${n}`)))['ref']); w.advance(1) }
-    const { ref: caption } = await amy.yes('prepare_share', p); w.advance(1); for (const t of ['字号怎么定', '颜色怎么选', '留白怎么留'].slice(0, cards)) { await lin.yes('prepare_share', way('poster', t, '先看一遍原稿，再按店里的尺寸定下来')); w.advance(1) }
+    const { ref: caption } = await amy.yes('prepare_share', p); w.advance(1); for (const t of ['字号怎么定', '颜色怎么选', '留白怎么留'].slice(0, cards).map((x) => (whole ? x : `${x}，店里的大海报、手机上的小图和门口的灯箱分别怎么做，谁来看最后一遍，改了以后旧的那些怎么处理`))) { await lin.yes('prepare_share', way('poster', t, '先看一遍原稿，再按店里的尺寸定下来')); w.advance(1) }
     for (const [who, names] of [[h.zhou, LONG], [h.yang, SHORT]] as const) { for (const ref of stop) for (const n of names) await made(h, who, ref, n); await made(h, who, caption, '第三集') }
     for (const ref of stop) { await lin.yes('suspend_version', { ref, reason: 'wrong_content', why: '左边会被裁掉，门店里看不到价格' }); w.advance(1) }
     await amy.yes('prepare_share', then(p, caption, '字幕放在画面上方三分之一处，不要压住商标', '下方会被按钮挡住，客户看不见')); w.advance(1)

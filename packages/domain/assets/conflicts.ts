@@ -13,7 +13,6 @@ import { askOrGoOn, digestNow, holdYes, marked, noteYes, onlyOnPage, SAID, shown
 import { fromWhen, holdsToday, inForce, LAST_STOP, lostAgainst, noteStop, startsOn, TAKE_BACK } from './stop.ts'
 import { HELD, settleDoubt } from './first-use.ts'
 import { PAST_WORDS } from './stop-words.ts'
-import { confirmedAs } from './confirmed.ts'
 import { mayStart, startAccepted } from './start.ts'
 import { contradicting, covers, pairsOver, REPLACED, type Fact } from './facts.ts'
 
@@ -114,7 +113,7 @@ async function look(ctx: Ctx, i: Choice): Promise<Before & { ends: string[] } | 
   const ends = [other.ref, ...othersOf(also, keep.ref)], ended = against['status'] === 'suspended', still = await stillAgainst(ctx, keep.ref, ends), far = v.access.can_read && against.access.can_read ? narrower(factOf(ctx, v), factOf(ctx, against)) : {}
   const side = (s: Side, versions: string[], more: Record<string, Json> = {}) => ({ 版本: versions.length > 1 ? versions : s.ref, 标题: s.title, ...(s.says ? { 内容: s.says } : {}), ...more }), digests = [v['digest'], against['digest']], told = inBrief(i.reason)
   return { ends, bound: [[...i.issue_ids].sort(), ends, digests, v['status'], !!i.approval_first, i.reason ?? null], preview: {
-    留下: side(keep, [keep.ref], far.stays), [ended ? '已经停用的' : '同时停用']: side(other, ends, far.ends), ...(far.less ? { 提醒: far.less } : {}), ...(i.reason ? { 告诉同事: told, ...(told?.endsWith('…') ? { 全部理由: i.reason } : {}) } : {}), 什么时候能用: v['held_at'] ? `${still ? STILL : ''}${HELD}` : still ? `${STILL}${i.approval_first ? TO_CHECK : ''}` : waits ? TO_CHECK : fromWhen(startsOn(ctx, v['kind'], v['payload']), !!await holdsToday(ctx, v)), ...(ended ? {} : { 以前的工作: PAST_WORDS.look_again }), ...(starts ? { 同事会看到: confirmedAs(v['author_id'] === ctx.user.id) } : {}),
+    留下: side(keep, [keep.ref], far.stays), [ended ? '已经停用的' : '同时停用']: side(other, ends, far.ends), ...(far.less ? { 提醒: far.less } : {}), ...(i.reason ? { 告诉同事: told, ...(told?.endsWith('…') ? { 全部理由: i.reason } : {}) } : {}), 什么时候能用: v['held_at'] ? `${still ? STILL : ''}${HELD}` : still ? `${STILL}${i.approval_first ? TO_CHECK : ''}` : waits ? TO_CHECK : fromWhen(startsOn(ctx, v['kind'], v['payload']), !!await holdsToday(ctx, v)), ...(ended ? {} : { 以前的工作: PAST_WORDS.look_again }),
   } as Record<string, Json> }
 }
 /** For an agent that lists what waits: each side this person may keep, with what its yes would be for. */
@@ -162,12 +161,12 @@ const resolve = defineOp<Choice, unknown>({
       suspended = x.ends
     }
     await endAgainst(ctx, suspended, i.reason)
-    const own = (await assetVersion(ctx, keep.id, keep.revision, 'can_see'))['author_id'] === ctx.user.id, started = i.approval_first ? undefined : await startAccepted(ctx, keep.id, keep.revision, inChat); if (started) await settleBefore(ctx, keep.id)
+    const started = i.approval_first ? undefined : await startAccepted(ctx, keep.id, keep.revision, inChat); if (started) await settleBefore(ctx, keep.id)
     const back = inChat ? await lostAgainst(ctx, i.keep_ref) : null
     if (inChat) await noteYes(ctx, 'settled', i.keep_ref, suspended)
     await ctx.audit('conflict.resolved', i.keep_ref, { issues: i.issue_ids })
     const standard = await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=$1 AND kind='judgment' AND asset_id||'@'||revision=ANY($2) LIMIT 1`, [ctx.org.id, suspended])
-    return { kept: i.keep_ref, suspended, usable: (await assetVersion(ctx, keep.id, keep.revision, 'can_see')).access.usable, ...(standard || started ? { notice: [...(started ? [(await inForce(ctx, i.keep_ref, confirmedAs(own))).notice] : []), ...(standard ? ['已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。'] : [])].join('') } : {}), ...(inChat ? { next: back ? TAKE_BACK(back) : UNDO } : {}) }
+    return { kept: i.keep_ref, suspended, usable: (await assetVersion(ctx, keep.id, keep.revision, 'can_see')).access.usable, ...(standard || started ? { notice: [...(started ? [(await inForce(ctx, i.keep_ref)).notice] : []), ...(standard ? ['已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。'] : [])].join('') } : {}), ...(inChat ? { next: back ? TAKE_BACK(back) : UNDO } : {}) }
   },
 })
 /** Both sides of the open contradiction that this issue is about, for the page where it is decided. `mine`: this person may keep it, which nobody can once it was stopped or a later version has done away with what it said. `starts`: it is not in force yet, and the same press puts it there. Undefined: it is over, or they cannot read both and so cannot decide. */

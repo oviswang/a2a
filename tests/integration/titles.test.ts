@@ -176,11 +176,11 @@ test('a dispute is told under a broad name as well, and one over a rule for any 
 
 test('a default for other work changes no list, wherever it points', async () => {
   const w = await world(), s = await someone(w); await house(w, 60); await file(w, [{ id: 'pin', title: 'Pin it', kinds: ['pin_check'] }])
-  const all = async (more: Obj = {}) => [await ask(s, 'nobody_uses_it', more), await ask(s, 'pin_check', more), await ask(s, HOUSE, more)].map((x) => JSON.stringify(x)), was = await all(); assert.ok(was[0]!.includes('pin@1 Pin it'))
+  await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,client,confidence,fingerprint,reported_by) VALUES ('studio','env-1','p','m','c','reported','f1','user_mei')`)
+  const all = async (more: Obj = {}) => [await ask(s, 'nobody_uses_it', more), await ask(s, 'pin_check', more), await ask(s, HOUSE, more)].map((x) => JSON.stringify(x)), was = await all({ env_id: 'env-1' }); assert.ok(was[0]!.includes('pin@1 Pin it'))
   await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) SELECT org_id,asset_id,2,kind,title,author_id,author_alias,'restricted',rights,license_id,payload,'d2',applicability,status,verified_at FROM asset_versions WHERE asset_id='pin'`)
   await w.sql(`INSERT INTO capabilities VALUES ('studio','hidden','user_mei')`); await w.sql(`INSERT INTO capability_versions(org_id,capability_id,revision,title,scope,author_id,status) VALUES ('studio','hidden',1,'c','s','user_mei','verified')`)
   await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','l1','capability','hidden',1,'asset','pin',2,'depends_on','required','t','user_mei')`)
-  await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,client,confidence,fingerprint,reported_by) VALUES ('studio','env-1','p','m','c','reported','f1','user_mei')`)
   await w.sql(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,status,updated_by) VALUES ('studio','hidden','quite_other_work','env-1',1,'active','user_mei')`)
   assert.deepEqual(await all({ env_id: 'env-1' }), was)
 })

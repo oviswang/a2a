@@ -90,12 +90,12 @@ test('ten kinds of work with seven methods each: with what is known of the work 
   assert.ok(of('another name for the work').every((x) => x.then.title)); assert.ok(seen.filter((x) => x.group !== 'no method for it').every((x) => x.whole)); assert.ok(of('no method for it').every((x) => !x.card && !x.then.card && !x.whole))
 })
 
-test('get_version says once that what a version settles is settled, and never of one that is new, stopped or waiting', async () => {
+test('get_version says once that what a version settles is settled, of one that is new to use it, and nothing of one that is stopped or waiting', async () => {
   const w = await world({ useFirst: true }), s = await someone(w), read = (ref: string, who = s): Promise<Obj> => who.call('get_version', { ref }); await put(w, 'fee@1', { kind: 'knowledge' })
   const r = await read('fee@1'); assert.equal(r['maintainer'], 'mei'); assert.match(r['settled'], /without asking again[^]*leaves open[^]*exception[^]*maintainer/); assert.ok(r['settled'].length <= 200, String(r['settled'].length)); assert.equal((await read('skill@1'))['settled'], r['settled'], 'the same for all')
   await put(w, 'old@1', { status: 'suspended' }); const mei = await w.session('mei', 'codex', 'studio'); assert.equal('settled' in await read('old@1', mei), false); await put(w, 'wait@1', { status: 'candidate' }); assert.equal('settled' in await read('wait@1', mei), false)
   const lin = await w.connect('lin', 'codex', { singleOrg: 'studio' }), fresh = await submit(lin, share('skill', { export_allowed: false, origin: undefined }))
-  const n = await read(fresh.ref); assert.equal(n['evidence_level'], 'new_unproven'); assert.equal('settled' in n, false, 'only a hint')
+  const n = await read(fresh.ref); assert.equal(n['evidence_level'], 'new_unproven'); assert.match(n['settled'], /^Use it now, within its limits\./, 'used at once')
 })
 
 /** A capability that holds one method, and what is on record of it: chosen by the organization for this work, or verified in an environment. */

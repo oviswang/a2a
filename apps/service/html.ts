@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import { markHidden } from '#contracts/content-checks.mjs'
 import { AUDIENCES } from '#contracts/kinds.ts'
+import { APART } from '#core/execute.ts'
 import { COMPANION_SETUP, joinPage } from '#core/util.ts'
 import { LATER } from '#domain/assets/common.ts'
 import { LABELS as SHORT } from './messages.ts'
@@ -171,6 +172,7 @@ const muted = (s: string | Html): Html => html`<span class="muted">${s}</span>`
 /** The same preview without its one repetition: for new content every difference is an addition that is listed in full anyway. */
 export function forPage(action: string, preview: Record<string, unknown> | null, lang: Tag = 'zh'): unknown {
   if (!preview) return preview
+  if (APART in preview) { const { [APART]: _, ...rest } = preview; preview = rest }      // for the agent, and all of it is in the rest
   // What the service filled in stands with its value, so that nobody has to look for it.
   if (action === 'commit_share' && Array.isArray(preview['filled_in'])) preview = { ...preview, filled_in: Object.fromEntries((preview['filled_in'] as string[]).map((f) => f.split('.')).map((path) => [path.at(-1)!, path.reduce((o: any, k) => o?.[k], preview)])) }
   if ('replaces' in preview && ['commit_share', 'leave_question'].includes(action)) { const { replaces: _, ...rest } = preview; preview = rest }      // said in words above it, see pages/confirm.ts

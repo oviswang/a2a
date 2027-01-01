@@ -3,8 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { allOps } from '#domain/registry.ts'
 import { skillMd } from '#domain/assets/skill-md.ts'
-import { INSTRUCTIONS } from '#service/mcp.ts'
-import { toolbox } from '#service/tools.ts'
+import { INSTRUCTIONS, WITH_DOCUMENTS } from '#service/mcp.ts'
+import { toolbox, WITH_DOCUMENTS as IN_PLACE } from '#service/tools.ts'
 // @ts-expect-error The Companion is plain JavaScript without types.
 import { INSTRUCTIONS as COMPANION } from '../../packages/companion-core/src/bridge.mjs'
 
@@ -19,16 +19,28 @@ test('the texts say where our own words stand in an answer, and which language t
 test('an offer to keep something has two reasons, comes once, and never after a no; private or passing things are not offered, and with lookup off nothing is', () => {
   for (const text of [INSTRUCTIONS.auto, COMPANION.auto]) {
     const [rule, stop] = ['3', '4'].map((n) => new RegExp(`^${n}\\. .*$`, 'm').exec(text)![0]) as [string, string]
-    assert.match(rule, /After a correction by the person that colleagues need too, or proven steps reused on purpose, offer once at the end to keep what it adds to the method you used, or a new one, for the organization/); assert.match(rule, /Only after a yes call prepare_share/); assert.match(rule, /After a no, never again without a new fact\./)
-    assert.match(stop, /"Private" or "Not this time": call nothing for this work\./)
+    assert.match(rule, /At the end offer once to keep what colleagues need too: a correction by the person, or proven steps reused on purpose\./); assert.match(rule, text === COMPANION.auto ? /Only after a yes call prepare_share/ : /Show the exact text, say they see it at once, ask once\. That yes is enough for prepare_share\./); assert.match(rule, /After a no, never again\./)
+    assert.match(stop, /"Not this time": call nothing for this work\./)
   }
   const { description } = allOps.find((o) => o.name === 'prepare_share')!; assert.ok(description.length <= 1000)
-  assert.match(description, /after a correction colleagues need too or proven steps reused on purpose; never a one-time exception, one customer’s wish, somebody’s promise or anything private\./)
+  assert.match(description, /after a correction colleagues need too or proven steps reused on purpose; never a one-time exception, one customer’s wish, somebody’s promise, pay or anything private, nor what the method you used says already\./)
   for (const text of [INSTRUCTIONS.ask, INSTRUCTIONS.none, COMPANION.ask, COMPANION.updated]) assert.doesNotMatch(text, /\boffer\b/)
   // What is there already is found by the agent, before the person is asked anything.
-  assert.match(description, /Never offer what the method you used says already; what adds to it is a change of it: asset_id, latest base_revision/)
+  assert.match(description, /What adds to that is a change of it: asset_id, latest base_revision/)
   // Neither says that the service hears or keeps anything by itself: the agent does the work, and the person decides.
   for (const text of [...Object.values(INSTRUCTIONS), ...Object.values(COMPANION) as string[], description]) assert.doesNotMatch(text, /automatically (?:keeps?|saves?|stores?|learns?)|listens?|remembers?|watches/i)
+})
+
+test('whole tables and long texts are named only while the switch for them is on, and both states keep within the limits of a client', () => {
+  const NAMES = /keep_document|whole tables?|long texts?|tables and/i
+  for (const [name, [was]] of Object.entries(IN_PLACE)) assert.equal(allOps.find((o) => o.name === name)!.description.split(was).length, 2, `${name} says ${was}`)
+  for (const [documents, says] of [[false, INSTRUCTIONS], [true, WITH_DOCUMENTS]] as const) {
+    const box = toolbox(allOps, 'https://api.example.test', documents), list = box.list('short', true)
+    for (const [kind, text] of Object.entries(says)) { assert.ok(text.length <= 1500, `${kind}: ${text.length}`); assert.ok(text.split('\n')[0]!.length <= 245); assert.equal(NAMES.test(text), documents && kind !== 'none', kind) }
+    for (const t of list) assert.ok(t.description!.length <= 1000, `${t.name}: ${t.description!.length}`)
+    assert.ok(JSON.stringify(list).length < 32_000); assert.equal(NAMES.test(JSON.stringify([list, box.full, box.find({})])), documents)
+    for (const n of ['get_capability', 'check_workflow', 'record_checkpoint']) { assert.ok(!list.some((t) => t.name === n)); const [m] = (box.find({ query: n }) as any).matches; assert.equal(m.name, n); assert.match(m.run_with, /^run_(read|change)_tool$/) }
+  }
 })
 
 test('short is not cryptic: a category is shown as an example, and with the Companion every state says how the organization is chosen', () => {

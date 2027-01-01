@@ -39,10 +39,10 @@ const MET = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`point:${n}`, 'pass']
 
 test('one SKILL.md, two people, no Companion: from an empty organization to an approved method', async () => {
   const { w, org, eve, bo, kim, license } = await fresh()
-  // Everything that is missing comes with the first answer, with what was left out; only the license and the first template revision are filled in.
+  // Everything that is missing comes with the first answer, with what was left out; only the license, the first template revision and that it is for the whole organization are filled in.
   const first = (await rejects(eve.agent.call('prepare_share', { skill_md: MD }), 'INVALID')).details as any, names = first.missing.map((m: any) => m.field)
-  for (const f of ['audience', 'payload.inputs', 'payload.outputs', 'details.input_schema', 'details.output_schema', 'applicability.task_kinds', 'applicability.languages', 'applicability.markets']) assert.ok(names.some((n: string) => n === f || f.startsWith(`${n}.`)), `${f} in ${names}`)
-  assert.ok(!names.includes('license_id') && !names.includes('details.template_rev') && !names.includes('payload.steps') && !names.includes('title')); assert.ok(first.fields.details.goal)
+  for (const f of ['payload.inputs', 'payload.outputs', 'details.input_schema', 'details.output_schema', 'applicability.task_kinds', 'applicability.languages', 'applicability.markets']) assert.ok(names.some((n: string) => n === f || f.startsWith(`${n}.`)), `${f} in ${names}`)
+  assert.ok(!names.includes('audience') && !names.includes('license_id') && !names.includes('details.template_rev') && !names.includes('payload.steps') && !names.includes('title')); assert.ok(first.fields.details.goal)
   assert.deepEqual(first.dropped.map((d: any) => d.name).sort(), ['allowed-tools', 'metadata', 'references/format.md', '第 11 行的 bash 代码块'].sort())
   assert.equal((await w.sql('SELECT count(*)::int AS n FROM confirmations WHERE org_id=$1', [org]))[0]!['n'], 0, 'nothing is asked of the person before it is complete')
   const asked = await eve.agent.call('prepare_share', { skill_md: MD, ...REST }); assert.equal(asked.ready_for_review, true); assert.deepEqual(asked.preview.filled_in, ['details.template_rev', 'license_id']); assert.equal(asked.dropped.length, 4)
@@ -66,7 +66,7 @@ test('one SKILL.md, two people, no Companion: from an empty organization to an a
 
 test('a share that lacks something names all of it at once, with the licenses to choose from, and guesses nothing', async () => {
   const { w, org, eve, license } = await fresh(), none = (await rejects(eve.agent.call('prepare_share', {}), 'INVALID')).details as any
-  assert.deepEqual(none.missing.map((m: any) => m.field), ['kind', 'title', 'payload', 'audience']); assert.equal(none.licenses, undefined, 'there is only one, so there is nothing to choose')
+  assert.deepEqual(none.missing.map((m: any) => m.field), ['kind', 'title', 'payload']); assert.equal(none.licenses, undefined, 'there is only one, so there is nothing to choose')
   await eve.agent.confirmed('manage_license', { action: 'create', license_id: 'second', label: '第二份', purposes: ['internal_production'], can_read: true })
   const two = (await rejects(eve.agent.call('prepare_share', { kind: 'skill', title: '一个方法', audience: 'org', payload: { steps: '先做这个，再做那个' } }), 'INVALID')).details as any
   assert.deepEqual(two.licenses.map((l: any) => l.license_id).sort(), [license, 'second'].sort()); for (const f of ['license_id', 'payload.inputs', 'payload.outputs', 'details.input_schema']) assert.ok(two.missing.some((m: any) => m.field === f), f)

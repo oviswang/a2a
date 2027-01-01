@@ -1,7 +1,7 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { digestOf, formatRef, parseRef } from '#core/util.ts'
+import { beijing, digestOf, formatRef, parseRef } from '#core/util.ts'
 import { accessParams, assetVersion, isKeeper, type AssetAccess } from '../access.ts'
 
 export type Obj = Record<string, any>
@@ -36,6 +36,13 @@ export const bodyFor = (ctx: Ctx, v: Version): Obj => (!holdsBack(ctx, v) ? body
 export const contractOf = (v: { payload: Obj; details?: Obj | null }): Obj => {
   const only = (o: Obj | null | undefined, ...keys: string[]) => Object.fromEntries(keys.flatMap((k) => (o?.[k] === undefined ? [] : [[k, o[k]]])))
   return { payload: only(v.payload, 'inputs', 'outputs'), details: only(v.details, 'input_schema', 'output_schema', 'search_words') }
+}
+/** Nothing is put in force, nor handed in for that, once its last day has passed: nobody could use it. `then`: who can write another day. */
+export function refuseOver(ctx: Ctx, kind: string, details: Obj | null | undefined, then: 'ask' | 'return'): void {
+  const until = kind === 'knowledge' && details?.['valid_until']; if (!until || Date.parse(until) > +ctx.now) return
+  const on = beijing(until), missing = [{ field: 'details.valid_until', rule: 'passed' }]
+  if (then === 'return') fail('PRECONDITION', `它写着只到 ${on}，已经过去了，所以什么都没有改。请退回给提交的人，写上新的日期再交一次。`, { missing })
+  fail('PRECONDITION', `它写着只到 ${on}，已经过去了，所以什么都没有改。请问本人，新的到什么时候为止，把他说的日期写进 valid_until，再调用一次。没有期限，就写 null。`, { missing })
 }
 export const refOf = (v: Row): string => formatRef(v['asset_id'], v['revision'])
 

@@ -13,7 +13,6 @@ import { recordLearning } from '#domain/evaluation/learning.ts'
 import { accept } from './accept.ts'
 import { refuseUnsafe } from './checks.ts'
 import { fixedRef, input, REF } from './common.ts'
-import { confirmedAs } from './confirmed.ts'
 import { contradicting } from './facts.ts'
 import { STOPPED_BY } from './stop.ts'
 
@@ -23,8 +22,6 @@ const KINDS_USED_FIRST: ReadonlySet<Kind> = new Set<Kind>(['skill', 'workflow', 
 const speaksAgainst = (p: Asked): boolean => p.kind === 'failure' && (p.content.details['severity'] !== 'normal' || /@[1-9]/.test(JSON.stringify([p.content.payload, p.content.details])))
 /** So many others have to say that it worked. */
 export const PROOF = 2
-export const NEW_METHOD = '新方法，还没有经过验证，只作参考。用完以后，请告诉 A2A 这次合不合用。'
-export const PROVEN = '已验证：至少两位同事用过，都说有效。没有经过逐项检查。'
 export const HELD = '有同事说这个方法不对，现在先不要使用。等作者或维护人看过再说。'
 
 interface Asked { kind: Kind; audience: string; asset_id: string; base_revision: number; reviewer_id: string | null; review_first?: true | 'rule'; stops_base?: { why: string; past_work?: string }; regression_refs?: string[]; content: { applicability?: Row; payload: Record<string, any>; details: Record<string, any> } }
@@ -108,7 +105,7 @@ export async function heard(ctx: Ctx, use: Row, outcome: 'worked' | 'wrong'): Pr
 
 const goOn = defineOp<{ ref: string; reason: string }, unknown>({
   name: 'resume_held_version', title: '让暂停的方法继续使用', scope: 'org', write: true,
-  description: 'Resume a held version. Only when somebody had said that it is wrong, and its author or a maintainer read that and says it is right after all. Then colleagues find it again, as new and not yet proven. A wrong one is corrected with prepare_share instead. Never on your own judgment: reason says, in the person\'s words, what they saw; whoever said that it is wrong reads it.',
+  description: 'Resume a held version. Only when somebody had said that it is wrong, and its author or a maintainer read that and says it is right after all. Then colleagues find it again. A wrong one is corrected with prepare_share instead. Never on your own judgment: reason says, in the person\'s words, what they saw; whoever said that it is wrong reads it.',
   input: input({ ref: REF, reason: { type: 'string', minLength: 1, maxLength: 500 } }, ['ref', 'reason']),
   handler: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see'); refuseUnsafe(ctx, { reason: i.reason })
@@ -123,7 +120,7 @@ const goOn = defineOp<{ ref: string; reason: string }, unknown>({
       await ctx.enqueue('impact.rebuild', `${i.ref}:goes_on:${ctx.requestId}`, {})      // what stood only meanwhile against the one before it is over
       await ctx.audit('version.goes_on', i.ref, { reason: i.reason, ...(ctx.connection.id ? { told: true } : {}) })
     }
-    return { ref: i.ref, status: 'in_use', confirmed: !!v['confirmed_by'], notice: v['confirmed_by'] ? `同事现在又能找到它。同事会看到：${confirmedAs(v['author_id'] === ctx.user.id)}` : '同事现在又能找到它。它仍然标为新方法，要重新验证。' }
+    return { ref: i.ref, status: 'in_use', confirmed: !!v['confirmed_by'], notice: '同事现在又能找到它。' }
   },
 })
 /** Why these versions go on after somebody said that they are wrong, and since when, for whoever said so. Without words where none were written for them: a page asks for none. */

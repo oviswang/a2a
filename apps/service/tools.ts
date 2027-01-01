@@ -43,8 +43,14 @@ export function toolFor(op: Op): Tool {
   }
 }
 
-export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_capability', 'report_use', 'check_workflow', 'record_checkpoint', 'give_feedback', 'prepare_share', 'keep_document', 'commit_share', 'cancel_share',
+export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'report_use', 'give_feedback', 'prepare_share', 'keep_document', 'commit_share', 'cancel_share',
   'list_waiting', 'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup'] as const
+/** What these say besides while whole tables and long texts can be kept, each in the place of what it says otherwise; words-to-agents.test.ts holds that it is found there. */
+export const WITH_DOCUMENTS: Record<string, [was: string, is: string]> = {
+  prepare_share: [' Another kind: call it', ' Whole tables and long texts: keep_document. Another kind: call it'],
+  get_version: ['which method of which organization you use. Before', 'which method of which organization you use. A table or long text comes whole, as it is now: work from it, not from an older file, and it needs no report_use. Before'],
+  suggest_assets: [' omitted names more that fits. With titles, do as its how says. narrow_by too.', ' documents: tables and long texts kept here, the current ones. With titles, do as its how says.'],
+}
 /** Loaded at once by clients that otherwise show the model only names. Only where the agent is meant to look things up by itself. */
 const AT_ONCE: ReadonlySet<string> = new Set(['suggest_assets', 'get_version', 'report_use'])
 /** Not for the helpers. The first belong to sessions of the Companion: any other connection has one organization for good. The last sends a text that the Companion shows the person first. */
@@ -95,10 +101,13 @@ const toA2A = (query: string): 'itself' | 'named' | null => (ITSELF.some((x) => 
 const words = (s: string): Set<string> => new Set((s.toLowerCase().match(/\p{Script=Han}+|[^\P{L}\p{Script=Han}]+/gu) ?? []).flatMap((x) =>
   !/\p{Script=Han}/u.test(x) ? [x.slice(0, 5)] : x.length < 3 ? [x] : Array.from({ length: x.length - 1 }, (_, i) => x.slice(i, i + 2))))
 const BEST = 3
+/** Rarely needed, and named by the answers that lead to them. */
+const LEFT = new Set(['get_capability', 'check_workflow', 'record_checkpoint'])
 /** Asked in their own words what waits for them. That tool is on the list already, but not every client shows its model the whole list, and the best of the others would lead to deciding something at once. */
 const WAITS = /等我(?!们)|(?:需要|要|该)我(?!们)|待办|待处理|待我|\b(?:waits?|waiting)\b.*\b(?:me|my)\b|\bmy (?:inbox|to-?dos?|tasks)\b|\b(?:i|me) (?:have |need )?to (?:decide|do|approve|review)\b/i
 
-export function toolbox(ops: readonly Op[], origin: string, /** env.keepDocuments */ documents = false) {
+export function toolbox(given: readonly Op[], origin: string, /** env.keepDocuments */ documents = false) {
+  const ops = !documents ? given : given.map((o) => { const [was, is] = WITH_DOCUMENTS[o.name] ?? ['', '']; return { ...o, description: o.description.replace(was, () => is) } })
   const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), shownHere = (o: Op) => documents || o.name !== DOCUMENTS, full = [...listed.values()].filter(shownHere).map((o) => (documents ? toolFor(o) : unnamed(toolFor(o)))), extra = helpers(origin)
   /** The same for every person and organization, so that a client may keep it. Answers are described in openapi.json: no model was seen to get output schemas. */
   const short: Tool[] = [...EVERYDAY.flatMap((n) => {
@@ -109,8 +118,9 @@ export function toolbox(ops: readonly Op[], origin: string, /** env.keepDocument
   const atOnce = (tools: Tool[]) => tools.map((t) => (AT_ONCE.has(t.name) ? { ...t, _meta: { ...t._meta, 'anthropic/alwaysLoad': true } } : t)), usual = { short, full }, looking = { short: atOnce(short), full: atOnce(full) }
   // Those with `byYes` run here as well, where the person agreed to that. Where they did not, the refusal brings the address of their page.
   const elsewhere = (o: Op) => !!o.sensitive && !o.byYes || COMPANION_ONLY.has(o.name), runWith = (o: Op) => (o.write ? 'run_change_tool' : 'run_read_tool')
+  // Those that were on the list before are found by their names: their descriptions speak of everything around them.
   // PREPARED_STEP is found by what it fills in, whose answers bring it along, and answering a request by send_reply. Their own words would only stand before those.
-  const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ([PREPARED_STEP, 'answer_request'].includes(op.name) ? { op, verb: words(''), heading: words(''), use: words(''), text: words('') } : [SEND_REPLY, 'ask_colleague'].includes(op.name) ? { op, verb: words(op.name === SEND_REPLY ? '' : 'colleague'), heading: words(ALSO[op.name]!), use: words(''), text: words('') } : { op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)} ${ALSO[op.name] ?? ''}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
+  const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ([PREPARED_STEP, 'answer_request'].includes(op.name) ? { op, verb: words(''), heading: words(''), use: words(''), text: words('') } : [SEND_REPLY, 'ask_colleague'].includes(op.name) ? { op, verb: words(op.name === SEND_REPLY ? '' : 'colleague'), heading: words(ALSO[op.name]!), use: words(''), text: words('') } : LEFT.has(op.name) ? { op, verb: words(op.name.split('_')[0]!), heading: words(`${op.name} ${titleOf(op)} ${ALSO[op.name] ?? ''}`), use: words(''), text: words('') } : { op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)} ${ALSO[op.name] ?? ''}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
   /** The verb of its name counts more, so that inviting comes before the three other things done with an invitation. Rare words count more too, so that "which of my" says little. */
   const weight = (word: string, among: typeof rest) => { const n = among.filter((o) => o.heading.has(word) || o.text.has(word)).length; return n ? Math.log(1 + among.length / n) : 0 }
   const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && !o.byYes && o.page?.({}) !== undefined

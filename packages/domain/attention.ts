@@ -101,6 +101,11 @@ export const aloneHere = async (ctx: Ctx): Promise<string | null> => (await isAl
 
 const MOST_APPROVALS = 10      // looking whether one could be approved asks the database a good deal, and this is asked at every lookup
 const BECAME: Record<string, string> = { accepted: '已接受', returned: '已退回', rejected: '未采纳', approved: '已批准', taken_over: '已由负责人确认', proven: '同事用过，已验证' }
+/**
+ * Good news is no reason to speak beside other work: it stands in their lists and is told when they open the organization, all of it since they opened it last, whatever was said in passing in between.
+ * A connection that is fixed to one organization opens nothing, so there it stands in the lists only (list_submissions). What came back or was turned down is told wherever they are.
+ */
+const GOES_ON: ReadonlySet<string> = new Set(['accepted', 'approved', 'taken_over', 'proven'])
 /** What the check of their own version came to, before anybody approves it. */
 const CHECKED: Record<Heard, (n: number) => string> = { failed: (n) => `${n} 条没有通过检查`, again: (n) => `${n} 条还要再检查`, early: (n) => `${n} 条检查满 ${TELL_AFTER_DAYS} 天还没有做完` }
 
@@ -125,9 +130,9 @@ const someInChat = async (ctx: Ctx, said: number, proposals: string[]): Promise<
   return false
 }
 /** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. Only what they used and must not use any more is named, and a few of their own pieces of work with it, because this may be the only time that they hear of it. `named`: what the same answer names elsewhere. `passing`: said beside other work, so what waits for them alone is not said every day. `urgent`: nothing either unless a version they used was stopped, or a colleague asks something of them alone or answered such a thing. `heard`: what is said once, to be noted when it was. */
-async function attention(ctx: Ctx, { told, unsent, passed, platform, between, returned }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false, named: Set<string> = new Set()) {
+async function attention(ctx: Ctx, { told, unsent, passed, platform, between, returned }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false, named: Set<string> = new Set(), opened?: Date) {
   let stopped = (await stopsToTell(ctx, [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))])).filter((x) => !named.has(x.ref))
-  const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), asked = between ? await requestsHere(ctx) : { received: [], sent: [] }
+  const first = new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), since = told ?? first, good = opened ?? since, asked = between ? await requestsHere(ctx) : { received: [], sent: [] }
   // What the recurring look told is told. So is what was said here. It is only read where there is something it may have told.
   let look: Awaited<ReturnType<typeof toldByLook>> | undefined; if (asked.received.length || asked.sent.length || stopped.length) look = await toldByLook(ctx)
   const heardOf = (key: string, mark: number): boolean => (look?.get(key)?.mark ?? -1) >= mark
@@ -144,7 +149,7 @@ async function attention(ctx: Ctx, { told, unsent, passed, platform, between, re
   const replies = fresh.filter((q) => !(q.status === 'answered' && heardOf(`own_answer:${q.id}`, q.replied_at!.getTime()))), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref)
   const long = waits.checks.filter((x) => x.waited), settle = waits.undecided.filter((x) => x.open).map((x) => x.ref), heard = await unheard(ctx, [...waits.failed, ...waits.own].flatMap((x) => (x.ref && x.told ? [{ ref: x.ref, told: x.told }] : [])))
   // The last thing that happened to each: what its check came to is later than that it was accepted.
-  const news = (await becameSince(ctx, since)).map((r) => ({ id: r['id'] as string, at: r['at'] as Date, became: r['became'] as string, over: ['approved', 'taken_over', 'proven'].includes(r['became']) && r['stopped'], ref: (r['ref'] ?? r['id']) as string })).filter((r) => !r.over && !heard.some((h) => h.ref === r.ref)), ended = news.length + heard.length, longest = Math.max(0, ...long.map((x) => x.waited!))
+  const news = (await becameSince(ctx, good < since ? good : since)).map((r) => ({ id: r['id'] as string, at: r['at'] as Date, became: r['became'] as string, over: ['approved', 'taken_over', 'proven'].includes(r['became']) && r['stopped'], ref: (r['ref'] ?? r['id']) as string })).filter((r) => !r.over && (GOES_ON.has(r.became) ? !passing && r.at > good : r.at > since) && !heard.some((h) => h.ref === r.ref)), ended = news.length + heard.length, longest = Math.max(0, ...long.map((x) => x.waited!))
   const ownerless = await orphans(ctx)
   const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
   const n = { stopped_uses: uses.length, proposals: proposals.length, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
@@ -177,9 +182,11 @@ async function aside<T>(ctx: Ctx, fn: () => Promise<T>): Promise<T | undefined> 
   }
 }
 
+/** When they opened this organization before, by the sessions that are still on record. */
+const openedBefore = async (ctx: Ctx): Promise<Date> => (await ctx.tx.one('SELECT max(created_at) AS at FROM contexts WHERE user_id=$1 AND org_id=app_org() AND created_at<$2', [ctx.user.id, ctx.now]))?.['at'] ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR)
 /** Told in every answer that opens an organization. A lookup soon after does not say it again. */
 export async function newsOnOpening(ctx: Ctx): Promise<{ attention?: News }> {
-  const stopped = await writesStopped(ctx.tx), news = await attention(ctx, await lastTold(ctx))
+  const stopped = await writesStopped(ctx.tx), news = await attention(ctx, await lastTold(ctx), false, false, undefined, ctx.org.trusted ? await openedBefore(ctx) : undefined)
   if (news && !stopped) await aside(ctx, async () => { await take(ctx, true); await noteHeard(ctx, news.heard) })
   return news ? { attention: news.said } : {}
 }

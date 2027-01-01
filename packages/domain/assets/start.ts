@@ -11,9 +11,8 @@ import type { Kind } from '#contracts/kinds.ts'
 import { runsUnasked } from '#contracts/content-checks.mjs'
 import { assetVersion, isKeeper, maintains } from '../access.ts'
 import { lockGraph } from '../capabilities/graph.ts'
-import { confirmedAs } from './confirmed.ts'
-import { keeperConfirms, NEW_METHOD, PROVEN, startUse, usedFirst } from './first-use.ts'
-import { input, REF, bodyFor, refOf, type Obj } from './common.ts'
+import { keeperConfirms, startUse, usedFirst } from './first-use.ts'
+import { input, REF, bodyFor, refOf, refuseOver, type Obj } from './common.ts'
 import { movedOn } from './accept.ts'
 import { endAgainst, onlyAgainst, OVER, replacedAmong, takesPlaceOf, type Against } from './conflicts.ts'
 import { otherwise, standsNow } from './find.ts'
@@ -66,6 +65,7 @@ interface Look extends Before { /** The proposal, if it is one. */ s?: Row; conf
 async function look(ctx: Ctx, what: What, lock = false): Promise<Look | null> {
   const x = 'submission' in what ? await proposed(ctx, what.submission, lock) : await accepted(ctx, what.id, what.revision, lock); if (!x) return null
   const s = 's' in x ? x.s : undefined, against = 'against' in x ? x.against : undefined, v = 'v' in x ? x.v : undefined, { confirmed } = x, kind = (s ?? v!)['kind'] as Kind, c = s ? s['content'] : v!, own = (s ? s['submitter_id'] : v!['author_id']) === ctx.user.id
+  refuseOver(ctx, kind, c.details, 'return')
   const newest = s?.['base_revision'] ? await assetVersion(ctx, s['asset_id'], s['base_revision'], 'can_see') : undefined, old = newest && await holdsNow(ctx, newest), holds = old?.['status'] === 'verified', on = startsOn(ctx, kind, c.payload)
   // Where the newest is only planned, people go by the one before it until that day, and by none if there is none. The plan is what this takes the place of, and nobody has worked by it.
   const planned = old && holds ? startsOn(ctx, old['kind'], old['payload']) : null, today = planned ? await holdsToday(ctx, old!) : old, inUse = planned ? !!today : holds
@@ -79,7 +79,7 @@ async function look(ctx: Ctx, what: What, lock = false): Promise<Look | null> {
     preview: {
       ...(beside ? { 现在用的: beside.now } : {}), ...(today ? { 现在用的: { ...shownAs(kind, before!, refOf(today)), ...(holds ? {} : { 说明: '已经停用' }) } } : {}), ...(planned ? { 原来打算换成: shownAs(kind, read(old!), refOf(old!)), 原来打算从哪天起: planned } : {}), [old ? '换成' : '要用起来的']: before ? shown : { ...shown, payload: c.payload, details: c.details, applicability: c.applicability }, ...(more.length ? { 差异: more } : {}), ...(license ? { 许可: license } : {}),
       谁提出的: own ? '本人自己' : '一位同事，名字在决定以后才显示', ...(words ? { '对方说旧的哪里不对（原话）': words } : {}), ...(beside ? { 说明: beside.note, ...(beside.less ? { 提醒: beside.less } : {}) } : {}), 什么时候能用: fromWhen(on, inUse), ...(stops || beside ? { 同时停用: stops?.ref ?? beside!.stops } : {}), ...(beside ? { 以前的工作: beside.past } : {}),
-      ...(why ? { 以前的工作: planned ? PAST_WORDS.not_affected : stops ? why.past_work === 'not_affected' ? FINE_THEY_SAY : PAST_WORDS[pastOf('wrong_content', why.past_work)!] : '旧的没有停用，所以不会请同事回头看以前的工作。' } : {}), 同事会看到: confirmed ? confirmedAs(own) : NEW_METHOD,
+      ...(why ? { 以前的工作: planned ? PAST_WORDS.not_affected : stops ? why.past_work === 'not_affected' ? FINE_THEY_SAY : PAST_WORDS[pastOf('wrong_content', why.past_work)!] : '旧的没有停用，所以不会请同事回头看以前的工作。' } : {}),
     } as Record<string, Json> }
 }
 /** Why the old one is wrong, in the words of whoever sent the change: a sentence, or the example that they gave, what they expect of the new one and when to go back. */
@@ -116,15 +116,14 @@ export async function startInChat(ctx: Ctx, submission: string): Promise<{ input
 
 export interface IfNo { run: string; input: Record<string, string | number> }
 interface Start extends Said { ref?: string; submission_id?: string }
-const IN_USE = '同事现在就能用。它标为新方法，还没有经过验证。'
 /** Where somebody put it in force before, perhaps the same person: what holds of it now, for whoever could have done that. Undefined: it still waits, or it is not for them. */
 async function already(ctx: Ctx, i: Start): Promise<Obj | undefined> {
   const s = i.submission_id ? await ctx.tx.one(`SELECT asset_id||'@'||result_revision AS ref FROM submissions WHERE org_id=app_org() AND submission_id=$1 AND status='accepted' AND (submitter_id=$2 OR $3)`, [i.submission_id, ctx.user.id, isKeeper(ctx)]) : undefined, ref = s?.['ref'] as string | undefined ?? i.ref, at = ref ? parseRef(ref) : null
   const v = at && await assetVersion(ctx, at.id, at.revision, 'can_see').catch(() => undefined); if (!v || !['verified', 'suspended'].includes(v['status'])) return undefined
   if (v['status'] === 'suspended' || (await replacedAmong(ctx, [ref!])).size) return fail('CONFLICT', OVER)
   if (!v['first_use_at']) return fail('CONFLICT', '已批准。')
-  const { usable, why } = await standsNow(ctx, ref!), confirmed = !!v['confirmed_by'], seen = confirmed ? confirmedAs(v['confirmed_by'] === v['author_id']) : v['proven_at'] ? PROVEN : undefined; if (!usable && (v['held_at'] || startsOn(ctx, v['kind'], v['payload']) === null)) return fail('CONFLICT', why!)
-  return { ref, status: 'in_use', confirmed, ...(seen ? await inForce(ctx, ref!, seen) : { notice: IN_USE }) }
+  const { usable, why } = await standsNow(ctx, ref!), confirmed = !!v['confirmed_by']; if (!usable && (v['held_at'] || startsOn(ctx, v['kind'], v['payload']) === null)) return fail('CONFLICT', why!)
+  return { ref, status: 'in_use', confirmed, ...await inForce(ctx, ref!) }
 }
 const pageOf = (i: Record<string, unknown>): string => (parseRef(String(i['ref'])) ? `version/${i['ref']}` : typeof i['submission_id'] === 'string' && /^\w{1,80}$/.test(i['submission_id']) ? `proposal/${i['submission_id']}` : '')
 const start = defineOp<Start, unknown>({
@@ -150,7 +149,7 @@ const start = defineOp<Start, unknown>({
     else if (stops && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [s!['asset_id'], parseRef(stops.ref)!.revision])) await stopVersion(ctx, s!['asset_id'], parseRef(stops.ref)!.revision, 'wrong_content', { why: stops.why, past_work: stops.past_work, swapped: true })
     await tookPlace(ctx, parseRef(ref)!.id, parseRef(ref)!.revision)
     if (inChat) await noteYes(ctx, 'started', ref, against?.ends ?? (stops ? [stops.ref] : []))
-    return { ref, status: 'in_use', confirmed, ...(confirmed ? await inForce(ctx, ref, confirmedAs(own)) : { notice: IN_USE }), ...(inChat ? { ...(stops ? { stopped: stops.ref } : {}), next: confirmed ? TAKE_BACK(await undoOf(ctx, ref)) : own ? '不想让同事再用它，本人随时说一声就行：用 suspend_version 停用它。' : STOP_THEIRS } : {}) }
+    return { ref, status: 'in_use', confirmed, ...await inForce(ctx, ref), ...(inChat ? { ...(stops ? { stopped: stops.ref } : {}), next: confirmed ? TAKE_BACK(await undoOf(ctx, ref)) : own ? '不想让同事再用它，本人随时说一声就行：用 suspend_version 停用它。' : STOP_THEIRS } : {}) }
   },
 })
 export const startOps: Op[] = [start]

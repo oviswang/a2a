@@ -716,8 +716,8 @@ const redeemContext = defineOp<{ binding_id: string; verifier: string }, unknown
     if (!org) return notFound()
     const expires = new Date(ctx.now.getTime() + ctx.env.ttl.contextHours * 3600_000)
     await ctx.tx.run(`UPDATE context_intents SET status='redeemed' WHERE id=$1`, [binding_id])
-    await ctx.tx.run(`INSERT INTO contexts(id,token_hash,connection_id,user_id,org_id,connection_epoch,membership_epoch,channel,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,'adapter',$8)`,
-      [newId('ctx'), sha256(contextTokenFor(binding_id, verifier)), ctx.connection.id, ctx.user.id, b['org_id'], ctx.connection.epoch, org['epoch'], expires])
+    await ctx.tx.run(`INSERT INTO contexts(id,token_hash,connection_id,user_id,org_id,connection_epoch,membership_epoch,channel,expires_at,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,'adapter',$8,$9)`,
+      [newId('ctx'), sha256(contextTokenFor(binding_id, verifier)), ctx.connection.id, ctx.user.id, b['org_id'], ctx.connection.epoch, org['epoch'], expires, ctx.now])
     return { org_id: b['org_id'], org_name: org['name'], expires_at: expires, ...await newsOf(ctx, b['org_id'], true) }
   },
 })

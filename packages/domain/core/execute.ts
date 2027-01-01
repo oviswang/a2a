@@ -279,9 +279,10 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       if (!opts.idempotencyKey) return fail('INVALID', '写操作需要 Idempotency-Key。')
       if (opts.idempotencyKey.length > 200) return fail('INVALID', 'Idempotency-Key 过长。')
 
-      // Asking and running after approval are two requests. Told to "repeat the call", clients keep the key, so each has its own keys.
-      const scopeKey = [ctx.org?.id ?? '', ctx.user.id, ctx.connection.id, intentId === undefined ? op.name : `${op.name}:approved`, opts.idempotencyKey]
-      const digest = digestOf({ input: intentId === undefined ? input : null, intent: intentId ?? null })
+      // Asking and running after approval are two requests, and so is the call that brings the person's yes along. Told to "repeat the call", clients keep the key, so each has its own keys.
+      const said = (input as { person_said_yes?: unknown } | null)?.person_said_yes === true
+      const scopeKey = [ctx.org?.id ?? '', ctx.user.id, ctx.connection.id, intentId !== undefined ? `${op.name}:approved` : said ? saidBy(op.name) : op.name, opts.idempotencyKey]
+      const digest = callDigest(intentId === undefined ? input : null, intentId)
       // A concurrent duplicate blocks here until the first commits, then reads its response.
       let fresh = await tx.run('INSERT INTO idempotency(org_id,actor,client,operation,key,digest) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [...scopeKey, digest])
       if (!fresh) {
@@ -293,7 +294,10 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
           const c = await tx.one('SELECT status, preview, expires_at<=$3 AS late, rights_epoch IS NOT DISTINCT FROM $2 AS same FROM confirmations WHERE id=$1', [prior['response'].intent_id, ctx.org?.rightsEpoch ?? null, ctx.now])
           if (c?.['status'] === 'denied') return fail('CONFLICT', REFUSED)
           // Out of time, the old address leads nowhere, so it is prepared anew. One that was used or taken back in time is not: a late retry must not bring back what somebody erased.
-          if (!c?.['late'] || c['status'] === 'consumed') return { ...prior['response'], preview: c?.['same'] ? c['preview'] : null, ...(c?.['status'] === 'cancelled' ? { next: '这一份已经取消，或者已由更新的一份代替，不能再确认。不要再把它的 confirm_url 给本人。' } : {}) }
+          if (!c?.['late'] || c['status'] === 'consumed') {
+            const { [APART]: apart, ...preview } = (c?.['same'] && c['preview']) || {}
+            return { ...prior['response'], preview: c?.['same'] && c['preview'] ? preview : null, ...apart, ...(c?.['status'] === 'cancelled' ? { next: '这一份已经取消，或者已由更新的一份代替，不能再确认。不要再把它的 confirm_url 给本人。' } : {}) }
+          }
           fresh = 1
         } else if (prior['response']?.[ANEW.again]) fresh = 1
         else if (op.answersAnew) {
@@ -329,6 +333,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
           await ctx.audit(op.name, null)
         }
       }
+      await keepApart(tx, out as Record<string, unknown> | null, op.notKept)
       await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(op.nothingDone?.includes(String((out as Record<string, unknown> | null)?.['status'])) ? ANEW : forReplay(out, op.notKept))])
       await stillAllowed(ctx)
       if (ctx.org) await countStored(env, tx, ctx.org.id)
@@ -349,15 +354,27 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
   }
 }
 
+/** The keys of calls that brought the person's yes along, and what stands for the whole input of a call: by both, an operation finds that the very same was asked before, under whatever key. */
+export const saidBy = (op: string): string => `${op}:said`, callDigest = (input: unknown, intent?: string): string => digestOf({ input: input as Json, intent: intent ?? null })
+/** Where a confirmation has what its answer showed besides the preview. */
+export const APART = 'shown_beside'
+/** What an answer that waits for a yes tells in the person's words is kept with the preview, which every way of ending erases, and not with the answer: so a repeat after a lost one still shows what `next` speaks of. */
+async function keepApart(tx: Tx, out: Record<string, unknown> | null, notKept: readonly string[] = []): Promise<void> {
+  const apart = out && PENDING.has(out['status']) ? Object.fromEntries(notKept.flatMap((k) => (out[k] === undefined ? [] : [[k, out[k]]]))) : {}
+  if (Object.keys(apart).length) await tx.run(`UPDATE confirmations SET preview=preview||$2::jsonb WHERE id=$1 AND preview IS NOT NULL`, [out!['intent_id'], JSON.stringify({ [APART]: { ...apart, ...(out!['preview'] === null ? { preview: null } : {}) } })])
+}
+
 /** Answers that show what still waits for a yes. */
 const PENDING: ReadonlySet<unknown> = new Set(['confirmation_required', 'yes_in_chat'])
 /** Kept instead of an answer after which nothing had happened, see `nothingDone`: whoever repeats that call has it done anew. */
 const ANEW = { again: 'nothing_done', nothing_done: true } as const
 function forReplay(out: unknown, notKept: readonly string[] = []): unknown {
   const o = out as Record<string, unknown> | null | undefined
-  if (!PENDING.has(o?.['status'])) return o && notKept.length ? Object.fromEntries(Object.entries(o).filter(([k]) => !notKept.includes(k))) : o ?? null
-  const left = o!['agreed_not_submitted'] as Placed['left'] | undefined
-  return { ...o!, preview: null, ...(left ? { agreed_not_submitted: left.map((x) => ({ ...x, title: null })) } : {}) }
+  if (!o) return null
+  const kept = notKept.length ? Object.fromEntries(Object.entries(o).filter(([k]) => !notKept.includes(k))) : o
+  if (!PENDING.has(o['status'])) return kept
+  const left = o['agreed_not_submitted'] as Placed['left'] | undefined
+  return { ...kept, preview: null, ...(left ? { agreed_not_submitted: left.map((x) => ({ ...x, title: null })) } : {}) }
 }
 
 export const REFUSALS: ReadonlySet<string> = new Set(['FORBIDDEN', 'NOT_FOUND', 'UNTRUSTED_SESSION'])
