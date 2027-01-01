@@ -2284,6 +2284,8 @@
  "Choose who looks after them": "เลือกผู้ที่จะรับผิดชอบรายการเหล่านี้",
  "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "รายการที่ยังมีผู้รับผิดชอบอยู่ก็มอบให้คนอื่นได้เช่นกัน บอก AI Agent ของคุณว่า “ต่อจากนี้ให้ … รับผิดชอบ …”",
  "Fill in something for an owner to press": "กรอกเรื่องหนึ่งไว้ให้เจ้าขององค์กรยืนยัน",
+ "left a question": "ฝากคำถามไว้",
+ "added to a question": "เพิ่มข้อมูลในคำถาม",
  "answered a question": "ตอบคำถาม",
  "asked back": "ถามกลับ",
  "sent a proposal back": "ส่งข้อเสนอกลับให้ผู้ส่ง",

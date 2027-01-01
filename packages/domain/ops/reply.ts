@@ -112,7 +112,7 @@ const undo = defineOp<{ submission_id: string }, unknown>({
 })
 export const replyOps: Op[] = [sendReply, undo]
 
-export interface Lately { kind: 'answered' | 'asked_back' | 'returned' | 'kept' | 'handed_in' | 'promised' | 'requested' | 'started' | 'settled' | 'went_back' | 'past_work'; id: string; title: string; at: Date }
+export interface Lately { kind: 'asked' | 'added' | 'answered' | 'asked_back' | 'returned' | 'kept' | 'handed_in' | 'promised' | 'requested' | 'started' | 'settled' | 'went_back' | 'past_work'; id: string; title: string; at: Date }
 /** What this person's agents recorded for them in conversations here in the last days, newest first. Otherwise nobody would notice that one did more than it was told. */
 export const doneInChat = async (ctx: Ctx): Promise<Lately[]> => (await ctx.tx.rows(`SELECT * FROM (
     SELECT DISTINCT ON (e.at,e.text,e.outcome,e.ref) e.action AS kind, e.question_id AS id, left(${BEGINS},80) AS title, e.at FROM question_events e JOIN questions q USING (org_id,question_id) WHERE e.org_id=app_org() AND e.actor_id=$1 AND e.by_chat AND e.at>$2 AND q.status<>'withdrawn'

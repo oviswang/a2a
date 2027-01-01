@@ -2310,6 +2310,8 @@
  "Choose who looks after them": "কে এগুলোর দেখাশোনা করবেন, বেছে নিন",
  "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "যেটির এখনো তত্ত্বাবধায়ক আছে, সেটিও অন্য কারও হাতে দেওয়া যায়। আপনার এজেন্টকে বলুন: “এখন থেকে …-এর দেখাশোনা করবেন …”।",
  "Fill in something for an owner to press": "মালিকের নিশ্চিত করার জন্য একটি কাজের তথ্য পূরণ করা",
+ "left a question": "একটি প্রশ্ন রেখেছে",
+ "added to a question": "একটি প্রশ্নে আরও তথ্য যোগ করেছে",
  "answered a question": "একটি প্রশ্নের উত্তর দিয়েছে",
  "asked back": "আরও জানতে চেয়েছে",
  "sent a proposal back": "একটি প্রস্তাব ফেরত পাঠিয়েছে",

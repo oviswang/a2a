@@ -2284,6 +2284,8 @@
  "Choose who looks after them": "担当者を選んでください",
  "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "今も担当者がいるものを、別の人に引き継ぐこともできます。エージェントに「今後は…が…を担当します」と伝えてください。",
  "Fill in something for an owner to press": "オーナーが確認する操作を入力する",
+ "left a question": "質問を残しました",
+ "added to a question": "質問に補足しました",
  "answered a question": "質問に回答しました",
  "asked back": "補足を求めました",
  "sent a proposal back": "提案を差し戻しました",

@@ -304,7 +304,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       }
       let out: unknown
       const place = op.place && intentId === undefined ? await takePlace(ctx, op.name, op.place(input)) : null
-      const ask = op.confirm && intentId === undefined && !place?.still ? await op.confirm(ctx, input) : null
+      const ask = op.confirm && intentId === undefined && !place?.still ? await op.confirm(ctx, input, place) : null
       // Clients rely on that mark to know when they must show the person the text themselves.
       if (op.confirm && intentId === undefined && !ask && !place?.still && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
       const more = leftOver(place), notice = place ? `${placed(place, false)}${place.named === 'sent' ? SENT[op.name] : ''}` : ''
@@ -324,6 +324,8 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
           refuseNewLearning(env, op, args)
           ctx.confirmed = intentId !== undefined
           out = await op.handler(ctx, args)
+          // A yes in the conversation: what else was agreed to and not handed in is told here as well.
+          if (place?.left.length && (out as { status?: string } | null)?.status === 'yes_in_chat') out = { ...out as { next: string }, ...more, next: `${(out as { next: string }).next}${LEFT_OVER}` }
           await ctx.audit(op.name, null)
         }
       }

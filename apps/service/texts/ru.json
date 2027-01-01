@@ -2362,6 +2362,8 @@
  "Choose who looks after them": "Выберите, кто будет за это отвечать",
  "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "То, у чего ещё есть ответственный, тоже можно передать другому человеку. Скажите своему агенту: «Теперь за … отвечает …».",
  "Fill in something for an owner to press": "Заполнить данные действия, которое подтвердит владелец",
+ "left a question": "оставленный вопрос",
+ "added to a question": "дополнение к вопросу",
  "answered a question": "ответ на вопрос",
  "asked back": "уточняющий вопрос",
  "sent a proposal back": "возврат предложения",

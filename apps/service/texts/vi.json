@@ -2284,6 +2284,8 @@
  "Choose who looks after them": "Chọn người phụ trách những mục này",
  "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "Mục vẫn đang có người phụ trách cũng có thể giao cho người khác. Hãy nói với AI agent của bạn: “Từ nay … phụ trách …”.",
  "Fill in something for an owner to press": "Điền sẵn một việc để chủ sở hữu xác nhận",
+ "left a question": "đã để lại một câu hỏi",
+ "added to a question": "đã bổ sung cho một câu hỏi",
  "answered a question": "đã trả lời một câu hỏi",
  "asked back": "đã hỏi thêm",
  "sent a proposal back": "đã trả lại một đề xuất",

@@ -1,6 +1,6 @@
 import type { Tx, Db } from './db.ts'
 import type { Json } from './util.ts'
-import type { Place } from './place.ts'
+import type { Place, Placed } from './place.ts'
 import type { Effect } from '../effects.ts'
 
 export type Permission = 'member' | 'maintainer' | 'owner'
@@ -133,7 +133,7 @@ export interface Op<I = any, O = any> {
    * handler then runs at once with ctx.confirmed === false, and must decide again, under its
    * locks, that no approval is needed.
    */
-  confirm?: (ctx: Ctx, input: I) => Promise<Confirm | null>
+  confirm?: (ctx: Ctx, input: I, /** What became of earlier previews of the same, for an operation with `place`. */ place?: Placed | null) => Promise<Confirm | null>
   /** Next to `confirm`, on a text of the person's own: which earlier ones that were not handed in yet this one takes the place of, see core/place.ts. Never asked for a page where the person does it themselves. */
   place?: (input: I) => Place
   /**

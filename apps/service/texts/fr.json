@@ -2336,6 +2336,8 @@
  "Choose who looks after them": "Choisissez qui s’en occupe",
  "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "Un contenu qui a encore un responsable peut aussi être confié à quelqu’un d’autre. Dites à votre agent : « Désormais, … s’occupe de … ».",
  "Fill in something for an owner to press": "Préremplir une action qu’un propriétaire devra confirmer",
+ "left a question": "a laissé une question",
+ "added to a question": "a complété une question",
  "answered a question": "a répondu à une question",
  "asked back": "a demandé des précisions",
  "sent a proposal back": "a renvoyé une proposition à son auteur",

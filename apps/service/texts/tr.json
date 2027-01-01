@@ -2310,6 +2310,8 @@
  "Choose who looks after them": "Bunların sorumlusunu seçin",
  "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "Hâlâ bir sorumlusu olan içerik de başkasına devredilebilir. Ajanınıza şunu söyleyin: “Bundan sonra … içeriğinin sorumlusu … olsun”.",
  "Fill in something for an owner to press": "Sahibin onaylayacağı bir işlemin bilgilerini doldurma",
+ "left a question": "bir soru bıraktı",
+ "added to a question": "bir soruya ekleme yaptı",
  "answered a question": "bir soruyu yanıtladı",
  "asked back": "ek bilgi istedi",
  "sent a proposal back": "bir öneriyi geri gönderdi",

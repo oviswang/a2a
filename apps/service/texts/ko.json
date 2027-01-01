@@ -2284,6 +2284,8 @@
  "Choose who looks after them": "담당할 사람을 선택하세요",
  "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "아직 담당자가 있는 내용도 다른 사람에게 넘길 수 있습니다. 에이전트에게 “앞으로 … 님이 … 담당을 맡습니다”라고 말하세요.",
  "Fill in something for an owner to press": "소유자가 확인할 작업 채우기",
+ "left a question": "질문을 남김",
+ "added to a question": "질문에 내용을 보충함",
  "answered a question": "질문에 답변함",
  "asked back": "보충을 요청함",
  "sent a proposal back": "제안을 반려함",
