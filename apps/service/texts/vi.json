@@ -2137,7 +2137,6 @@
  "Please check: close the organization": "Vui lòng kiểm tra: đóng tổ chức",
  "Yes, close it": "Có, đóng tổ chức",
  "You agreed to automatic lookup on {1}. If you choose “Connect only, ask when needed” this time, it is switched off.": "Bạn đã đồng ý cho tự động tìm vào {1}. Nếu lần này chọn “Chỉ kết nối, khi cần tôi sẽ hỏi”, tính năng này sẽ tắt.",
- "Shall your agent look up methods by itself while you work? An owner must allow it too. Switch it off any time on My connections.": "Để AI agent tự tìm cách làm của tổ chức trong lúc bạn làm việc? Chủ sở hữu cũng phải cho phép việc này. Bạn có thể tắt bất cứ lúc nào ở trang “Kết nối của tôi”.",
  "Connect with automatic lookup": "Kết nối và tự động tìm",
  "Connect only, ask when needed": "Chỉ kết nối, khi cần tôi sẽ hỏi",
  "Choose how long the content shall be kept.": "Hãy chọn thời gian giữ nội dung.",

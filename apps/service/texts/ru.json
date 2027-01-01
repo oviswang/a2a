@@ -2203,7 +2203,6 @@
  "Please check: close the organization": "Проверьте: закрытие организации",
  "Yes, close it": "Да, закрыть",
  "You agreed to automatic lookup on {1}. If you choose “Connect only, ask when needed” this time, it is switched off.": "Вы дали согласие на автопоиск методов {1}. Если на этот раз выбрать «Только подключить, искать по просьбе», он будет выключен.",
- "Shall your agent look up methods by itself while you work? An owner must allow it too. Switch it off any time on My connections.": "Разрешить агенту самому искать методы, пока вы работаете? Это должен разрешить и владелец. Выключить это можно в любой момент на странице «Мои подключения».",
  "Connect with automatic lookup": "Подключить с автопоиском методов",
  "Connect only, ask when needed": "Только подключить, искать по просьбе",
  "Choose how long the content shall be kept.": "Выберите, сколько хранить содержимое.",

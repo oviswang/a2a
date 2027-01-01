@@ -49,8 +49,10 @@ for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and ag
   assert.equal(await page.locator('input[name=choice]:checked').count(), 0); assert.equal(await page.locator('main [type=checkbox]').count(), 1); assert.equal(await page.locator('input[name=chat]').isChecked(), true); await pass()
   const allow = page.getByRole('button', { name: t.lookup, exact: true })
   await allow.click(); assert.match(page.url(), /\/consent\//, 'the browser asks for a choice first'); assert.equal(code, null)
-  // What everybody has to read fits in three small screens, also with this long name; the rest opens on a tap, without scripts. The question about saying yes in the chat comes on top of that, in a box of a third of a screen.
-  const height = await page.evaluate('document.documentElement.scrollHeight') as number, box = (await page.locator('div.lookup').boundingBox()).y - (await page.locator('label:has(input[name=chat])').boundingBox()).y; assert.ok(height - box < 2300, `${height} with ${box}`); assert.ok(box < 250, `${box}`)
+  // What everybody has to read fits in three small screens, also with this long name; the rest opens on a tap, without scripts.
+  const height = await page.evaluate('document.documentElement.scrollHeight') as number; assert.ok(height < 2300, `${height}`)
+  // The ticked box stands above the main button and is not to be taken for it: nothing of it is green.
+  assert.deepEqual(await page.evaluate(`(() => { const box = document.querySelector('input[name=chat]'), of = (e, k) => getComputedStyle(e)[k], lime = of(document.querySelector('button.lookup'), 'borderColor'); return [of(box.closest('label'), 'borderColor') === lime, of(box, 'accentColor') === lime] })()`), [false, false])
   assert.equal(await page.locator('input[name=org_name]').isVisible(), false); await page.getByText(t.make).first().click(); await page.locator('input[name=org_name]').fill('Somewhere'); await page.locator('summary', { hasText: t.details }).click(); await pass()
   // A name without the choice it belongs to: said on the page, with the name still there.
   await page.locator('input[value=none]').check(); assert.equal(await allow.isVisible(), false, 'without an organization there is nothing to look up'); assert.equal(await page.locator('input[name=chat]').isVisible(), false, 'nor anything to say yes to'); await page.getByRole('button', { name: t.bare, exact: true }).click(); await page.getByRole('alert').waitFor(); await pass()
@@ -108,7 +110,7 @@ for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`
   const call = async (token: string, op: string, body: Record<string, unknown>) => (await s.http(token, op, body)).body['data'], id = await s.register('Kimi Code CLI', CALLBACK)
 
   // Nobody invited this address yet: said in plain sight, with the way to another account.
-  const first = await authorize(id); await look('1-consent-no-invitation'); await page.locator('input[value=none]').check(); const token = await first()
+  const first = await authorize(id); await look('1-consent-no-invitation'); const main = (await page.locator('button[value=lookup]').boundingBox())!.y; assert.ok(main < (lang === 'zh' ? 1480 : 1700), `the main button is at ${main}`); await page.locator('input[value=none]').check(); const token = await first()
   await mei.confirmed('invite_member', { email: `${user}@demo.invalid`, permissions: ['maintainer'] }); await authorize(id); await look('2-consent-invitation')
   await page.locator('form[action="/logout"] button').click(); await page.locator('a[href^="/login?another=1"]').waitFor(); await look('3-signed-out')
 

@@ -2137,7 +2137,6 @@
  "Please check: close the organization": "内容を確かめてください：組織の閉鎖",
  "Yes, close it": "はい、閉鎖します",
  "You agreed to automatic lookup on {1}. If you choose “Connect only, ask when needed” this time, it is switched off.": "{1}に自動検索に同意しています。今回「接続だけして、必要なときに頼む」を選ぶと、オフになります。",
- "Shall your agent look up methods by itself while you work? An owner must allow it too. Switch it off any time on My connections.": "作業中に、エージェントが組織の方法を自動で検索できるようにしますか？オーナーの許可も必要です。「自分の接続」でいつでもオフにできます。",
  "Connect with automatic lookup": "接続して自動検索を使う",
  "Connect only, ask when needed": "接続だけして、必要なときに頼む",
  "Choose how long the content shall be kept.": "内容を保存する期間を選んでください。",

@@ -178,7 +178,7 @@ bash scripts/check-limits.sh
 - 所有这些合在一起，每人每天最多 10 次，超过以后改在网页上确认。版本页的历史写明是在对话里同意的。
 - 用回以前的一版以后，只有中间被告知要用新版的人、或者读过新版的人会听到一次“以前那一版又有效了”。
 
-回退到旧版：不用退结构，旧版不认识这一列和这张表，价格和规定照旧在网页上确认，已经办好的决定不变。还没有提交的预览，旧版会请本人在网页上确认。只有一种旧版办不对：内容用回过以前的一版，现在又要更新。所以旧版运行以后，用 `psql "$MIGRATE_DATABASE_URL"` 执行下面第一段，结束这种预览，重新准备就行。一起退回 `8d46f07` 时，还要执行 9.15 的那一段。表里有记录时，`down` 会拒绝执行，因为删掉以后就看不出哪些决定是在对话里同意的。回退期间本人在旧版页面上关闭过的，新版不知道。所以**再升级时，新版开始服务以前**，执行下面第二段。
+回退到旧版：不用退结构，旧版不认识这一列和这张表，价格和规定照旧在网页上确认，已经办好的决定不变。还没有提交的预览，旧版会请本人在网页上确认。只有一种旧版办不对：内容用回过以前的一版，现在又要更新。所以旧版运行以后，用 `psql "$MIGRATE_DATABASE_URL"` 执行下面第一段，结束这种预览，重新准备就行。一起退回 `8d46f07` 时，还要执行 9.15 的那一段。表里有记录时，`down` 会拒绝执行，因为删掉以后就看不出哪些决定是在对话里同意的。回退期间本人在旧版页面上只看得到“留下方法”和“答复”两样；关闭过的，新版不知道另外两样（问同事、价格和规定）也该关闭。所以**再升级时，新版开始服务以前**，执行下面第二段。
 
 ```sql
 -- end previews of an update to something that was taken back to an earlier version
@@ -190,15 +190,15 @@ COMMIT;
 ```
 
 ```sql
--- forget the agreement on rules where somebody switched off any part of it meanwhile
+-- forget the agreement on rules and on asking colleagues where somebody switched off any part of it meanwhile
 BEGIN;
 ALTER TABLE connections NO FORCE ROW LEVEL SECURITY;
-UPDATE connections SET chat_rules_at=NULL WHERE chat_rules_at IS NOT NULL AND (chat_yes_at IS NULL OR chat_steps_at IS NULL OR chat_asks_at IS NULL OR greatest(chat_yes_at, chat_steps_at, chat_asks_at)>chat_rules_at);
+UPDATE connections SET chat_rules_at=NULL, chat_asks_at=NULL WHERE chat_rules_at IS NOT NULL AND (chat_yes_at IS NULL OR chat_steps_at IS NULL OR chat_asks_at IS NULL OR greatest(chat_yes_at, chat_steps_at, chat_asks_at)>chat_rules_at);
 ALTER TABLE connections FORCE ROW LEVEL SECURITY;
 COMMIT;
 ```
 
-第二段 `UPDATE` 后面的数字是有几个连接，0 表示没有。这些连接的价格和规定回到网页上确认，本人可以重新同意。
+第二段 `UPDATE` 后面的数字是有几个连接，0 表示没有。这些连接的价格、规定和同事之间的请求回到网页上确认，本人可以重新同意。
 
 ### 9.15 方法因为有错被停用或替换以后，以前的工作逐条看
 

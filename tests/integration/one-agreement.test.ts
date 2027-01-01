@@ -40,6 +40,8 @@ test('the page that connects asks once, with a box that is ticked and says what 
   assert.match(it, /name="chat" value="yes" checked/); assert.match(it, /小事在对话里说“好”就行/); assert.match(it, COVERS)
   // Where no organization is chosen there is nothing to agree to, so it goes out of sight with the question about looking things up.
   assert.match(it, /^<label class="option lookup">/); assert.ok(main(page).indexOf(it) < main(page).indexOf('value="lookup"'), 'above both buttons')
+  // What both send and do not send is said in one line each; that either can be switched off, once below them and above the buttons.
+  const below = main(page).slice(main(page).indexOf(it) + it.length, main(page).indexOf('value="lookup"')); assert.match(below, /只发送工作类别等几项简短信息，不发送对话、文件和代码。[\s\S]*<details>[\s\S]*会发送：[\s\S]*不会发送：[\s\S]*<\/details>\s*<p>两样都可以随时在“我的连接”关闭。<\/p>/); assert.equal(below.split('随时').length, 2)
   // What stands under “What it can do” stays true for somebody who leaves the tick.
   assert.doesNotMatch(main(page), /只有你在安全页面点确认后才会执行/); assert.match(main(page), /只有你同意后才会执行：在安全页面点确认；小事如果你在下面同意，也可以在对话里说“好”/)
   await b.open('/language/en'); const en = box((await asks(b, 'lin', await s.register('Some Agent', REDIRECT))).page); assert.match(en, /My yes in the chat is enough for small things/); assert.match(en, /Contracts, invitations, rights, exports and deletion stay on a page/)
@@ -66,6 +68,33 @@ test('the same client again: the box is ticked as before, and what is sent now c
   const third = await asks(b, 'zhou', id); assert.match(box(third.page), / checked/, 'asked anew each time'); assert.deepEqual(await held((await third.answer({ choice: 'org:studio', chat: 'yes' })).id), ALL)
 })
 
+/** One client that connects twice: the first time with the tick, then without it. lin is in studio and guild. */
+async function twice(first: string, then: string) {
+  const b = await signed('lin'), id = await s.register('Claude Code', REDIRECT), both = 'a2a a2a:session', one = await (await asks(b, 'lin', id, both)).answer({ choice: first, chat: 'yes' }), token = await one.collect(); assert.deepEqual(await held(one.id), ALL)
+  const two = await (await asks(b, 'lin', id, both)).answer({ choice: then }); await two.collect(); return { one: one.id, two: two.id, token }
+}
+test('without the tick an earlier connection that chooses its organization per session stops taking a yes too', async () => {
+  const c = await twice('session', 'org:studio'); assert.deepEqual([await held(c.one), await held(c.two)], [NONE, NONE]); assert.equal((await ledger(c.one)).filter((a) => a === 'connection.chat_off').length, 2, 'noted in each organization it can act in')
+  // The client may still hold what it got for that one, so what matters is that a yes it passes on no longer counts.
+  assert.equal((await s.http(c.token, 'whoami')).status, 200); const old = await w.session('lin', 'claude_code', 'studio', { principal: { userId: 'user_lin', connectionId: c.one } } as any)
+  const p = await old.call('prepare_share', share('skill', { title: '片头节奏', export_allowed: false, details: { ...share('skill')['details'] as object, goal: '做好片头' }, origin: undefined })); assert.equal(p.status, 'confirmation_required')
+  await rejects(old.call('commit_share', { intent_id: p.intent_id, digest: p.digest, person_said_yes: true }), 'CONFIRMATION_REQUIRED')
+})
+test('and the other way round: a session connection without the tick ends the yes of every earlier one, since it can choose each of their organizations', async () => {
+  for (const org of ['studio', 'guild']) { const c = await twice(`org:${org}`, 'session'); assert.deepEqual([await held(c.one), await held(c.two)], [NONE, NONE], org); assert.deepEqual((await ledger(c.one)).filter((a) => /chat/.test(a)), ['connection.chat_on', 'connection.chat_off']) }
+})
+test('what this client has in another organization stays, and so does everything where no organization is chosen and nothing was asked', async () => {
+  for (const [first, then] of [['org:guild', 'org:studio'], ['org:studio', 'none'], ['session', 'none']] as const) { const b = await signed('lin'), id = await s.register('Claude Code', REDIRECT), one = await (await asks(b, 'lin', id, 'a2a a2a:session')).answer({ choice: first, chat: 'yes' }); await (await asks(b, 'lin', id, 'a2a a2a:session')).answer({ choice: then }); assert.deepEqual(await held(one.id), ALL, `${first}, ${then}`) }
+})
+
+test('connecting without automatic lookup ends it in every earlier connection of this client that can act there, and nowhere else', async () => {
+  const both = 'a2a a2a:session', looks = async (id: string): Promise<boolean> => !!(await w.sql('SELECT auto_lookup_at FROM connections WHERE id=$1', [id]))[0]!['auto_lookup_at']
+  for (const [first, then, still] of [['session', 'org:studio', false], ['org:studio', 'session', false], ['org:studio', 'org:studio', false], ['org:guild', 'org:studio', true], ['session', 'none', true]] as const) {
+    const b = await signed('lin'), id = await s.register('Claude Code', REDIRECT), one = await (await asks(b, 'lin', id, both)).answer({ choice: first, decision: 'lookup' }); assert.equal(await looks(one.id), true)
+    const two = await (await asks(b, 'lin', id, both)).answer({ choice: then }); assert.deepEqual([await looks(one.id), await looks(two.id)], [still, false], `${first}, ${then}`)
+  }
+})
+
 test('a choice that could not be carried out comes back with the box as it was left', async () => {
   const b = await signed('lin'), { page } = await asks(b, 'lin', await s.register('Some Agent', REDIRECT))
   assert.doesNotMatch(box(await b.submit(page, { decision: 'approve' })), / checked/); assert.match(box(await b.submit(page, { decision: 'approve', chat: 'yes' })), / checked/)
@@ -81,6 +110,7 @@ test('My connections has one line and one switch for it, and says truthfully wha
   page = await at(); assert.match(plain(page), /一部分在对话里说“好”就行：留下普通方法问同事、答复同事的请求其他的在网页上确认。/); assert.deepEqual(offers(page), ['agree_on', 'agree_off'], 'it can be completed, and taken back without agreeing to more first')
   await w.sql(`UPDATE connections SET chat_steps_at='2026-12-03T02:00:00Z' WHERE id=$1`, [id]); page = await at(); assert.match(plain(page), /一部分在对话里说“好”就行/); assert.deepEqual(await held(id), [true, true, true, false], 'looking at it widens nothing')
   page = await change('agree_on'); assert.deepEqual(await held(id), ALL); assert.deepEqual(offers(page), ['agree_off']); assert.match(plain(page), /小事在对话里说“好”就行，2026年12月24日同意/); assert.doesNotMatch(plain(page), /一部分/)
+  assert.match(plain(page), COVERS, 'what was agreed can be read where it is switched off'); assert.doesNotMatch(plain(page), /同意以后：/)
   const [c] = await w.sql('SELECT * FROM connections WHERE id=$1', [id]); assert.equal(c['chat_yes_at'].toISOString(), '2026-12-01T02:00:00.000Z', 'what they had already counts from then')
   page = await change('agree_off'); assert.deepEqual(await held(id), NONE); assert.deepEqual(offers(page), ['agree_on']); assert.deepEqual((await ledger(id)).slice(-2), ['connection.chat_on', 'connection.chat_off'])
   await rejects(changeConnection(w.env, 'user_lin', id, 'agree_on'), 'NOT_FOUND'); await rejects(changeConnection(w.env, 'user_lin', id, 'agree_off'), 'NOT_FOUND'); assert.deepEqual(await held(id), NONE, 'nobody agrees for somebody else')
