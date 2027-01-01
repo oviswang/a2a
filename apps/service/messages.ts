@@ -25,6 +25,7 @@ export const MESSAGES: Record<string, string> = {
   '现在没有一份许可允许同事修改内容，所以不能留下。请让所有者先加一份这样的许可。什么都没有保存。': 'No license in force lets colleagues change content, so this cannot be kept. An owner has to add such a license first. Nothing was kept.',
   '请先把这些告诉本人。他同意以后，用同样的输入再调用一次，加上 told。这次什么都没有改。': 'Tell the person this first. Once they agree, make the same call again with told. Nothing was changed this time.',
   '这是大家共用的整张表或长文，要一行一行地改，不能这样修改。什么都没有保存。': 'This is a whole table or long text that colleagues share. It is changed row by row, not like this. Nothing was kept.',
+  '整张表或长文不整份评审，不定复审日期，也不记成和别的有矛盾。哪里错了就改哪里。整份都不能再用，就停用它。什么都没有保存。': 'A whole table or long text is not reviewed, dated or marked as contradicted as a whole. Put right what is wrong in it. If none of it may be used any more, stop it. Nothing was saved.',
   '这一份不能这样修改。什么都没有保存。': 'This one cannot be changed like this. Nothing was kept.',
   '这不是整张表或长文，不能这样修改。请用 prepare_share，写上它的 asset_id 和 base_revision。什么都没有改。': 'This is no whole table or long text, so it is not changed like this. Use prepare_share with its asset_id and base_revision. Nothing was changed.',
   '这一份已经停用，不能再改。什么都没有改。': 'This one was stopped and can no longer be changed. Nothing was changed.',

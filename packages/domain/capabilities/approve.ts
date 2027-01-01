@@ -10,7 +10,7 @@ import { noteShown, scopeOf, toTest } from './reviews.ts'
 import { blind, inspect, mayName, needsSecond, SECOND, unspoiled } from './state.ts'
 import { STANDARD, STANDARD_NAME } from './standard.ts'
 import { checkText } from './text.ts'
-import { bodyFor } from '../assets/common.ts'
+import { bodyFor, refuseWhole } from '../assets/common.ts'
 import { shownAs } from '../assets/in-chat.ts'
 import { endWrongBefore, plansFor, startsOn, wrongBefore } from '../assets/stop.ts'
 import { PAST_WORDS, pastOf } from '../assets/stop-words.ts'
@@ -68,6 +68,7 @@ async function check(ctx: Ctx, i: ApproveInput) {
   const v = await assetVersion(ctx, node.id, node.revision, 'can_see')
   if (v['status'] !== 'candidate' || !await mayDecide(ctx, node.id, v['author_id'], v['scope'])) await requireMaintainer(ctx, 'asset', node.id)
   const until = reviewDate(ctx, i.revalidate_at), had = v['revalidate_at'] as Date | null, renewing = v['status'] === 'verified' && !!until
+  if (renewing) refuseWhole(ctx, v)
   const past = v['status'] === 'verified' && !until && v.access.newer_stopped ? await stoppedAfter(ctx, node) : [], restoring = past.length > 0
   if (v['status'] !== 'candidate' && !renewing && !restoring) return fail('PRECONDITION', '只能批准候选版本。', { version_status: v['status'] })
   if ((await authorsOf(ctx.tx, [node])).has(ctx.user.id)) return fail('FORBIDDEN', '你参与了这个版本，不能自己批准。请联系组织所有者或其他维护人。')

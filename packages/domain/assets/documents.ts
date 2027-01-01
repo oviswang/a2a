@@ -11,6 +11,7 @@ import { beijing, dayAt, digestOf, doUrl, formatRef, newId, plainTitle, type Jso
 import { OWN_WORD } from '#contracts/kinds.ts'
 import { accessParams, isKeeper } from '../access.ts'
 import { lockGraph } from '../capabilities/graph.ts'
+import { doubtful } from './caution.ts'
 import { refuseForeign, refuseUnsafe } from './checks.ts'
 import { activeMember, estimateHigh, isDocument, READABLE, readable, refOf, shortened, type Obj, type Version } from './common.ts'
 import { startUse } from './first-use.ts'
@@ -255,23 +256,25 @@ const CURRENT = 'documents 是同事共用的表格和长文，都是现在这�
 /** Colleagues cannot see the file that somebody works by, and no agent offers it unasked: it is said where the work begins. Until one is kept for this kind of work. */
 const OFFER = '这项工作，团队是不是照着一份文件在做？同事可能看不到它。收尾时，除了简短的口径，请提出把整份留给大家，哪怕这次只是用到它。草稿、只用一次的成果、工资和私人内容不要提。'
 /** Whether a new one could be kept here now: nobody is asked for what would then be refused. */
-async function mayKeep(ctx: Ctx, there: number): Promise<boolean> {
-  if (!ctx.env.keepDocuments || there >= MOST_DOCUMENTS) return false
-  const o = (await ctx.tx.one(`SELECT use_first, writes_paused, EXISTS(SELECT 1 FROM licenses WHERE org_id=app_org() AND ${MAY_CHANGE}) AS licensed FROM orgs WHERE id=$2`, [ctx.now, ctx.org.id]))!
-  return !o['writes_paused'] && o['licensed'] && (isKeeper(ctx) || o['use_first']) && !await writesStopped(ctx.tx) && !await isFull(ctx.env, ctx.tx, ctx.org.id)
+async function mayKeep(ctx: Ctx): Promise<boolean> {
+  if (!ctx.env.keepDocuments) return false
+  const o = (await ctx.tx.one(`SELECT use_first, writes_paused, EXISTS(SELECT 1 FROM licenses WHERE org_id=app_org() AND ${MAY_CHANGE}) AS licensed,
+    (SELECT count(*) FROM asset_texts t JOIN asset_versions v ON v.org_id=t.org_id AND v.asset_id=t.asset_id AND v.revision=t.revision WHERE t.org_id=app_org() AND t.body IS NOT NULL AND v.status='verified')<${MOST_DOCUMENTS} AS room FROM orgs WHERE id=$2`, [ctx.now, ctx.org.id]))!
+  return !o['writes_paused'] && o['licensed'] && o['room'] && (isKeeper(ctx) || o['use_first']) && !await writesStopped(ctx.tx) && !await isFull(ctx.env, ctx.tx, ctx.org.id)
 }
 /**
  * What of these goes with an answer about one kind of work: first those for it, by the name they are filed under or by what they are called, then those with words in common, then the latest changed. So another name for the work leads to them as it does to a card.
  * All of them are named as far as five go, because one piece of work often needs the table of another. `here`: whether one is for this work. `shown`: their assets. `starts`: the work only begins.
  */
 export async function documentsFor(ctx: Ctx, { said, tasks, purpose, starts }: { said: string; tasks: string[]; purpose: string | undefined; starts: boolean }, room: number): Promise<{ out: Obj; here: boolean; shown: Set<string> }> {
-  const ids = (await ctx.tx.rows('SELECT asset_id FROM asset_texts WHERE org_id=app_org() AND body IS NOT NULL')).map((r) => r['asset_id']), rows = !ids.length ? [] : await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.payload->>'scope' AS about, v.applicability->'task_kinds' AS kinds, d.details->'document'->>'form' AS form, cardinality(t.row_changes) AS rows, c.at, m.alias
+  const ids = (await ctx.tx.rows('SELECT asset_id FROM asset_texts WHERE org_id=app_org() AND body IS NOT NULL')).map((r) => r['asset_id']), may = !ids.length ? [] : await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.payload->>'scope' AS about, v.applicability->'task_kinds' AS kinds, d.details->'document'->>'form' AS form, cardinality(t.row_changes) AS rows, c.at, m.alias
       FROM ${READABLE} JOIN asset_texts t ON t.org_id=v.org_id AND t.asset_id=v.asset_id JOIN asset_text_changes c ON c.org_id=t.org_id AND c.asset_id=t.asset_id AND c.change=t.change LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id
     WHERE a.asset_id=ANY($4) AND a.usable AND ($5::text IS NULL OR $5=ANY(l.purposes)) ORDER BY c.at DESC, v.asset_id`, [...accessParams(ctx), ids, purpose ?? null])
+  const doubted = await doubtful(ctx, may.map((r) => ({ id: r['asset_id'], revision: r['revision'] }))), rows = may.filter((r) => !doubted.has(refOf(r)))
   const asks = new Set(tasks.map((t) => t.toLowerCase())), near = sameWork(said, rows.map((r) => ({ kinds: (r['kinds'] as string[]).filter((k) => k !== '*'), title: r['title'], words: [] }))), worth = closeness([said], rows.map((r) => ({ name: (r['kinds'] as string[]).join(' '), called: `${r['title']} | ${r['about']}` })))
   const all = rows.map((r, n) => ({ r, worth: worth[n]!, own: (r['kinds'] as string[]).some((k) => asks.has(k.toLowerCase())) || near[n] === 'own' || near[n] === 'same' })).sort((a, b) => +b.own - +a.own || b.worth - a.worth), here = all.some((x) => x.own)
   const items = all.slice(0, SHOWN).map(({ r }) => ({ ref: refOf(r), title: shortened(plainTitle(r['title']), LONGEST_TITLE), for: shortened(plainTitle(r['about']), LONGEST_FOR), ...(r['form'] === 'table' ? { rows: r['rows'] as number } : {}), last_change: [`${dayInWords(r['at'])}${dayAt(r['at']).slice(0, 4) === dayAt(ctx.now).slice(0, 4) ? '' : ` ${dayAt(r['at']).slice(0, 4)}`}`, ...(r['alias'] ? [plainTitle(r['alias'])] : [])].join(', ') }))
-  const offer = starts && !here && await mayKeep(ctx, ids.length) ? OFFER : ''
+  const offer = starts && !here && await mayKeep(ctx) ? OFFER : ''
   for (;;) {
     const more = all.length - items.length, how = (items.length ? CURRENT + (more ? MORE : '') : '') + offer, out = { ...(items.length ? { documents: items } : {}), ...(items.length && more ? { more_documents: more } : {}), ...(how ? { how } : {}) }
     if (estimateHigh(JSON.stringify(out)) <= room) return { out, here, shown: new Set(items.map((x) => x.ref.slice(0, x.ref.lastIndexOf('@')))) }
