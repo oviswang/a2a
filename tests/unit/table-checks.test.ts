@@ -77,3 +77,12 @@ test('ordinary tables, handbooks and goods that only speak of passwords, codes a
     assert.deepEqual(checkText(text), [], text)
   for (const [title, about] of [['密码锁价目表 2027', '报价时查单价'], ['Wi-Fi 安装手册', '换路由器时照着做'], ['Password policy', 'How passwords are chosen, 2027'], ['Door locks DL-2200', 'Fitting, 4 steps'], ['门锁型号对照', '密码锁和指纹锁，找配件用'], ['Passwortregeln', 'für neue Kollegen, Stand 2027']] as const) assert.equal(namesPassword(title, about), false, title)
 })
+test('sizes, prices and codes beside goods that have a password in their name are ordinary, and so are postal codes and bad examples', () => {
+  for (const row of ['密码键盘,得力,30*40cm,12', '密码键盘,得力,HK$120', '密码门把手,得力,NT$1200', '密码行李箱,得力,35*25*50cm', '密码拉杆箱,牛津布,35*25*50cm', '密码拉杆箱,得力,ABS+PC2', '密码门锁,铁,35*25*50cm', '门禁码读卡器,海康,US$120', 'Door code reader,Hik,US$120', 'Access code panel,Hik,S$120.00', 'Password organizer,Clever Fox,US$19.99', 'PIN code stickers,Avery,A4*100', 'Pin,brass,M8*40mm', 'Passwortbuch,Papier,A5*96S', 'Teclado con contraseña,plástico,10*12cm', 'Passwords,Security basics,IT101&IT102', '密码,问阿峰,B2&B3', '密码键盘,30*40cm,45', 'Keypad code panel,12V=2A,black', 'Password notebook,US$19.99,blue'])
+    assert.deepEqual(rules(wide(row)), [], row)
+  for (const t of ['Store,Address\nNorth,"12 Hill Road, Mumbai, Pincode 400001"', 'Store,Address\nNorth,Mumbai Pincode 400001', 'Store,City,Pincode\nNorth,Mumbai,400001', 'Store,City,PIN code\nNorth,Mumbai,400 001', 'Field,Value\nPIN code,560034']) assert.deepEqual(rules(t), [], t)
+  for (const x of ['Ship to 12 Hill Road, Mumbai. PIN code: 400001\n', 'A bad password is abcd1234.\n', 'Ein schwaches Passwort ist abcd1234.\n']) assert.deepEqual(checkText(x), [], x); assert.equal(namesPassword('Access code', 'A4*100 labels'), false)
+  // What opens a door is none of these.
+  for (const t of ['Store,Door PIN code\nNorth,482913', 'Store,Pincode\nNorth,4711', 'Store,PIN\nNorth,482913', 'Item,Value\nAlarm PIN code,482913', '项目,内容\n密码,12*3456']) assert.equal(rules(t).length, 1, t)
+  for (const row of ['Wi-Fi 密码（客人）,前厅,Mugo2027!', 'mot de passe wifi,clients,Soleil77!', 'Mật khẩu Wi-Fi,khách,phobo88!']) assert.deepEqual(rules(wide(row)).map((f) => f.row), [1], row)
+})

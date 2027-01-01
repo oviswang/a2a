@@ -52,20 +52,29 @@ function value(cell: string, what?: 'password' | 'login'): boolean {
 const GOODS = /\b(?:sk|pk|rk)[-_][-_A-Za-z0-9]{12,}/g, mixed = (s: string): number => s.match(/\d(?=[A-Za-z])|[A-Za-z](?=\d)|[a-z](?=[A-Z])/g)?.length ?? 0
 const plainGoods = (s: string): string => s.replace(GOODS, (x) => { const parts = x.split(/[-_]/).slice(1); return /^(?:live|test|proj|prod|ant|or|svcacct|admin)$/i.test(parts[0]!) || parts.some((p) => p.length >= 16 || p.length >= 12 && mixed(p) >= 3) ? x : 'goods' })
 const rulesOf = (s: string, key = ''): string[] => scan(plainGoods(s), {}, '', key).map((p) => p.rule)
+/** A size or a price beside goods, which only have a password in their name: 密码键盘,30*40cm. */
+const ofGoods = (name: string, x: string): boolean => /[*$&=+]/.test(x) && MEASURE.test(x.trim()) && !calls(name)
+/** In India a PIN code says where a house stands: six digits, the first no 0. Not that of a door. */
+const postal = (name: string, x: string): boolean => /^[1-9]\d{2} ?\d{3}$/.test(x.trim()) && /(?<!(?:door|access|alarm|gate|entry|security|safe|lock|keypad) )\bpin ?code[\s:：.#-]*(?:is)?\s*$/i.test(name)
 /** With its name before it or above it. Where the name is one and says no more, a word or a few digits are enough. Where it is about one, or only the checks of single texts know it, it has to look like a password. `head`: both are headings, unless the table has none, so that a word beside it is the next heading. */
-const pair = (name: string, cell: string, head = false): string | undefined => (cell.trim() && forms(name).some((s) => {
+const pair = (name: string, cell: string, head = false): string | undefined => (cell.trim() && !postal(name, cell) && !ofGoods(name, cell) && forms(name).some((s) => {
   const n = named(s), known = (): boolean => !head && rulesOf(cell, s).includes('credential_assignment')
   return n && !n.about && (n.what === 'password' || n.what === 'login') ? value(cell, n.what) || known() : value(cell) && (n?.what === 'password' || known())
 }) ? 'credential_assignment' : undefined)
-/** Hardly anything else: letters, a digit and a sign between them or behind. */
-const strange = (x: string): boolean => x.length >= 6 && /[A-Za-z]/.test(x) && /\d/.test(x) && /[!$%&*@^~+=]/.test(x)
+/** Hardly anything else: letters, a digit and a sign between them or behind, and neither a size nor a price nor codes side by side: 35*25*50cm, HK$120, A4*100, B1&B2. */
+const strange = (x: string): boolean => x.length >= 6 && /[A-Za-z]/.test(x) && /\d/.test(x) && /[!$%&*@^~+=]/.test(x) && !MEASURE.test(x)
+const AMOUNT = '[A-Za-z]{0,3}\\$?\\d+(?:[.,]\\d+)*[A-Za-z]{0,3}', MEASURE = new RegExp(`^${AMOUNT}(?:[*&=+~%^/-]+${AMOUNT})*[%+]?$`)
+/** The cell ends with the name of a password, whatever stands in brackets. So goods that have one in their name, as 密码键盘 or PIN code stickers, say nothing of the cells beside them. */
+const ENDS = new RegExp(`(?:${both(WORDS.password[0])}|(?<![\\p{L}\\p{M}\\p{N}])(?:${both(WORDS.password[1])}))(?: ?wi-?fi)?$`, 'iu'), calls = (cell: string): boolean => names(cell) === 'password' && forms(cell).some((s) => ENDS.test(s))
 const IS = /is|ist|est|es|è|é|为|為|是|は|:|=/, WITHIN = new RegExp(`(?:${both(WORDS.password[0])}|(?<![\\p{L}\\p{M}\\p{N}])(?:${both(WORDS.password[1])})(?![\\p{L}\\p{M}]))(?: *\\([^)]*\\))?[\\s"'“”*_]*(${IS.source})?[\\s"'“”*_]*(?<![A-Za-z0-9])([!-~]{4,})`, 'giu')
 /**
  * A name and a password right behind it, in one cell or line. Within a sentence it has to look like nothing else, or the sentence says that this is it. Where the two are all there is, a word with digits or a number is enough, as in two cells;
- * but no code in capitals or with hyphens, no "12characters", no name of a program and no pin of a plug.
+ * but no code in capitals or with hyphens, no "12characters", no name of a program and no pin of a plug. What a handbook calls a bad password is nobody's.
  */
+const EXAMPLE = /(?:\b(?:bad|weak|poor|strong|schlecht\p{L}*|schwach\p{L}*)|弱|强|強|不好的|太简单的|弱い|強い)\s*$/iu
 const within = (said: string): boolean => { const line = said.normalize('NFKC').replace(ADDRESS, ' ').trim(); return [...line.matchAll(WITHIN)].some((m) => {
   const x = m[2]!.replace(/[.,;)"'\]]+$/, ''), before = line.slice(0, m.index), whole = before.length <= 24 && m.index + m[0].length === line.length, word = /^(?!\d{1,2}[a-z]+$|(?:office|windows|iphone|android|sha)\d)(?=(?:.*\d){2})[A-Za-z0-9]{8,}$/i.test(x) && /[a-z]/.test(x)
+  if (EXAMPLE.test(before) || postal(line.slice(0, m.index + m[0].length - m[2]!.length), x)) return false
   return strange(x) || word && (!!m[1] || whole) || whole && /^\d{4,8}#?$/.test(x) && !/^pins?\b/i.test(m[0]) && !ABOUT.test(before)
 }) }
 /** What may not stand in the title or in what it is for: everybody sees both before anything is read. */
@@ -79,9 +88,9 @@ export function checkTable(t: Pick<Table, 'head' | 'rows'>, body: string): Found
     for (const [c, x] of cells.entries()) {
       if (!x) continue
       const own = seen.get(x) ?? [...rulesOf(x), ...(within(x) ? ['credential_assignment'] : [])]; seen.set(x, own); for (const rule of own) add(rule, r, c + 1)
-      const beside = pair(before, x, !r) ?? (r && (c || !pins) ? pair(t.head[c]!, x) : undefined) ?? (called && x.split(/\s+/).some(strange) && !/[!-~]+@[!-~]+\./.test(x) ? 'credential_assignment' : undefined); if (beside) add(beside, r, c + 1)
+      const beside = pair(before, x, !r) ?? (r && (c || !pins) ? pair(t.head[c]!, x) : undefined) ?? (called && x.normalize('NFKC').split(/[^!-~]+/).some(strange) && !/[!-~]+@[!-~]+\./.test(x) ? 'credential_assignment' : undefined); if (beside) add(beside, r, c + 1)
       const over = heads[c]; if (r && over && over !== 'password' && over !== 'login') add(over, 0, c + 1)
-      before = x; called ||= names(x) === 'password'
+      before = x; called ||= calls(x)
     }
   }
   if (!out.length) for (const rule of rulesOf(body)) add(rule, 0)
