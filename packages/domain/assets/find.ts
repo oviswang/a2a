@@ -6,7 +6,7 @@ import { beijing, canonical, formatRef, plainTitle } from '#core/util.ts'
 import { CODE, KINDS } from '#contracts/kinds.ts'
 import { accessParams, accessTo, assetVersion, authorHidden, closuresOf, isKeeper, lacking, maintainerOf, needing, outdated, refusing, requiredClosure, requiredLinks, type Closure, type Node } from '../access.ts'
 import { LOOKUP, WORD_BY_WORD, mayActAlone, onlyShortFacts, plain, sameTask, taskNames } from '../lookup.ts'
-import { NO_LONGER, newsInPassing, sayStopped, stoppedFor, usedAmong } from '../attention.ts'
+import { NO_LONGER, newsInPassing, sayStopped, stoppedFor, usedAmong, withoutNames, type Beside } from '../attention.ts'
 import { authorsOf, nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
 import { NEWER_STOPPED, RULE_DISPUTED, caution, contestedWithin, doubtful, newerStopped, onHold, setAside, type Aside } from './caution.ts'
@@ -456,7 +456,7 @@ const suggest = defineOp<Suggest, unknown>({
     // What was stopped is told before what is recommended costs its place: silence would let everybody do it the wrong way again.
     const notes = await whoseStopped(ctx, await stoppedHere(ctx, { names: tasks, said: [i.task_kind], any: !rows.length && !waits.length }))
     while (notes.items.length && estimateHigh(JSON.stringify(notes.out(false))) > left) notes.items.pop()
-    let ended: ReturnType<typeof notes.out> = notes.out(false); const named = new Set([...await notes.note(), ...waits.map((x) => `asset:${x.ref}`)]); if (ended.stopped) left -= estimateHigh(JSON.stringify(ended))
+    const ended = notes.out(false), named = new Set([...await notes.note(), ...waits.map((x) => `asset:${x.ref}`)]); if (ended.stopped) left -= estimateHigh(JSON.stringify(ended))
     const cardFor = async (v: Row): Promise<Obj> => {
       // A capability that cannot be used now, or failed since, is not named: it would read as advice to use it.
       const reviewedIn = reviewedWith(v)
@@ -487,8 +487,6 @@ const suggest = defineOp<Suggest, unknown>({
       if (own <= left) { left -= own; omitted.shift(); cards.push({ ...card, est_tokens: { total: own + body, body } }) } else dropped.unshift(v)
     }
     reduced ||= dropped.length > 0
-    // Which of their own work it was is said where the cards have left room for it.
-    const extra = estimateHigh(JSON.stringify(notes.out())) - estimateHigh(JSON.stringify(ended)); if (extra > 0 && extra <= left) { ended = notes.out(); left -= extra }
     for (const c of cards) await ctx.audit('asset.suggested', c['ref'], i.explicit ? {} : { automatic: true })
     // Nothing at all: say what stood in the way, or which names are in use, so that the agent does not take it for "there is no method".
     const nothing = async (): Promise<Obj> => {
@@ -507,7 +505,7 @@ const suggest = defineOp<Suggest, unknown>({
     const frame = { org: ctx.org.name, cards: [], budget_tokens: BUDGET, reduced_by_budget: false, ...(omitted.length ? { omitted } : {}), ...(wide ? { too_wide: wide } : {}), ...(current ? { in_progress: current } : {}) }
     // A list takes what room there is, so what this person has to hear is told first. Otherwise it comes last, and never in place of a card.
     let beyond = lists && i.budget_tokens === undefined ? LIST - BUDGET - estimateHigh(JSON.stringify(frame)) : 0
-    const tell = async (room: number): Promise<object> => { const news = await newsInPassing(ctx, (said) => estimateHigh(JSON.stringify(said)) <= room, !i.explicit && !cards.length, named); if (news.attention) left -= estimateHigh(JSON.stringify(news)); return news }
+    const tell = async (room: number): Promise<Beside> => { const news = await newsInPassing(ctx, (said) => estimateHigh(JSON.stringify(said)) <= room, !i.explicit && !cards.length, named); if (news.attention) left -= estimateHigh(JSON.stringify(withoutNames(news))); return news }
     const first = lists ? await tell((left + beyond) / 2) : undefined
     /** What to choose from by its title. First what is filed under this name, where that is too much to recommend any of it. Then whatever else there is, unless that alone is more than a sample: the agent knows the work, and nobody here knows its name for it. */
     const list = async (under: Row[] = []): Promise<Obj | null> => {
@@ -540,8 +538,11 @@ const suggest = defineOp<Suggest, unknown>({
     const news = first ?? await tell(left)
     // That nothing tells them apart sends to the titles, so it is only said next to some.
     const narrow = apart && (Object.keys(apart.full).length > 1 || others?.titles) ? [apart.full, apart.short].find((x) => sizeOf(x) <= left) : undefined
-    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : {}), ...(narrow ? { narrow_by: narrow } : {}), ...others, ...none, ...ended, ...(waits.length ? hold() : empty && !none['titles'] && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(example ? { example } : {}), ...(current ? { in_progress: current } : {}),
-      ...news }
+    // Which of their own work it was is said last of all, where everything else has left room for it: it never takes the place of a card, of news or of a title to choose from.
+    let spare = left - (narrow ? sizeOf(narrow) : 0) - (none['titles'] ? 0 : estimateHigh(JSON.stringify(none)))
+    const roomy = <T extends object>(whole: T, bare: T): T => { const more = estimateHigh(JSON.stringify(whole)) - estimateHigh(JSON.stringify(bare)); if (more > spare) return bare; spare -= more; return whole }
+    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : {}), ...(narrow ? { narrow_by: narrow } : {}), ...others, ...none, ...roomy(notes.out(), ended), ...(waits.length ? hold() : empty && !none['titles'] && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(example ? { example } : {}), ...(current ? { in_progress: current } : {}),
+      ...roomy(news, withoutNames(news)) }
   },
 })
 

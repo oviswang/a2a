@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { estimateHigh } from '#domain/assets/common.ts'
 import { getOp } from '#domain/registry.ts'
+import { put } from './assets-fixtures.ts'
 import { DAY, house, price, then, way, type House, type Obj } from './histories.kit.ts'
 
 type Person = House['zhou']
@@ -19,6 +20,9 @@ async function corrected(h: House, ref: string, issue_type: string, changed: str
   await h.mei.call('close_issue', { issue_id, changed, follow_up_by: 'mei', watch_until: new Date(+h.w.clock + 30 * 86_400_000).toISOString() }); h.w.advance(1); return issue_id
 }
 async function poster() { const h = await house(), p = way('poster', TITLE, '贴左边'), { ref: one } = await h.lin.yes('prepare_share', p); return { h, p, one, replace: async () => { h.w.advance(1); const r = await h.lin.yes('prepare_share', then(p, one, '居中', WRONG)); h.w.advance(1); return r['ref'] as string } } }
+/** Two people with as much finished work with the same versions: one under three long names, one under a single short one. What the names cost may show in nothing but the names. */
+const LONG = ['春季', '夏季', '秋季'].map((x) => `${x}海报要在三家门店里同时换上的那一批`), SHORT = ['图', '图', '图']
+const bare = (xs: Obj[]): Obj[] => xs.map(({ own_work: _, more_work: __, ...x }) => x)
 const other = async (who: Person, more: Obj = {}): Promise<Obj> => who.call('suggest_assets', { task_kind: 'something_else', ...more }), rows = (h: House) => h.w.sql('SELECT use_id, issue_id, result, note FROM use_rechecks ORDER BY id')
 
 test('of two things to look at again the one that the person spoke of is kept at once in their words, and the answers say so; the one they called unchecked stays open', async () => {
@@ -85,4 +89,50 @@ test('with little room the names of the work go first, and what was wrong is sti
   const full = (await other(h.zhou))['attention'], size = estimateHigh(JSON.stringify({ attention: full })); assert.deepEqual([full.stopped[0].own_work.length, full.stopped[0].wrong, full.stopped[0].instead.says], [3, '成本算错了', '加急费 100 元'])
   const less = (await other(h.yang, { budget_tokens: 2 * size - 20 }))['attention']; assert.deepEqual([less.stopped[0].own_work, less.stopped[0].own_uses, less.stopped[0].wrong, less.stopped[0].instead.says], [undefined, 3, '成本算错了', '加急费 100 元']); assert.doesNotMatch(less.how, /own_work/)
   const { own_work: _, ...bare } = less.stopped[0], least = (await other(h.lin, { budget_tokens: 2 * estimateHigh(JSON.stringify({ attention: { ...less, stopped: [bare] } })) - 50 }))['attention']; assert.deepEqual(Object.keys(least.stopped[0]), ['ref', 'title', 'own_uses'])
+})
+
+test('names of work with one stopped version never cost what is said of another one that the person used', async () => {
+  for (const [cards, stops, whole] of [[2, 2, true], [3, 1, false]] as const) {
+    const h = await house(), { lin, amy, w } = h, stop: string[] = [], p = price('caption', '字幕放在画面下方三分之一处，留出商标的位置', { title: '字幕位置' })
+    for (let n = 0; n < stops; n++) { stop.push((await lin.yes('prepare_share', way('poster', `海报怎么排${n}`, `贴左边${n}`)))['ref']); w.advance(1) }
+    const { ref: caption } = await amy.yes('prepare_share', p); w.advance(1); for (const t of ['字号怎么定', '颜色怎么选', '留白怎么留'].slice(0, cards)) { await lin.yes('prepare_share', way('poster', t, '先看一遍原稿，再按店里的尺寸定下来')); w.advance(1) }
+    for (const [who, names] of [[h.zhou, LONG], [h.yang, SHORT]] as const) { for (const ref of stop) for (const n of names) await made(h, who, ref, n); await made(h, who, caption, '第三集') }
+    for (const ref of stop) { await lin.yes('suspend_version', { ref, reason: 'wrong_content', why: '左边会被裁掉，门店里看不到价格' }); w.advance(1) }
+    await amy.yes('prepare_share', then(p, caption, '字幕放在画面上方三分之一处，不要压住商标', '下方会被按钮挡住，客户看不见')); w.advance(1)
+    const a = await h.zhou.call('suggest_assets', { task_kind: 'poster' }), b = await h.yang.call('suggest_assets', { task_kind: 'poster' }); assert.equal(a['cards'].length, cards); assert.ok(a['attention'], `${cards} cards: the notice is there`)
+    const [x] = a['attention'].stopped; assert.deepEqual([x.wrong, !!x.instead?.says], ['下方会被按钮挡住，客户看不见', whole]); assert.deepEqual(bare(a['attention'].stopped), bare(b['attention'].stopped))
+  }
+})
+test('nor do they cost a title to choose from, whether they stand beside what was stopped or in the notice', async () => {
+  for (const notice of [false, true]) {
+    const { h, one, replace } = await poster(), { lin, zhou, yang, w } = h
+    for (let n = 0; n < 45; n++) await put(w, `m${n}@1`, { title: `门店第${n}种陈列方式怎么做才对`, applicability: { task_kinds: [`kind_${String.fromCharCode(97 + n % 26)}${String.fromCharCode(97 + Math.floor(n / 26))}`], markets: ['*'], languages: ['*'] } } as never)
+    for (const [who, names] of [[zhou, LONG], [yang, SHORT]] as const) for (const n of names) await made(h, who, one, n)
+    if (notice) await replace(); else { await lin.yes('suspend_version', { ref: one, reason: 'wrong_content', why: WRONG }); w.advance(1) }
+    for (const budget of [{}, { budget_tokens: 1000 }]) { const a = await other(zhou, budget), b = await other(yang, budget); assert.deepEqual([a['titles'].items.length, a['titles'].more], [b['titles'].items.length, b['titles'].more]); if (!('budget_tokens' in budget)) assert.ok(a[notice ? 'attention' : 'stopped']); h.w.advance(2 * DAY) }
+  }
+})
+test('the shortest answer of a person is kept as they gave it; what colleagues read still has to say something', async () => {
+  const { h, one } = await poster(), { zhou, mei, w } = h, use_id = await made(h, zhou, one, '第七集海报'), a = await corrected(h, one, 'overlap', '重叠已经改好')
+  for (const note of ['没问题', '改了', 'OK']) { const check = (await zhou.call('my_affected_uses'))['to_recheck'][0].corrections[0].check; await zhou.call('record_follow_up', { use_id, checks: [check], result: note === '改了' ? 'corrected' : 'no_impact', note }); assert.equal((await rows(h)).at(-1)!['note'], note) }
+  const { check } = (await zhou.call('my_affected_uses'))['to_recheck'][0].corrections[0]; for (const note of ['', '  ', '无']) await assert.rejects(zhou.call('record_follow_up', { use_id, checks: [check], result: 'no_impact', note }), /INVALID/)
+  w.advance(31 * DAY); await assert.rejects(mei.call('record_follow_up', { issue_id: a, result: 'held', note: '没问题' }), /INVALID/); assert.equal((await mei.call('record_follow_up', { issue_id: a, result: 'held', note: '用了四次，没有再出现' }))['status'], 'closed')
+})
+test('one answer for all work with a version says what else of that work stays open, and settles none of it', async () => {
+  const { h, one, replace } = await poster(), { zhou } = h, ids = [await made(h, zhou, one, '春季海报'), await made(h, zhou, one, '夏季海报')]; await corrected(h, one, 'overlap', '重叠已经改好'); await corrected(h, one, 'too_wide', '行宽已经改好'); await replace()
+  const mine = await zhou.call('my_affected_uses'); assert.match(mine['looked_how'], /to_recheck[^.]*for each use/); const all = { checks: [mine['uses'][0].not_looked_at.check], result: 'no_impact', note: '两张都看过了，没问题' }
+  const done = await zhou.call('record_follow_up', all); assert.deepEqual([done['covered'], done['still_open']], [2, 4]); const after = await zhou.call('my_affected_uses'); assert.ok(after['to_recheck'].every((u: Obj) => u['corrections'].every((c: Obj) => c['looked_at'] === null)))
+  for (const use_id of ids) await zhou.call('record_follow_up', { use_id, checks: after['to_recheck'].find((u: Obj) => u['use_id'] === use_id).corrections.map((c: Obj) => c['check']), result: 'no_impact', note: '两张都看过了，没问题' })
+  assert.equal((await zhou.call('my_affected_uses'))['looked_how'], undefined); const x = await poster(); for (const n of ['春季海报', '夏季海报']) await made(x.h, x.h.zhou, x.one, n); await x.replace()
+  const only = await x.h.zhou.call('record_follow_up', { ...all, checks: [(await x.h.zhou.call('my_affected_uses'))['uses'][0].not_looked_at.check] }); assert.deepEqual([only['covered'], only['still_open']], [2, undefined])
+})
+test('where the person only said that they looked, or that it is wrong and not changed yet, the answer says what to do with it', async () => {
+  const { h, one } = await poster(), { zhou } = h; await made(h, zhou, one, '第七集海报'); await corrected(h, one, 'overlap', '重叠已经改好'); await corrected(h, one, 'too_wide', '行宽已经改好')
+  const how = (await zhou.call('my_affected_uses'))['looked_how'] as string; assert.match(how, /only say that they looked[^.]*ask[^.]*what they found/); assert.match(how, /not changed yet[^.]*keep nothing[^.]*stays open/)
+})
+test('two pieces of work under the same name and delivery are told apart by their project, and only such are', async () => {
+  const { h, one, replace } = await poster(), { zhou } = h; for (const [project, delivery_id] of [['甲店', 'd1'], ['乙店', 'd1'], ['乙店', 'd2']]) { h.w.advance(1); await zhou.call('report_use', { explicit: true, ref: one, purpose: 'internal_production', task_alias: '海报', delivery: { project, delivery_id, revision: 1 } }) }
+  await replace(); const want = [{ task: '海报', delivery_id: 'd2' }, { task: '海报', delivery_id: 'd1', project: '乙店' }, { task: '海报', delivery_id: 'd1', project: '甲店' }], [x] = (await other(zhou))['attention'].stopped; assert.deepEqual([x.own_uses, x.own_work], [3, want]); assert.deepEqual((await zhou.waits('stopped_use'))[0]!['own_work'], want)
+  const y = await poster(); for (const project of ['甲店', '乙店']) { y.h.w.advance(1); await y.h.zhou.call('report_use', { explicit: true, ref: y.one, purpose: 'internal_production', task_alias: '海报', delivery: { project, delivery_id: 'd1', revision: 1 } }) }
+  await y.h.lin.yes('suspend_version', { ref: y.one, reason: 'wrong_content', why: WRONG }); y.h.w.advance(1); assert.deepEqual((await y.h.zhou.call('suggest_assets', { task_kind: 'poster' }))['stopped'].items[0].own_work, want.slice(1))
 })

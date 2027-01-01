@@ -235,16 +235,18 @@ async function lookedAtAll(ctx: Ctx, { result, note, checks, look_again }: Omit<
   const uses = (await chosen()).flatMap(([, a]) => a.uses), answer = newId('answer')
   await ctx.tx.run(`INSERT INTO use_rechecks(org_id,use_id,stop_id,against,closed_at,answer_id,result,note,look_again,fix_usable,at) SELECT app_org(), u.*, $5, $6, $7, $8, u.against IS NOT NULL, $9 FROM unnest($1::text[],$2::bigint[],$3::int[],$4::timestamptz[]) AS u(use_id,stop,against,at)`,
     [uses.map((u) => u.use_id), uses.map((u) => u.stop), uses.map((u) => u.against), uses.map((u) => u.stopped_at), answer, result, note, look_again ?? null, ctx.now])
-  return { result, answered_versions: asked.map(([ref]) => ref), covered: uses.length, ...(look_again ? { look_again } : {}), message: NOTED }
+  // What else there is to look at of the same work is no part of that answer, so they hear that it is still there.
+  const same = new Set(uses.map((u) => u.use_id)), left = (await recheckAmong(ctx, MOST_LOOKED)).found.flatMap((u) => (same.has(u.use_id) ? u.corrections.filter((c) => !c.looked_at) : [])).length
+  return { result, answered_versions: asked.map(([ref]) => ref), covered: uses.length, ...(left ? { still_open: left } : {}), ...(look_again ? { look_again } : {}), message: NOTED }
 }
 const NOTED = '已记下。这是你本人的说明，不作为证据，也没有改动或重新交付任何内容。'
 const LOOK_AGAIN = 'look_again 只和 cannot_tell 一起用：写本人说的那一天（明天或更晚、一年以内，如 2027-01-05），本人说不再看了就写 never。本人没有说就不填。'
 
 const recordFollowUp = defineOp({
   name: 'record_follow_up', title: '登记回访或重看结果',
-  description: 'Record how a closed issue went after its watch ended, so that it leaves the reminders of list_due_reviews. For the member in follow_up_by, the maintainer or an owner. held: it was used and the problem did not come back. not_observed: too little use to tell; never call that held. recurred opens the issue again at once, also before the watch ends; report the failure itself with record_learning_event. Others read this: show the exact words of note first, and send it only after a yes. With use_id instead of issue_id: what the person found in own old work that my_affected_uses gave a check for. Only they read it; it is no evidence and changes nothing. Once they said it in the conversation, keep it at once in their words, without asking. In checks only those they named; if they said it of all work with one version, only the check of its not_looked_at, without use_id. Never for silence, your own check, a reminder they saw or what they have not looked at. Ask only if item or result is unclear.',
+  description: 'Record how a closed issue went after its watch ended, so that it leaves the reminders of list_due_reviews. For the member in follow_up_by, the maintainer or an owner. held: it was used and the problem did not come back. not_observed: too little use to tell; never call that held. recurred opens the issue again at once, also before the watch ends; report the failure itself with record_learning_event. Others read this: show the exact words of note first, and send it only after a yes. With use_id instead of issue_id: what the person found in own old work that my_affected_uses gave a check for. Only they read it; it is no evidence and changes nothing. Once they said it in the conversation, keep it at once in their words, without asking. In checks only those they named; if they said it of all work with one version, the check of its not_looked_at, without use_id. Never for silence, your own check, a reminder they saw or what they have not looked at. Ask only if item or result is unclear.',
   scope: 'org', write: true, orgLearning: (i) => i['use_id'] !== undefined || i['checks'] !== undefined && i['issue_id'] === undefined,
-  input: object({ issue_id: { ...slug, description: 'For a follow-up. Give this or use_id.' }, use_id: { ...slug, description: 'For old work, from my_affected_uses. Give this or issue_id.' }, result: { enum: [...FOLLOWED, ...LOOKED], description: 'held, not_observed or recurred with issue_id; no_impact, corrected or cannot_tell with use_id.' }, note: { type: 'string', minLength: 4, maxLength: 500, description: 'What was looked at. Of old work: in their own words.' },
+  input: object({ issue_id: { ...slug, description: 'For a follow-up. Give this or use_id.' }, use_id: { ...slug, description: 'For old work, from my_affected_uses. Give this or issue_id.' }, result: { enum: [...FOLLOWED, ...LOOKED], description: 'held, not_observed or recurred with issue_id; no_impact, corrected or cannot_tell with use_id.' }, note: { type: 'string', minLength: 1, maxLength: 500, description: 'What was looked at, in at least 4 characters. Of old work: what they said, however short.' },
     checks: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true, items: { type: 'string', pattern: '^check_[0-9a-f]{24}\\.[0-9]{1,6}([fr]|v[0-9]{0,9})?$' }, description: 'With use_id: check of each correction or stopped version that this is about, as my_affected_uses gave it. The others stay open.' },
     look_again: { type: 'string', pattern: '^(never|[0-9]{4}-[0-9]{2}-[0-9]{2})$', description: 'Only with cannot_tell, and only if the person said it: the day on which their recurring look reminds them once, or never. Never make one up.' } }, ['result', 'note']),
   handler: async (ctx: Ctx, i: { issue_id?: string; use_id?: string; result: string; note: string; checks?: string[]; look_again?: string }) => {
@@ -258,7 +260,7 @@ const recordFollowUp = defineOp({
     if (!issue['watch_until']) return fail('PRECONDITION', '这个问题没有安排回访。')
     if (issue['follow_up_result']) return fail('CONFLICT', '已经登记过回访结果。')
     if (i.result !== 'recurred' && issue['watch_until'] > ctx.now) return fail('PRECONDITION', '观察期还没有结束。')
-    if (!substantive(i.note)) fail('INVALID', '请写明看了什么、结果怎样。')
+    if (!substantive(i.note) || i.note.length < 4) fail('INVALID', '请写明看了什么、结果怎样。')      // colleagues read this one
     if (scan(i.note).length) fail('SENSITIVE_CONTENT', '说明里含有不应上传的内容。')
     const status = i.result === 'recurred' ? 'reopened' : 'closed'
     // As with a new report: the issue is back, but stops everyone only once it is confirmed itself.
