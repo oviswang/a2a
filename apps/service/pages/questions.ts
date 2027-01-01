@@ -5,7 +5,7 @@
 import express, { type Response } from 'express'
 import type { Env } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
-import { CHANGED, previewStep, takeStep, viewQuestion, viewReport, type QuestionView, type ReportView, type Step } from '#domain/act.ts'
+import { CHANGED, previewStep, takeStep, viewQuestion, viewReport, viewVersion, type QuestionView, type ReportView, type Step } from '#domain/act.ts'
 import { OUT_OF_SIGHT } from '#domain/questions.ts'
 import { copyable } from './copyable.ts'
 import { day, html, WORDS, type Html } from '../html.ts'
@@ -27,7 +27,7 @@ const OUTCOMES = {
 const FIELDS = ['outcome', 'ref', 'ref_other', 'name', 'text', 'with']
 
 export function questionPages(env: Env, kit: PageKit): express.Router {
-  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { named, ours, facts, shown, said, more, option, words, line, tick, group, wrong, once, notice, alone, orAgain, taking, check, kept } = pieces(kit)
+  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { named, ours, told, facts, shown, said, more, option, words, line, tick, group, wrong, once, notice, alone, orAgain, taking, check, kept } = pieces(kit)
   const audience = (res: Response, a: string, mine = false): string => {
     const t = inLang(res), owners = a === 'owners'
     return mine ? owners ? t('你和所有者', 'You and the owners') : t('你、维护人和所有者', 'You, maintainers and owners') : owners ? t('提问的人和所有者', 'Whoever asked and the owners') : t('提问的人、维护人和所有者', 'Whoever asked, maintainers and owners')
@@ -172,7 +172,8 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
       if (field(req, 'step') === 'keep') {
         const keep = field(req, 'keep'), org = field(req, 'org'), t = inLang(res); if (!keep) return fail('INVALID', '请选择留哪一份。', { field: 'keep' })
         const out = await takeStep(env, me.userId, org, 'resolve_conflict', { issue_ids: [id], keep_ref: keep, ...(field(req, 'reason').trim() ? { reason: field(req, 'reason').trim() } : {}), ...(field(req, 'approval') === 'yes' ? { approval_first: true } : {}) }, taking(req))
-        return send(res, t('已经决定', 'Decided'), html`<p>${out['usable'] ? t('同事现在用的就是你留下的这一份。', 'Colleagues now use the one you kept.') : t('你留下的这一份现在还不能用。点下面的按钮，看看还差什么。', 'The one you kept cannot be used yet. Press the button below to see what is still missing.')}</p><p><a class="button" href="/do/version/${keep}/${org}">${t('打开它', 'Open it')}</a></p>`)
+        const v = out['usable'] ? undefined : await viewVersion(env, me.userId, keep, org), starts = v && 'plan' in v && v.plan?.starts
+        return send(res, t('已经决定', 'Decided'), html`<p>${starts ? told(res, starts) : out['usable'] ? t('同事现在用的就是你留下的这一份。', 'Colleagues now use the one you kept.') : t('你留下的这一份现在还不能用。点下面的按钮，看看还差什么。', 'The one you kept cannot be used yet. Press the button below to see what is still missing.')}</p><p><a class="button" href="/do/version/${keep}/${org}">${t('打开它', 'Open it')}</a></p>`)
       }
       if (field(req, 'step') !== 'follow') return fail('INVALID', '请选择要做什么。')
       if (!Object.hasOwn(HOW, result)) return fail('INVALID', '请选择你看到了什么。', { field: 'result' })
