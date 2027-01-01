@@ -10,7 +10,7 @@
 - An ordinary method works for the whole organization before anybody checked it. The checks at that moment find secrets, copies and programs that would run, never whether the method is right. It is marked as new until two colleagues say that it worked, and a wrong one may be used a few times before somebody says so. An owner can switch back to approval first.
 - Whether a method is ordinary depends on its kind and on what the author's agent says about it. A price or a company rule that was kept as an ordinary method works at once too; the page asks the author not to do that.
 - Whoever looks after a price, a fact or a company rule puts it in force alone. A mistake in it reaches everybody at once, until somebody says that it is wrong or it is taken back. Colleagues see that no second person checked it. Whether something is a contract or a promise to a customer is up to that person and their agent; the page reminds them.
-- Somebody who agreed to say yes in the conversation relies on their agent to report that yes truthfully. It counts only for ordinary methods, ten a day, and can be switched off on “My connections”. A method that was kept by mistake can be taken back, but not what colleagues already read.
+- Somebody who agreed to say yes in the conversation relies on their agent to report that yes truthfully. It counts for keeping a method, asking and answering colleagues, and the prices and rules that they look after, up to a number a day, and can be switched off on “My connections”. A wrong price confirmed this way reaches everybody at once, without a second person. A mistake can be put right, but not what colleagues already read or did with it.
 - The sentence that says why a method was stopped is written by the person who stopped it. Colleagues who could read the method see it, and nobody checks it.
 - A fact kept on somebody's own word says so. The service did not look for a source.
 - One colleague who says that a method is wrong holds it for everybody until its author or a maintainer looks.
@@ -61,7 +61,7 @@ These steps have no page, and a direct connection refuses them. They work in Cla
 - 普通方法在有人检查之前，全组织就能用。留下时的自动检查只找密钥、重复内容和会自动运行的程序，判断不了方法对不对。两位同事说有效之前，它一直标着“新方法”；不对的方法，可能要被用过几次才有人指出。所有者可以改回先批准、后使用。
 - 一个方法算不算普通，看它的类型，以及作者的智能体怎么说明它。把价格或公司规定当普通方法留下，也会马上生效；网页会提醒作者不要这样做。
 - 价格、事实和公司规定，由负责人一个人确认就生效。写错了，会马上影响所有人，直到有人说不对，或者负责人收回。同事会看到没有第二个人检查过。一项内容算不算合同或对客户的承诺，由负责人和负责人的智能体判断，网页会提醒。
-- 同意“以后在对话里确认”的人，要靠自己的智能体如实转达那句“好”。它只对普通方法有效，每天最多十个，随时可以在“我的连接”里关闭。留错的方法可以撤回，同事已经读到的内容收不回来。
+- 同意“以后在对话里确认”的人，要靠自己的智能体如实转达那句“好”。它对留下方法、问同事、答复同事，以及自己负责的价格和规定有效，每天有次数上限，随时可以在“我的连接”里关闭。这样确认的价格如果错了，会马上影响所有人，没有第二个人检查。说错了可以改回去，但同事已经读到的、已经照着做的，收不回来。
 - 只要有一位同事说方法不对，它就会对所有人暂停，直到作者或维护人看过。
 - 成员能看到一个方法有人独立检查过，但看不到是谁。维护人能看到名字，除非自己参与写过。
 - 谁看过别人对某个版本的意见，这份记录和阅读记录一样，在 365 天后删除。到那时版本还没有批准的，这个人之后的检查会重新算作独立检查。
