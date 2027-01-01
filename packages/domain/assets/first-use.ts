@@ -23,8 +23,6 @@ const KINDS_USED_FIRST: ReadonlySet<Kind> = new Set<Kind>(['skill', 'workflow', 
 const speaksAgainst = (p: Asked): boolean => p.kind === 'failure' && (p.content.details['severity'] !== 'normal' || /@[1-9]/.test(JSON.stringify([p.content.payload, p.content.details])))
 /** So many others have to say that it worked. */
 export const PROOF = 2
-/** So many methods a day one person may keep by saying yes in the conversation. More than that go to the page. */
-export const CHAT_YES_A_DAY = 10
 export const NEW_METHOD = '新方法，还没有经过验证，只作参考。用完以后，请告诉 A2A 这次合不合用。'
 export const PROVEN = '已验证：至少两位同事用过，都说有效。没有经过逐项检查。'
 export const HELD = '有同事说这个方法不对，现在先不要使用。等作者或维护人看过再说。'
@@ -55,6 +53,8 @@ export async function keeperConfirms(ctx: Ctx, p: Asked, { ready, copy, runs }: 
     || await ctx.tx.one(`SELECT 1 WHERE ${OPENED}`, [p.asset_id, p.base_revision + 1, p.audience])) return false
   return p.kind !== 'knowledge' || !(await contradicting(ctx, { asset_id: p.asset_id, payload: p.content.payload, details: p.content.details, applicability: p.content.applicability ?? {} })).some((ref) => ref !== ends)
 }
+/** What a member hands to whoever looks after it, a correction above all, where that one could put it in force alone: a word of theirs is enough for this, because nothing holds before it is decided. Nothing that somebody wanted approved first, nor for a reviewer by name. */
+export const forKeeper = (p: Asked, { ready, copy, runs }: { ready: boolean; copy: boolean; runs: boolean }): boolean => ready && !copy && !runs && p.review_first !== true && !p.reviewer_id && p.audience === 'org' && KINDS_CONFIRMED.has(p.kind)
 /** Puts a submitted proposal in force. For a method that is used first nobody decided on it, so nobody is written down as having done so. `confirmed`: whoever looks after it did. */
 export async function startUse(ctx: Ctx, s: Row, confirmed = false): Promise<Row> {
   const { alias } = (await ctx.tx.one('SELECT alias FROM memberships WHERE org_id=$1 AND user_id=$2', [ctx.org.id, s['submitter_id']]))!

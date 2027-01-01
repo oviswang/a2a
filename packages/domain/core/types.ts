@@ -108,6 +108,11 @@ export interface Op<I = any, O = any> {
   effect?: Effect
   /** Needs a trusted session: restricted reads, approvals, membership, exports. */
   sensitive?: boolean
+  /**
+   * Next to `sensitive`: also open to an agent's own session on a connection where the person agreed that their yes in the conversation is enough for facts, prices and rules (`chatRulesAt`). Nothing else of the trust comes with it:
+   * ctx.org.trusted stays false, so what is restricted stays hidden, and by that the handler knows that it has to show everything first and to take the person's yes for exactly that, see assets/in-chat.ts.
+   */
+  byYes?: true
   /** Next to `sensitive`: the page under /do where the person does this themselves, such as 'invite', or another one, such as '/connections', from input that nobody has checked. Undefined: none does. */
   page?: (input: Record<string, unknown>) => string | undefined
   /** Still allowed while the org has paused writes, e.g. leaving, revoking, quarantining. */

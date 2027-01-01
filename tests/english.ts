@@ -15,18 +15,22 @@ const MIXED = new Set(['stopped.items[].why', 'attention.stopped[].wrong', 'item
 /** The same words as ours, written by a person of the demo data. */
 const THEIRS: Found[] = [['groups[].methods[].observations[].exposure', '推荐']]
 
+/** What a person is asked to agree to, on a page or in the conversation, also where a list brings it along. */
+const previews = (sent: any, en: any): [any, any][] => [...(['confirmation_required', 'yes_in_chat'].includes(sent?.status) && sent.preview ? [[sent.preview, en.preview] as [any, any]] : []),
+  ...(Array.isArray(sent?.items) ? sent.items.flatMap((x: any, i: number) => (x?.in_chat?.choices ?? []).flatMap((c: any, k: number) => (c.preview ? [[c.preview, en.items[i].in_chat.choices[k].preview]] : []))) : [])]
+
 export function readsInEnglish(op: string, data: unknown): unknown {
   const sent = JSON.parse(JSON.stringify(data)), en = JSON.parse(JSON.stringify(answer(data))) as any
   for (const [path, text] of texts(en)) {
-    if (!HAN.test(text) || path.startsWith('preview.') || THEIRS.some(([p, t]) => p === path && t === text)) continue
+    if (!HAN.test(text) || path.startsWith('preview.') || path.includes('.preview.') || THEIRS.some(([p, t]) => p === path && t === text)) continue
     assert.ok(!(told.has(path) || named.has(path)) || MIXED.has(path) || texts(sent).some(([p, t]) => p === path && t !== text && (tell(t) ?? LABELS[t]) === text), `${op}: no English at ${path}: ${text}`)
     assert.ok(MIXED.has(path) || Object.hasOwn(LABELS, text) === false && tell(text) === undefined, `${op}: ours, but not named in answers.ts: ${path}: ${text}`)
   }
-  if (sent.status === 'confirmation_required' && sent.preview) {
-    assert.deepEqual(keys(en.preview).filter((k) => /\p{Script=Han}/u.test(k)), [], `${op}: names of fields in the preview`)
-    assert.equal(texts(en.preview).length, texts(sent.preview).length, `${op}: something in the preview was lost`)
-    const before = new Set(texts(sent.preview).map(([, t]) => t))
-    for (const [path, text] of texts(en.preview)) assert.ok(!HAN.test(text) || before.has(text) && tell(text) === undefined || !before.has(text), `${op}: no English in the preview at ${path}: ${text}`)
+  for (const [before, after] of previews(sent, en)) {
+    assert.deepEqual(keys(after).filter((k) => /\p{Script=Han}/u.test(k)), [], `${op}: names of fields in the preview`)
+    assert.equal(texts(after).length, texts(before).length, `${op}: something in the preview was lost`)
+    const was = new Set(texts(before).map(([, t]) => t))
+    for (const [path, text] of texts(after)) assert.ok(!HAN.test(text) || was.has(text) && tell(text) === undefined || !was.has(text), `${op}: no English in the preview at ${path}: ${text}`)
   }
   return en
 }

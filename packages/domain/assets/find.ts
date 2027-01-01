@@ -21,6 +21,7 @@ import { LIMITS } from '../business/batches.ts'
 import { confirmedIn, gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { FOLD, FOUND, PIECES, asked, closeness, nearest, scores, shared, spellings, type Hit } from './rank.ts'
+import { BY_CHAT, recordedInChat } from './in-chat.ts'
 import { LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateHigh, estimateTokens, fixedRef, input, latestVisible, nothingUsable, openConflicts, readCursor, readable, refOf, shortened, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
 import { EXAMPLE } from './example.ts'
 import { against, type Against, languageCovers, languageNames, languageTag, languagesFor, sameLanguage, sameLanguages } from './language-tags.ts'
@@ -329,7 +330,7 @@ const getVersion = defineOp<{ ref: string }, unknown>({
       license: { license_id: l['license_id'], label: l['label'], purposes: l['purposes'], can_modify: l['can_modify'], can_download: v.access.can_download, valid_until: l['valid_until'], ...(v['kind'] === 'resource' ? { usable_for: l['purposes'].filter((p: string) => (!Array.isArray(v['details']?.allowed_uses) || v['details'].allowed_uses.includes(p)) && (!more['under'] || more['under'].includes(p))) } : {}) },
       usable, ...(usable && !closed && !newer && SETTLES.has(v['kind']) && v['status'] === 'verified' && (!v['first_use_at'] || v['confirmed_by']) && !(more['superseded'] && await replaced(ctx, v)) ? { settled: SETTLED } : {}), ...(keeper && !usable ? { reason: v.access.reason ?? (short ? LACKING : aside!.reason) } : {}), ...(notices.length ? { notice: notices.join('') } : {}),
       newer_version: newer, ...(v['kind'] === 'learning' ? { issue: await issueOf(ctx, v) } : {}), ...(change ? { rollback_ref: change['rollback_ref'] && await refReadable(ctx, change['rollback_ref']) ? change['rollback_ref'] : null, rollback_when: change['rollback_when'] } : {}), ...(conflicts.length ? { conflicts } : {}), ...(v['kind'] === 'decision' ? { later_results: await laterResults(ctx, v) } : {}),
-      ...(said?.opinions_note || said?.opinions.length ? said : {}), ...(again.length ? { approved_again: again } : {}), ...(about ? { beside: about } : {}), ...await newsInPassing(ctx),
+      ...(said?.opinions_note || said?.opinions.length ? said : {}), ...(again.length ? { approved_again: again } : {}), ...(keeper && await recordedInChat(ctx, v['asset_id'], v['revision']) ? { record_note: BY_CHAT } : {}), ...(about ? { beside: about } : {}), ...await newsInPassing(ctx),
     }
   },
 })

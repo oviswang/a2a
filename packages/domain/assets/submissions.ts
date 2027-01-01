@@ -76,7 +76,7 @@ const get = defineOp<{ submission_id: string }, unknown>({
     for (const r of new Set(named)) if (!known.has(r) && !await refReadable(ctx, r)) hidden.add(r)
     const open = s['status'] === 'submitted' && s['submitter_id'] !== ctx.user.id && await decides(ctx, s), seen = (ref: string | null) => (hidden.has(ref) ? null : ref), page = doUrl(ctx.env, `proposal/${s['submission_id']}`)
     const notices = [...(hidden.size ? [UNSEEN, ...(ctx.org.trusted ? open ? [UNSURE] : [] : [open ? `本人在网站上也许能看到它们。请本人打开这份提案，在那里决定：${page}` : `本人在网站上也许能看到它们。请本人打开这份提案，在那里查看：${page}`])] : []), ...(open && ctx.org.trusted && await ctx.tx.one(`SELECT 1 WHERE ${OPENED}`, [s['asset_id'], s['base_revision'] + 1, s['audience']]) ? [OPENS] : [])]
-    return { ...head(s, known), content: c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: seen(s['source_ref']), regression_refs: s['regression_refs'].filter(seen), rollback_ref: seen(s['rollback_ref']), reason: s['reason'], ...(s['resolved_by_chat'] ? { by_agent: true } : {}), corrected_kind: s['corrected_kind'], ...more, note: FROM_OTHERS, ...(notices.length ? { notices } : {}) }
+    return { ...head(s, known), content: c && c.stops_base?.of ? { ...c, stops_base: { why: c.stops_base.why, ...(c.stops_base.past_work ? { past_work: c.stops_base.past_work } : {}) } } : c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: seen(s['source_ref']), regression_refs: s['regression_refs'].filter(seen), rollback_ref: seen(s['rollback_ref']), reason: s['reason'], ...(s['resolved_by_chat'] ? { by_agent: true } : {}), corrected_kind: s['corrected_kind'], ...more, note: FROM_OTHERS, ...(notices.length ? { notices } : {}) }
   },
 })
 

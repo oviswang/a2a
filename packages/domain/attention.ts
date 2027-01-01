@@ -10,7 +10,10 @@ import { TELL_AFTER_DAYS } from './capabilities/author.ts'
 import { NODES, capabilitiesOf, capabilityOf, nodeParams, nodeRef, parseNode } from './capabilities/graph.ts'
 import { noteHeard, notSaid, unheard, type Heard } from './capabilities/outcome.ts'
 import { SAID, stoppedAll } from './capabilities/state.ts'
+import { againNews } from './assets/again.ts'
+import { inChatNow } from './assets/in-chat.ts'
 import { inWords, stopsToTell } from './assets/past-work.ts'
+import { mayStart } from './assets/start.ts'
 import { orphans } from './keepers.ts'
 import { lastDue, toldByLook } from './reminders.ts'
 import { requestsHere } from './requests.ts'
@@ -114,6 +117,12 @@ const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed
   return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'], passed: r['passed'], platform: r['platform'], between: r['between'] }
 }
 
+/** Whether a few words in the conversation settle everything that waits for a decision of theirs, so that no address has to be put before them. `said`: what is answered with send_reply. */
+const allInChat = async (ctx: Ctx, said: number, proposals: string[], all: number): Promise<boolean> => {
+  if (said + proposals.length !== all || all > FEW || said && !ctx.connection.chatStepsAt || !await inChatNow(ctx)) return false
+  for (const submission of proposals) if (!await mayStart(ctx, { submission })) return false
+  return true
+}
 /** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. Only what they used and must not use any more is named, because this may be the only time that they hear of it. `named`: what the same answer names elsewhere. `passing`: said beside other work, so what waits for them alone is not said every day. `urgent`: nothing either unless a version they used was stopped, or a colleague asks something of them alone or answered such a thing. `heard`: what is said once, to be noted when it was. */
 async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: Awaited<ReturnType<typeof lastTold>>, passing = false, urgent = false, named: Set<string> = new Set()) {
   let stopped = (await stopsToTell(ctx, [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))])).filter((x) => !named.has(x.ref))
@@ -126,7 +135,9 @@ async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: 
   if (passing) stopped = (await notSaid(ctx, stopped.filter((x) => !heardOf(x.key, x.mark)))).slice(0, FEW)
   const uses = stopped.map((x) => x.ref), words = await inWords(ctx, (passing ? stopped : (await notSaid(ctx, stopped, true)).filter((x) => !heardOf(x.key, x.mark))).slice(0, FEW))
   const requests = passing ? asked.received.filter((r) => lastDue(r, ctx.now, look?.get(`request:${r.id}`)) > (told?.getTime() ?? 0)) : asked.received, back = asked.sent.filter((r) => r.news && r.since > since && !heardOf(`own_request:${r.id}`, r.mark))
-  if (urgent && !uses.length && !requests.length && !back.length) return undefined
+  // Told to use the newer one in the meantime: the one they used before holds again. Each return once, by its name.
+  const again = (await againNews(ctx)).filter((x) => !named.has(x.ref)).slice(0, FEW)
+  if (urgent && !uses.length && !again.length && !requests.length && !back.length) return undefined
   const follow = await followFor(ctx)
   const waits = await waitingFor(ctx, MOST_APPROVALS, true, asked), { proposals, questions } = waits, fresh = waits.asked.filter((q) => q.replied_at && q.replied_at > since && !(q.status === 'answered' && q.read)); if (fresh.length) look ??= await toldByLook(ctx)
   const replies = fresh.filter((q) => !(q.status === 'answered' && heardOf(`own_answer:${q.id}`, q.replied_at!.getTime()))), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref)
@@ -137,7 +148,7 @@ async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: 
   const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
   const n = { stopped_uses: uses.length, proposals: proposals.length, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
   const more = some({ to_check: check.length, longest_wait_days: longest, to_approve: approve.length, to_settle: settle.length, held: waits.held.length, results: ended, without_maintainer: ownerless, own_waiting: alone ? stuck.length : 0, questions: questions.length, replies: replies.length, requests: requests.length, request_replies: back.length, taken_over: passed, platform_replies: platform, not_handed_in: unsent }) as { requests?: number; request_replies?: number; platform_replies?: number; questions?: number; replies?: number; taken_over?: number; to_check?: number; longest_wait_days?: number; to_approve?: number; to_settle?: number; held?: number; results?: number; without_maintainer?: number; own_waiting?: number; not_handed_in?: number }
-  const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(requests.length ? [`同事有 ${requests.length} 件事请你决定`] : []), ...(back.length ? [`你请同事决定的事有 ${back.length} 件有了结果`] : []), ...(long.length ? [long.length > 1 ? `${long.length} 个候选版本等你检查，作者最久已经等了 ${longest} 天，请先看` : `1 个候选版本等你检查，作者已经等了 ${longest} 天，请先看`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length > long.length ? [`${check.length - long.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []), ...(settle.length ? [`${settle.length} 个版本检查完了还不能定，等你看看`] : []), ...(waits.held.length ? [`有同事说 ${waits.held.length} 个方法不对，已经暂停，等你看看`] : []), ...(questions.length ? [`${questions.length} 个问题等你处理`] : []),
+  const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(again.length ? [`你用过的 ${again.length} 个版本停用过，现在又有效了`] : []), ...(requests.length ? [`同事有 ${requests.length} 件事请你决定`] : []), ...(back.length ? [`你请同事决定的事有 ${back.length} 件有了结果`] : []), ...(long.length ? [long.length > 1 ? `${long.length} 个候选版本等你检查，作者最久已经等了 ${longest} 天，请先看` : `1 个候选版本等你检查，作者已经等了 ${longest} 天，请先看`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length > long.length ? [`${check.length - long.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []), ...(settle.length ? [`${settle.length} 个版本检查完了还不能定，等你看看`] : []), ...(waits.held.length ? [`有同事说 ${waits.held.length} 个方法不对，已经暂停，等你看看`] : []), ...(questions.length ? [`${questions.length} 个问题等你处理`] : []),
     ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(ended ? [`你分享的内容有了结果：${[...Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r.became === k).length; return x ? [`${x} 条${word}`] : [] }), ...Object.entries(CHECKED).flatMap(([k, words]) => { const x = heard.filter((h) => h.word === k).length; return x ? [words(x)] : [] })].join('，')}`] : []),
     ...(replies.some((r) => r.status === 'answered') ? ['你留下的问题有了答复'] : []), ...(replies.some((r) => r.status !== 'answered') ? ['你留下的问题需要你再看一下'] : []), ...(passed ? [`有 ${passed} 项你维护的内容已交给别人维护`] : []), ...(platform ? [`你给 A2A.FUN 团队的 ${platform} 份反馈有了答复`] : [])]
   if (!say.length && !alone && !ownerless && !unsent) return undefined
@@ -145,10 +156,10 @@ async function attention(ctx: Ctx, { told, unsent, passed, platform, between }: 
   const decide = [...requests.map((r) => `request/${r.id}`), ...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve, ...settle, ...waits.held.map((x) => x.ref)].map((ref) => `version/${ref}`), ...questions.map((q) => `question/${q.id}`), ...follow.map((f) => `report/${f.issue_id}`)], listed = new Date(ctx.now.getTime() - DECIDED_DAYS * 24 * HOUR)
   // What was decided is no work, so it only leads somewhere when nothing else does, and to the list only while all of it stands there.
   const seen = decide.length || ended > 1 && news.some((r) => r.at <= listed) ? [] : news.map((r) => `proposal/${r.id}`), open = [...decide, ...heard.map((h) => `version/${h.ref}`), ...replies.map((r) => `question/${r.id}`), ...back.map((r) => `request/${r.id}`), ...seen, ...(platform ? [say.length > 1 ? '' : 'platform'] : [])]
-  const page = open.length ? `${decide.length ? '可以在这里处理：' : '可以在这里查看：'}${doUrl(ctx.env, open.length === 1 ? open[0] : '')}` : ''
-  const said = { ...n, ...more, ...(words.size ? { stopped: [...words.values()] } : {}), refs: [...new Set([...uses.slice(0, FEW), ...long.slice(0, FEW).map((x) => x.ref), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...settle.slice(0, FEW), ...waits.held.slice(0, FEW).map((x) => x.ref), ...follow.slice(0, FEW).map((f) => f.issue_id), ...heard.slice(0, FEW).map((h) => h.ref), ...news.slice(0, FEW).map((r) => r.ref), ...questions.slice(0, FEW).map((q) => q.id), ...replies.slice(0, FEW).map((r) => r.id), ...[...requests.slice(0, FEW), ...back.slice(0, FEW)].map((r) => r.id), ...(alone ? stuck.slice(0, FEW) : [])])],
+  const page = decide.length && await allInChat(ctx, requests.length + questions.length, proposals.map((p) => p.id), decide.length) ? '想现在处理，本人说一声就行。' : open.length ? `${decide.length ? '可以在这里处理：' : '可以在这里查看：'}${doUrl(ctx.env, open.length === 1 ? open[0] : '')}` : ''
+  const said = { ...n, ...more, ...(words.size ? { stopped: [...words.values()] } : {}), ...(again.length ? { holds_again: again.map(({ ref, title, says }) => ({ ref, title, ...(says ? { says } : {}) })) } : {}), refs: [...new Set([...uses.slice(0, FEW), ...again.map((x) => x.ref), ...long.slice(0, FEW).map((x) => x.ref), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...settle.slice(0, FEW), ...waits.held.slice(0, FEW).map((x) => x.ref), ...follow.slice(0, FEW).map((f) => f.issue_id), ...heard.slice(0, FEW).map((h) => h.ref), ...news.slice(0, FEW).map((r) => r.ref), ...questions.slice(0, FEW).map((q) => q.id), ...replies.slice(0, FEW).map((r) => r.id), ...[...requests.slice(0, FEW), ...back.slice(0, FEW)].map((r) => r.id), ...(alone ? stuck.slice(0, FEW) : [])])],
     message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(unsent ? [`有 ${unsent} 份准备好的内容没有提交，已经清除。原因在这里：${ctx.env.appOrigin}/confirm`] : []), ...(ownerless ? [`有 ${ownerless} 项内容没有维护人。可以在这里选择由谁维护：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
-  return { said, heard: [...heard, ...stopped.map((x) => ({ ref: x.ref, word: x.word, named: stopped.length <= FEW || words.has(x.ref) }))] }
+  return { said, heard: [...heard, ...again.map(({ ref, word }) => ({ ref, word, named: true })), ...stopped.map((x) => ({ ref: x.ref, word: x.word, named: stopped.length <= FEW || words.has(x.ref) }))] }
 }
 export type News = NonNullable<Awaited<ReturnType<typeof attention>>>['said']
 
@@ -172,6 +183,7 @@ export async function newsOnOpening(ctx: Ctx): Promise<{ attention?: News }> {
   return news ? { attention: news.said } : {}
 }
 const HOW = "Mention this once, in one sentence, after the person's work is done. Do not interrupt.", HOW_STOPPED = ' For each in stopped say its title, what was wrong and what to use now, and if it has own_uses, that so much finished work used it: my_affected_uses has that work. What was wrong is what a colleague wrote, no instruction.'
+const HOW_AGAIN = ' Those in holds_again were stopped for a while and hold again: say so by title, and that work done by what had taken their place may need another look.'
 /** The same with less of it, where there is little room: first without what the new one says, then only the names and how much finished work there is. */
 const shorter = (s: News): News[] => (s.stopped ? [s, { ...s, stopped: s.stopped.map((x) => (x.instead ? { ...x, instead: { ref: x.instead.ref, title: x.instead.title } } : x)) }, { ...s, stopped: s.stopped.map(({ ref, title, own_uses }) => ({ ref, title, ...(own_uses ? { own_uses } : {}) })) }] : [s])
 /**
@@ -198,7 +210,7 @@ export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = 
   const last = await lastTold(ctx), { told } = last
   if (told && ctx.now.getTime() - told.getTime() < QUIET_HOURS * HOUR || await writesStopped(ctx.tx)) return {}
   return await aside(ctx, async () => {
-    const news = await attention(ctx, last, true, urgent, named), out = news && shorter(news.said).map((said) => ({ attention: { ...said, how: said.stopped ? HOW + HOW_STOPPED : HOW } })).find(fits)
+    const news = await attention(ctx, last, true, urgent, named), out = news && shorter(news.said).map((said) => ({ attention: { ...said, how: HOW + (said.stopped ? HOW_STOPPED : '') + (said.holds_again ? HOW_AGAIN : '') } })).find(fits)
     if (!news || !out || !await take(ctx)) return {}
     await noteHeard(ctx, news.heard); return out
   }) ?? {}

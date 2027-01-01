@@ -3,7 +3,7 @@ import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { refuseWhenPaused, writesStopped } from '#core/stop.ts'
-import { formatRef, plainTitle } from '#core/util.ts'
+import { beijing, formatRef, plainTitle } from '#core/util.ts'
 import { assetVersion, accessParams, isKeeper, maintains, rightsNarrowed } from '../access.ts'
 import { authorsOf } from '../capabilities/graph.ts'
 import { doubtful, NEWER_STOPPED } from './caution.ts'
@@ -16,7 +16,7 @@ import { PAST_WORK, SAID_WHY, UNTOLD, type Past } from './stop-words.ts'
 /** One line, as it is shown. */
 export const oneLine = (ctx: Ctx, why: string): string => { const line = why.replace(/\s+/g, ' ').trim(); refuseUnsafe(ctx, { why: line }); return line.length < 2 ? fail('INVALID', '请用一句话写明哪里不对。', { field: 'why' }) : line }
 
-export interface Stopped { actor: string; reason: string; why: string | null; swapped: boolean; /** What holds for finished work, also where only the kind of reason says so. */ past: Past | null }
+export interface Stopped { id: string; actor: string; reason: string; why: string | null; swapped: boolean; /** What holds for finished work, also where only the kind of reason says so. */ past: Past | null }
 /** SQL: the last stop of the version `v`, as `z`. */
 export const LAST_STOP = `LATERAL (SELECT z.id, z.actor, z.reason, z.why, z.swapped, z.past_work, z.at FROM version_stops z WHERE z.org_id=v.org_id AND z.asset_id=v.asset_id AND z.revision=v.revision ORDER BY z.id DESC LIMIT 1) z`
 export const lastStop = async (ctx: Ctx, id: string, revision: number): Promise<Stopped | undefined> => (await ctx.tx.one(`SELECT z.*, ${PAST_WORK} AS past FROM asset_versions v CROSS JOIN ${LAST_STOP} WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND v.status='suspended'`, [id, revision])) as Stopped | undefined
@@ -48,13 +48,17 @@ export async function stopVersion(ctx: Ctx, id: string, revision: number, reason
 }
 /** A fact that holds only from a later day takes the place of the one before on that day by itself, so that one goes on until then. */
 export const startsLater = (ctx: Ctx, kind: string, payload: Row): boolean => kind === 'knowledge' && Date.parse(String(payload['valid_from'])) > +ctx.now
+/** That day as it is said to somebody. Null: it holds as soon as it is in force. */
+export const startsOn = (ctx: Ctx, kind: string, payload: Row): string | null => (startsLater(ctx, kind, payload) ? beijing(payload['valid_from']) : null)
+/** From when it holds after a yes, and what people go by until then. `old`: there is one in use that it takes the place of. */
+export const fromWhen = (on: string | null, old: boolean): string => (on === null ? '同意以后，马上生效。' : old ? `从 ${on} 起生效。在那以前，继续用旧的。` : `从 ${on} 起生效。在那以前，还不能用。`)
 export interface Wrong { base: number; why: string; past_work?: Past; /** It goes on all the same: the new one holds only from a later day, or somebody who reads the old one may not read the new one. */ keeps: 'later' | 'narrower' | null }
 /** What the proposal behind this version said of the one before: that it is wrong, and why. Only while that one is still in force. */
 export async function wrongBefore(ctx: Ctx, id: string, revision: number): Promise<Wrong | undefined> {
-  const s = await ctx.tx.one(`SELECT s.base_revision AS base, s.content->'stops_base' AS said, CASE WHEN n.kind='knowledge' AND as_start(n.payload->>'valid_from')>$3 THEN 'later'
+  const s = await ctx.tx.one(`SELECT b.revision AS base, s.content->'stops_base' AS said, CASE WHEN n.kind='knowledge' AND as_start(n.payload->>'valid_from')>$3 THEN 'later'
       WHEN n.scope<>'org' AND (n.scope<>b.scope OR EXISTS (SELECT 1 FROM grants g JOIN memberships m ON m.org_id=g.org_id AND m.user_id=g.user_id AND m.status='active' WHERE g.org_id=b.org_id AND g.asset_id=b.asset_id AND g.revision=b.revision AND g.status='active' AND 'read'=ANY(g.actions) AND (g.valid_until IS NULL OR g.valid_until>$3)
         AND NOT EXISTS (SELECT 1 FROM grants h WHERE h.org_id=g.org_id AND h.asset_id=g.asset_id AND h.user_id=g.user_id AND h.status='active' AND 'read'=ANY(h.actions) AND (h.revision IS NULL OR h.revision=n.revision) AND (h.valid_until IS NULL OR h.valid_until>$3)))) THEN 'narrower' END AS keeps
-    FROM submissions s JOIN asset_versions b ON b.org_id=s.org_id AND b.asset_id=s.asset_id AND b.revision=s.base_revision AND b.status='verified' JOIN asset_versions n ON n.org_id=s.org_id AND n.asset_id=s.asset_id AND n.revision=s.result_revision
+    FROM submissions s JOIN asset_versions b ON b.org_id=s.org_id AND b.asset_id=s.asset_id AND b.revision=coalesce((s.content->'stops_base'->>'of')::int,s.base_revision) AND b.status='verified' JOIN asset_versions n ON n.org_id=s.org_id AND n.asset_id=s.asset_id AND n.revision=s.result_revision
     WHERE s.org_id=app_org() AND s.asset_id=$1 AND s.result_revision=$2 AND s.status='accepted' AND s.content->'stops_base' IS NOT NULL`, [id, revision, ctx.now])
   return s && { base: s['base'], ...s['said'], keeps: s['keeps'] }
 }
@@ -69,9 +73,10 @@ export async function endWrongBefore(ctx: Ctx, id: string, revision: number): Pr
 export const ownOrdinary = (ctx: Ctx, v: Row): boolean => v['author_id'] === ctx.user.id && !!v['first_use_at'] && (!v['confirmed_by'] || v['confirmed_by'] === ctx.user.id)
 export const mayStop = (ctx: Ctx, v: Row): boolean => isKeeper(ctx) || ownOrdinary(ctx, v)
 
+const NOT_IN_PAUSE = '组织已暂停写入，目前只能停用，不能恢复旧版本。', NOT_YOURS_TO_RETURN = '恢复这个旧版本，要由没有参与制作的维护人决定。'
 const NO_WAY_BACK = '这个旧版本不能恢复：它不在使用中，或者是因为别的原因停用的。'
 /** Whether this person may bring `v` back once everything newer is stopped. `newer`: those that were in force. */
-async function mayReturn(ctx: Ctx, v: Row, newer: Row[]): Promise<boolean> {
+export async function mayReturn(ctx: Ctx, v: Row, newer: Row[]): Promise<boolean> {
   // One's own ordinary method, after nothing but one's own versions that one stopped oneself. What a colleague stopped, or approved, takes somebody else.
   // Whoever confirmed the newer one alone takes only that back: the one before was approved, or confirmed by whoever looked after it.
   if ((!v['first_use_at'] || v['confirmed_by']) && newer.every((n) => n['confirmed_by'] === ctx.user.id && n['actor'] === ctx.user.id) && await maintains(ctx, 'asset', v['asset_id'])) return true
@@ -87,14 +92,22 @@ export async function returnable(ctx: Ctx, id: string, from: number, target: str
   if (!v['verified_at'] || v['status'] !== 'verified' && !swapped) return fail('PRECONDITION', NO_WAY_BACK)
   return { to, v, swapped }
 }
+/** The same before anything is stopped, for whoever is asked about it in the conversation: everything that would stand in the way of going back is found out before the person is asked. Null: another one is in force after `from`, so stopping that would not be going back. */
+export async function wouldReturn(ctx: Ctx, v: Row, target: string): Promise<Row | null> {
+  await refuseWhenPaused(ctx.tx, ctx.org.id, NOT_IN_PAUSE)
+  const id = v['asset_id'] as string, { to, v: b } = await returnable(ctx, id, v['revision'], target)
+  const newer = await ctx.tx.rows(`SELECT v.revision, v.status, v.first_use_at, v.confirmed_by, v.author_id, z.actor FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision>$2 AND v.verified_at IS NOT NULL AND v.status IN ('verified','suspended')`, [id, to.revision])
+  if (newer.some((n) => n['revision'] > v['revision'] && n['status'] === 'verified')) return null
+  return await mayReturn(ctx, b, newer.map((n) => (n['revision'] === v['revision'] ? { ...n, actor: ctx.user.id } : n))) ? b : fail('FORBIDDEN', NOT_YOURS_TO_RETURN)
+}
 /** Brings an earlier version back, after `from` was stopped. Everything is undone, the stopping too, where it could not be used then. */
 export async function goBack(ctx: Ctx, id: string, from: number, target: string, why: string | null): Promise<string> {
   // Stopping goes on during a pause; putting something in use does not.
-  await refuseWhenPaused(ctx.tx, ctx.org.id, '组织已暂停写入，目前只能停用，不能恢复旧版本。')
+  await refuseWhenPaused(ctx.tx, ctx.org.id, NOT_IN_PAUSE)
   const { to, v, swapped } = await returnable(ctx, id, from, target)
   const newer = await ctx.tx.rows(`SELECT v.revision, v.first_use_at, v.confirmed_by, v.author_id, z.actor FROM asset_versions v LEFT JOIN ${LAST_STOP} ON true WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision>$2 AND v.status='suspended' AND v.verified_at IS NOT NULL`, [id, to.revision])
   if (!newer.length) return fail('PRECONDITION', NO_WAY_BACK)
-  if (!await mayReturn(ctx, v, newer)) return fail('FORBIDDEN', '恢复这个旧版本，要由没有参与制作的维护人决定。')
+  if (!await mayReturn(ctx, v, newer)) return fail('FORBIDDEN', NOT_YOURS_TO_RETURN)
   // Counted anew: what was said before it was replaced does not prove it now.
   if (swapped) await ctx.tx.run(`UPDATE asset_versions SET status='verified'${v['first_use_at'] ? ', held_at=NULL, proven_at=NULL, first_use_at=$3' : ', verified_at=$3'} WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [id, to.revision, ctx.now])
   await ctx.tx.run('INSERT INTO restorations(org_id,asset_id,revision,past,reason,actor) VALUES (app_org(),$1,$2,$3,$4,$5)', [id, to.revision, newer.map((n) => n['revision']), why ?? '新版本停用，回到这个版本', ctx.user.id])
@@ -110,6 +123,36 @@ export async function wayBackFrom(ctx: Ctx, v: Row): Promise<{ ref: string; titl
   if (!b || b['status'] !== 'verified' || !await works(ctx, b['asset_id'], b['revision']) || !await mayReturn(ctx, b, [{ ...v, actor: ctx.user.id }])) return null
   return { ref: formatRef(b['asset_id'], b['revision']), title: plainTitle(b['title']) }
 }
+
+/** The version that this person could bring back with one sentence once `ref` is in force: the one right before it, also where it was replaced as wrong. Said where they put the newer one in force, so that a mistake costs no search. */
+export async function undoOf(ctx: Ctx, ref: string): Promise<string | null> {
+  const { id, revision } = fixedRef(ref), v = await ctx.tx.one(`SELECT * FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified'`, [id, revision]); if (!v) return null
+  const newer: Row[] = [{ ...v, actor: ctx.user.id }]; let ended = ''
+  for (const b of await ctx.tx.rows(`SELECT * FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision<$2 AND verified_at IS NOT NULL ORDER BY revision DESC LIMIT 20`, [id, revision])) {
+    const last = b['status'] === 'suspended' ? await lastStop(ctx, id, b['revision']) : undefined
+    if (b['status'] === 'verified' || last?.swapped && !UNTOLD.includes(last.reason) && (!ended || BigInt(last.id) > BigInt(ended))) return await mayReturn(ctx, b, newer) ? formatRef(id, b['revision']) : null
+    // One that somebody went back from is passed over: what was in force since is the one before it, if that ended only later.
+    if (!last || last.swapped || newer.length > 1 && BigInt(last.id) < BigInt(ended)) return null
+    newer.push({ ...b, actor: last.actor }); ended = last.id
+  }
+  return null
+}
+/** What people go by where the newest version was stopped and an earlier one came back: a change is made on the newest, and takes the place of this one. Otherwise the version itself. */
+export async function holdsNow<T extends Row>(ctx: Ctx, base: T): Promise<T> {
+  if (base['status'] !== 'suspended') return base
+  const r = await ctx.tx.one(`SELECT max(revision) AS n FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision<$2 AND status='verified'`, [base['asset_id'], base['revision']])
+  return r?.['n'] ? await assetVersion(ctx, base['asset_id'], r['n'], 'can_see').catch(() => base) as unknown as T : base
+}
+/** What is said of one that whoever looks after it has just put in force: also from which day, where it does not hold yet (`starts`), and that the one before goes on until then. `seen`: what colleagues read about who confirmed it. */
+export async function inForce(ctx: Ctx, ref: string, seen: string): Promise<{ notice: string; starts?: string }> {
+  const { id, revision } = fixedRef(ref), v = (await ctx.tx.one('SELECT kind, payload FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2', [id, revision]))!, on = startsOn(ctx, v['kind'], v['payload'])
+  const old = on !== null && !!await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision<$2 AND status='verified'`, [id, revision])
+  return on === null ? { notice: `已经生效。同事会看到：${seen}` } : { notice: `已经确认，从 ${on} 起生效。${old ? '在那以前，继续用旧的。' : '在那以前，还不能用。'}同事会看到：${seen}`, starts: on }
+}
+/** After going back, which nobody undoes by going forward again: what was stopped stays stopped. */
+export const WENT_BACK = '想再换成别的内容，本人随时说一声就行：用 prepare_share 再留一次。'
+/** How a mistake is taken back, for the agent of whoever has just put it in force. */
+export const TAKE_BACK = (back: string | null): string => (back ? `说错了，或者想用回原来的，本人随时说一声就行：用 suspend_version，go_back_to 写 ${back}。` : '说错了，本人随时说一声就行：把对的内容用 prepare_share 再留一次，带上 stops_base。')
 
 /** SQL: the reason for the last stop of `v`, as `g`, from before each was written to version_stops. */
 const NOTED = `LATERAL (SELECT detail->>'reason' AS reason, g.at FROM audit_log g WHERE g.org_id=v.org_id AND g.action='version.suspended' AND g.object_ref=v.asset_id||'@'||v.revision ORDER BY g.id DESC LIMIT 1) g`

@@ -43,6 +43,17 @@ export const HEADINGS: Record<string, string> = {
   '内容（原文）': 'Feedback (exact text)', 应该怎样: 'What should have happened', 接着: 'Goes with your feedback of', 智能体类别: 'Kind of agent', '问题（原文）': 'Question (exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 转给维护人和所有者的回访数: 'Follow-ups you promised that go to the maintainer and the owners', 一起撤回的提问数: 'Your questions, taken back with you',
   谁能看到反例: 'Who sees the counterexample', 谁能看到你的名字: 'Who sees your name', 批准后和新版本一起显示: 'Shown with the new version once approved',
   发给: 'Goes to', '请对方决定的事（原文）': 'What is asked (exact text)', '对方请你决定的事（原文）': 'What you are asked (exact text)', 最晚答复: 'Answer wished by', 答复给: 'Answer goes to',
+  '现在用的': 'In use now',
+  '换成': 'It becomes',
+  '要用起来的': 'What would be put in use',
+  '用回': 'Back to',
+  '留下': 'What stays',
+  '已经停用的': 'Stopped already',
+  '原来说的': 'What was said before',
+  '谁提出的': 'Who proposed it',
+  '对方说旧的哪里不对（原话）': 'What they say is wrong with the old one (exact text)',
+  '同事会看到': 'What colleagues see',
+  'starts': 'In force',
   '维护人': 'Maintainer',
   '一起撤回的、请同事决定的事数': 'What you asked colleagues to decide, taken back with you',
   '一起撤回的提案数': 'Your proposals that nobody has accepted yet, withdrawn with you',
@@ -53,7 +64,7 @@ export const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['says', 'sent_to', 'becomes', 'limits', '适用限制', '类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', 'past_work', '以前的工作', '用过旧版本的同事', 'until_then', '旧版本还在用', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['says', 'sent_to', 'becomes', 'starts', '什么时候能用', '谁提出的', '同事会看到', '原来说的', 'limits', '适用限制', '类型', '停用原因', 'source_basis', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', 'past_work', '以前的工作', '用过旧版本的同事', 'until_then', '旧版本还在用', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 export const SAYS: Record<string, string> = {
   // a request to one colleague
@@ -76,6 +87,23 @@ export const SAYS: Record<string, string> = {
   '内容泄露': 'Content was leaked',
   '确认后马上生效。同事会看到：由负责人本人确认，没有第二个人检查过。有人说不对，就自动暂停，等负责人看过。合同和对客户的承诺不要这样确认，请先交给另一位维护人批准。': 'It is in force at once after your yes. Colleagues see that whoever looks after it confirmed it and that no second person checked it. If somebody says that it is wrong, it is held until whoever looks after it has looked. Do not confirm contracts or promises to customers in this way. Have another maintainer approve them first.',
   '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。': 'After your yes, colleagues can use it at once. It is marked as “new, not yet verified”. It becomes “proven” only when two colleagues used it and said that it worked. If somebody says that it is wrong, it is held automatically. Do not keep official things such as prices, contracts and company rules in this way. Have a maintainer approve them first.',
+  '同意以后，马上生效。': 'In force at once after the yes.',
+  '从 {} 起生效。在那以前，继续用旧的。': 'In force from {}. Until then the old one goes on.',
+  '从 {} 起生效。在那以前，还不能用。': 'In force from {}. Until then it cannot be used.',
+  // the same as in messages.ts, for a preview
+  '新方法，还没有经过验证，只作参考。用完以后，请告诉 A2A 这次合不合用。': 'A new method that nobody has verified, for reference only. After using it, tell A2A whether it worked this time.',
+  '由负责人本人确认，没有第二个人检查过。': 'Confirmed by the person who looks after it. No second person checked it.',
+  '同事提出，由负责人确认，没有经过独立检查。': 'A colleague proposed it and the person who looks after it confirmed it. Nobody checked it independently.',
+  '负责人同意以后才生效。': 'In force once whoever looks after it agrees.',
+  '留下的这一份还要先检查和批准。': 'The one that stays still needs its check and approval.',
+  '本人自己': 'The person themselves',
+  '一位同事，名字在决定以后才显示': 'A colleague. The name is shown after the decision',
+  '旧的没有停用，所以不会请同事回头看以前的工作。': 'The old one is not stopped, so nobody is asked to look at earlier work again.',
+  '已经拿到的副本收不回来。': 'Copies that people already have cannot be called back.',
+  '已经停用': 'Stopped already',
+  '确认后，从 {} 起生效。在那以前，继续用旧的。同事会看到：由负责人本人确认，没有第二个人检查过。有人说不对，就自动暂停，等负责人看过。合同和对客户的承诺不要这样确认，请先交给另一位维护人批准。': 'After your yes it is in force from {}. Until then the old one goes on. Colleagues see that whoever looks after it confirmed it and that no second person checked it. If somebody says that it is wrong, it is held until whoever looks after it has looked. Do not confirm contracts or promises to customers in this way. Have another maintainer approve them first.',
+  '确认后，从 {} 起生效。在那以前，还不能用。同事会看到：由负责人本人确认，没有第二个人检查过。有人说不对，就自动暂停，等负责人看过。合同和对客户的承诺不要这样确认，请先交给另一位维护人批准。': 'After your yes it is in force from {}. Until then it cannot be used. Colleagues see that whoever looks after it confirmed it and that no second person checked it. If somebody says that it is wrong, it is held until whoever looks after it has looked. Do not confirm contracts or promises to customers in this way. Have another maintainer approve them first.',
+  '确认后马上生效。': 'In force at once after your yes.', '确认后，从 {} 起生效。在那以前，继续用旧的。': 'After your yes it is in force from {}. Until then the old one goes on.', '确认后，从 {} 起生效。在那以前，还不能用。': 'After your yes it is in force from {}. Until then it cannot be used.',
   '组织里的所有成员': 'Everybody in the organization',
   '确认后立即停用，所有人都不能再使用它。已经拿到的副本收不回来。': 'After your yes it stops at once, and nobody can use it any more. Copies that people already have cannot be called back.',
   '登记过使用它的同事，可以回头看看以前的工作要不要重做。只有他们自己看得到是哪些工作。': 'Colleagues who recorded a use can look again whether earlier work has to be done over. Only they see which work that is.',

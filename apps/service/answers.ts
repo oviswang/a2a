@@ -51,7 +51,7 @@ const all = (parts: string[], join: string): Said | undefined => { const en = pa
 const clauses = (s: string): Said | undefined => whole(s) ?? (s.includes('；') ? all(s.split('；'), '; ') : s.includes('，') ? all(s.split('，'), ', ') : undefined)
 
 /** Where our own texts stand in the answers. A field of the same name elsewhere, such as the note of some feedback, is a person's. */
-export const TOLD = ['before_sending.method.why[]', 'before_sending.method.limits[]', 'offer.ask', 'past_work', 'message', 'note', 'notice', 'next', 'next_step', 'kept', 'limits', 'readers_notice', 'opinions_note', 'comparison_note', 'attention.message', 'attention.stopped[].wrong', 'claim.reason', 'in_progress.notice', 'already_there.not_now', 'newer_basis.notice', 'notices[]', 'limits[]', 'cards[].why[]', 'cards[].limits[]',
+export const TOLD = ['before_sending.method.why[]', 'before_sending.method.limits[]', 'offer.ask', 'old_and_new.starts', 'past_work', 'message', 'note', 'record_note', 'notice', 'next', 'next_step', 'kept', 'limits', 'readers_notice', 'opinions_note', 'comparison_note', 'attention.message', 'attention.stopped[].wrong', 'claim.reason', 'in_progress.notice', 'already_there.not_now', 'newer_basis.notice', 'notices[]', 'limits[]', 'cards[].why[]', 'cards[].limits[]',
   'items[].notice', 'items[].why', 'items[].wrong', 'uses[].why', 'items[].answer', 'stopped.items[].why', 'waits.first[].why', 'items[].opinions_note', 'items[].newer_basis.notice', 'items[].recommendation.why', 'items[].recommendation.reasons[].text', 'items[].evidence[].notices[]', 'items[].due[].text', 'items[].due[].reviews[].text', 'between_environments[].message', 'groups[].comparison_note', 'groups[].methods[].notes[]',
   'notices[].text', 'reasons[].text', 'receipts[].message', 'questions[].message', 'requests[].message', 'questions[].limits[]', 'questions[].entries[].note', 'answered.message', 'uses[].message', 'versions[].reuse.reason', 'versions[].check.text', 'versions[].check.next', 'dropped[].name', 'checked_by.title', ...['label', 'title', 'steps', 'usual_mistake', 'exception', 'how'].map((k) => `example.${k}`)].map((p) => p.split(/\.|(?=\[\])/))
 /** Where one of our short words stands alone. */
@@ -60,11 +60,11 @@ export const NAMED = ['label', 'license.label', 'licenses[].label', 'items[].his
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date)
 /** The same answer with one place changed. Nothing is changed in place: a handler may answer with something it keeps. */
-function at(v: unknown, path: string[], say: (s: string) => string): unknown {
+function at(v: unknown, path: string[], say: (s: string) => string, whole?: (v: Record<string, unknown>) => unknown): unknown {
   const [step, ...rest] = path
-  if (step === undefined) return typeof v === 'string' ? say(v) : v
-  if (step === '[]') return Array.isArray(v) ? v.map((x) => at(x, rest, say)) : v
-  return isRecord(v) && Object.hasOwn(v, step) ? { ...v, [step]: at(v[step], rest, say) } : v
+  if (step === undefined) return typeof v === 'string' ? say(v) : whole && isRecord(v) ? whole(v) : v
+  if (step === '[]') return Array.isArray(v) ? v.map((x) => at(x, rest, say, whole)) : v
+  return isRecord(v) && Object.hasOwn(v, step) ? { ...v, [step]: at(v[step], rest, say, whole) } : v
 }
 const label = (s: string): string => own(LABELS, s) ?? own(MESSAGES, s) ?? s
 /** A step that is shown later reads the same wherever it stands. No person can have written it, see share.ts. */
@@ -77,7 +77,9 @@ export function answer<T>(data: T): T {
   for (const path of TOLD) out = at(out, path, (s) => tell(s) ?? s)
   for (const path of NAMED) out = at(out, path, labelAt(path))
   const shown = out as Record<string, unknown>
-  return ((data['status'] === 'confirmation_required' || data['status'] === 'yes_in_chat') && isRecord(shown['preview']) ? { ...shown, preview: ourPreview(shown['preview'], label) } : shown) as T
+  const asks = (data['status'] === 'confirmation_required' || data['status'] === 'yes_in_chat') && isRecord(shown['preview']) ? { ...shown, preview: ourPreview(shown['preview'], label) } : shown
+  // The same where a list brings it along, so that the person is only asked once.
+  return (isRecord(data) && 'in_chat_how' in data ? at(asks, ['items', '[]', 'in_chat', 'choices', '[]', 'preview'], (s) => s, (p) => ourPreview(p, label)) : asks) as T
 }
 /** What a refusal says. Its details keep their codes, names and numbers. */
 export function refused(code: Code, message: string, details?: Record<string, unknown>): { message: string; details?: Record<string, unknown> } {

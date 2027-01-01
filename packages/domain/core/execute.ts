@@ -93,7 +93,8 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, input: unknown,
      WHERE m.org_id=$1 AND m.user_id=$2`, [orgId, p.userId])
   if (!m || m['status'] !== 'active' || m['epoch'] !== membershipEpoch) return fail('ORG_NOT_SELECTED', ENDED)
   const permissions = new Set<Permission>(m['permissions'])
-  await admit(env, tx, op, { id: orgId, permissions, trusted }, { access_paused: m['access_paused'], writes_paused: m['writes_paused'] }, input, approved)
+  // The one door besides a trusted session, and for this question alone: the scope below keeps the real answer.
+  await admit(env, tx, op, { id: orgId, permissions, trusted: trusted || op.byYes === true && !!conn['chat_rules_at'] }, { access_paused: m['access_paused'], writes_paused: m['writes_paused'] }, input, approved)
   return withOrg(base, { id: orgId, name: m['org_name'], alias: m['alias'], permissions, membershipEpoch, rightsEpoch: m['rights_epoch'], trusted, contextId })
 }
 
