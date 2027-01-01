@@ -24,7 +24,7 @@ test('a method works for colleagues as soon as its author said yes, and is never
   await lin.approve(p.intent_id)
   const r = await lin.call('commit_share', { intent_id: p.intent_id })
   assert.equal(r.status, 'in_use'); assert.equal(await finds(zhou, r.ref), 'new_unproven')
-  const v = await zhou.call('get_version', { ref: r.ref }); assert.equal(v.usable, true); assert.match(v.notice, /还没有经过验证/)
+  const v = await zhou.call('get_version', { ref: r.ref }); assert.equal(v.usable, true); assert.equal(v.evidence_level, 'new_unproven', 'a code, and no sentence'); assert.equal('notice' in v, false)
   assert.equal((await mei.call('list_submissions', { waiting_for_me: true })).items.length, 0)
 })
 

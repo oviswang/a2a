@@ -271,6 +271,7 @@ export const SAYS: Record<string, string> = {
   '这个组织正在注销，你是最后一位所有者。你退出后，没有人能再取消注销，保留期满后内容由服务运营方删除。': 'This organization is being closed, and you are its last owner. Once you leave, nobody can cancel that any more, and the service operator deletes the content when the period is over.',
   '这个组织已注销，保留期已满，内容不能再查看，等服务运营方删除。所有者在删除之前仍可以让智能体取消注销。': 'This organization was closed and its period is over. Its content can no longer be read and waits for the service operator to delete it. Until then an owner can still have their agent cancel the closure.',
   '你和能看到原版本的维护人。另外，已有成员可以看这项内容的全部版本，也会看到这一版': 'You, and maintainers who can see the earlier version. Also, some members already have access to all versions of this and will see this one too',
+  '你和维护人。同事查到原来那一条时，也会看到这条改法，标着还没确认': 'You and the maintainers. Colleagues who look up the one in use see this correction too, marked as not confirmed yet',
   '你和维护人。另外，已有成员可以看这项内容的全部版本，也会看到这一版': 'You and the maintainers. Also, some members already have access to all versions of this and will see this one too',
   '你、{}和这项资产的维护人。另外，已有成员可以看这项内容的全部版本，也会看到这一版': 'You, {} and the maintainer of this asset. Also, some members already have access to all versions of this and will see this one too',
 }

@@ -126,7 +126,7 @@ test('the chat never settles more than the page would', async () => {
 })
 test('what an agent wrote down says so to its keepers, on its page and in what the agents did lately, and members see who confirmed it', async () => {
   await fresh(); const p = fact(), one = await keep(ann, p), sent = await keep(lin, changed(p, one['ref'], '加急费 90 元')), { ref } = await yes(ann, 'start_use', { submission_id: sent['submission_id'] })
-  for (const s of [ann, mei]) assert.equal((await s.call('get_version', { ref })).record_note, BY_CHAT); const seen = await kim.call('get_version', { ref }); assert.equal(seen.record_note, undefined); assert.match(JSON.stringify(seen), /同事提出，由负责人确认/)
+  for (const s of [ann, mei]) assert.equal((await s.call('get_version', { ref })).record_note, BY_CHAT); const seen = await kim.call('get_version', { ref }); assert.equal(seen.record_note, undefined); assert.equal(seen.evidence_level, 'confirmed_by_keeper'); assert.equal(seen.maintainer, 'ann')
   assert.equal((await viewVersion(w.env, 'user_ann', ref, 'studio') as Obj)['inChat'], true); const lately = async (n_: string): Promise<Obj[]> => (await viewWaiting(w.env, `user_${n_}`) as Obj)['orgs'][0].lately
   assert.ok((await lately('ann')).some((x) => x['kind'] === 'started' && x['id'] === ref)); assert.ok(!(await lately('lin')).some((x) => x['id'] === ref)); assert.ok((await lately('lin')).some((x) => x['id'] === sent['submission_id']))
   const s = await startTestService(w)

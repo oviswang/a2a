@@ -13,7 +13,9 @@ const on = (n: string) => w.connect(n, 'other', { singleOrg: 'studio' })
 const ann = await on('ann'), mei = await on('mei'), lin = await on('lin'), zhou = await on('zhou'), kim = await on('kim')
 type Obj = Record<string, any>
 let n = 0
+/** What the pages say of it. An agent reads the code confirmed_by_keeper and no such sentence. */
 const OWN = '由负责人本人确认，没有第二个人检查过。', TAKEN = '同事提出，由负责人确认，没有经过独立检查。'
+const quiet = (x: unknown): void => { const s = JSON.stringify(x); for (const line of [OWN, TAKEN, '没有第二个人检查']) assert.ok(!s.includes(line), line) }
 const once = () => newId('once')
 /** Each about something of its own, so that none contradicts another. */
 const fact = (statement = '加急费 50 元', more: Obj = {}): Obj => { n += 1; return { ...share('knowledge', { title: `加急费口径${n}`, export_allowed: false, origin: undefined, applicability: { task_kinds: [`fee_${n}`], languages: ['*'], markets: ['*'] } }), payload: { ...share('knowledge')['payload'], scope: `费用${n}` }, details: { statement, source_basis: 'own_word' }, ...more } }
@@ -26,10 +28,10 @@ const card = async (s: Session, p: Obj): Promise<Obj | undefined> => (await s.ca
 const waits = async (s: Session, p: Obj): Promise<Obj> => { const x = await s.call('prepare_share', p); assert.equal(x.works_at_once, false); return x }
 
 test('a maintainer puts a new fact in force with one press and then changes it with one press', async () => {
-  const p = fact(), one = await submit(ann, p); assert.equal(one.confirmed_by, 'you'); assert.match(one.notice, /由负责人本人确认/)
+  const p = fact(), one = await submit(ann, p); assert.equal(one.confirmed_by, 'you'); assert.match(one.notice, /^已经生效。在这里查看/); quiet(one)
   assert.equal((await version(one.ref)).confirmed_by, 'user_ann')
   const two = await submit(ann, changed(p, one.ref, '加急费 80 元')); assert.equal(two.confirmed_by, 'you'); assert.equal(two.stopped, one.ref)
-  assert.equal(await usable(kim, one.ref), false); const c = (await card(kim, p))!; assert.equal(c['ref'], two.ref); assert.ok(c['limits'].includes(OWN))
+  assert.equal(await usable(kim, one.ref), false); const c = (await card(kim, p))!; assert.equal(c['ref'], two.ref); quiet(c)
 })
 test('what somebody approved before is changed by whoever looks after it', async () => {
   const p = fact(), ref = await put(w, `fee-approved@1`, { kind: 'knowledge', title: p['title'], payload: p['payload'], details: p['details'], about: p['applicability'] })
@@ -43,11 +45,11 @@ test('a yes in the chat is not enough, and the agent cannot press', async () => 
     const p = await submit(lin, fact()); assert.equal(p.status, 'submitted'); await rejects(ann.call('start_use', { submission_id: p.submission_id }), 'UNTRUSTED_SESSION')
   } finally { await w.sql(`UPDATE connections SET chat_yes_at=NULL`) }
 })
-test('it says everywhere that nobody else checked it, and no number of uses makes it proven', async () => {
+test('a code says that nobody else checked it, no sentence does, and no number of uses makes it proven', async () => {
   const p = fact(), { ref } = await submit(ann, p); await says(kim, ref, 'worked'); await says(zhou, ref, 'worked'); await says(lin, ref, 'worked')
   assert.equal((await version(ref)).proven_at, null)
-  const read = await kim.call('get_version', { ref }); assert.equal(read.evidence_level, 'confirmed_by_keeper'); assert.ok(JSON.stringify(read).includes(OWN)); assert.ok(!/已验证|已批准/.test(JSON.stringify(read)))
-  const c = (await card(zhou, p))!; assert.ok(c['limits'].includes(OWN)); assert.ok(!c['limits'].some((x: string) => x.includes('新方法')))
+  const read = await kim.call('get_version', { ref }); assert.equal(read.evidence_level, 'confirmed_by_keeper'); quiet(read); assert.ok(!/已验证|已批准/.test(JSON.stringify(read)))
+  const c = (await card(zhou, p))!; quiet(c); assert.ok(!c['limits'].some((x: string) => x.includes('新方法')))
 })
 test('one word against it holds it until whoever looks after it has looked', async () => {
   const p = fact(), { ref } = await submit(ann, p); await says(kim, ref, 'wrong'); assert.ok((await version(ref)).held_at); assert.equal(await usable(zhou, ref), false)
@@ -107,7 +109,7 @@ test('a colleague proposes, whoever looks after it presses once, and both of the
   assert.equal((await viewProposal(w.env, 'user_ann', s.submission_id)).start, 'confirm'); assert.equal((await viewProposal(w.env, 'user_lin', s.submission_id)).start, false)
   await assert.rejects(takeStep(w.env, 'user_lin', 'studio', 'start_use', { submission_id: s.submission_id }, { seen: '', once: once() }))
   const r = await takeStep(w.env, 'user_ann', 'studio', 'start_use', { submission_id: s.submission_id }, { seen: '', once: once() }); assert.equal(r['confirmed'], true)
-  const c = (await card(kim, p))!; assert.equal(c['ref'], r['ref']); assert.ok(c['limits'].includes(TAKEN))
+  const c = (await card(kim, p))!; assert.equal(c['ref'], r['ref']); quiet(c); assert.equal((await kim.call('get_version', { ref: r['ref'] })).evidence_level, 'confirmed_by_keeper')
   const told = await lin.call('get_submission', { submission_id: s.submission_id }).catch(() => null); if (told) assert.ok(!JSON.stringify(told).includes('没有被采纳'))
   await rejects(lin.call('withdraw_submission', { submission_id: s.submission_id }), 'CONFLICT').catch(async () => {}); assert.equal(await usable(kim, r['ref']), true, 'its author cannot end what somebody else confirmed')
   await assert.rejects(lin.call('suspend_version', { ref: r['ref'], reason: 'wrong_content' }))

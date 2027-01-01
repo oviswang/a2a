@@ -79,6 +79,7 @@ const get = defineOp<{ submission_id: string }, unknown>({
     // Theirs was taken, and somebody stopped it since: said where they look it up, and nowhere else.
     const end = s['submitter_id'] === ctx.user.id && s['result_revision'] ? await lastStop(ctx, s['asset_id'], s['result_revision']) : undefined, ended = end && { ref: formatRef(s['asset_id'], s['result_revision']), ...(end.why && !UNTOLD.includes(end.reason) ? { why: end.why } : {}) }
     const notices = [...(hidden.size ? [UNSEEN, ...(ctx.org.trusted ? open ? [UNSURE] : [] : [open ? `本人在网站上也许能看到它们。请本人打开这份提案，在那里决定：${page}` : `本人在网站上也许能看到它们。请本人打开这份提案，在那里查看：${page}`])] : []), ...(open && ctx.org.trusted && await ctx.tx.one(`SELECT 1 WHERE ${OPENED}`, [s['asset_id'], s['base_revision'] + 1, s['audience']]) ? [OPENS] : [])]
+    if (c) delete c.seen_waiting      // ours: what the person was told
     return { ...head(s, known), ...(ended ? { ended } : {}), content: c && c.stops_base?.of ? { ...c, stops_base: { why: c.stops_base.why, ...(c.stops_base.past_work ? { past_work: c.stops_base.past_work } : {}) } } : c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: seen(s['source_ref']), regression_refs: s['regression_refs'].filter(seen), rollback_ref: seen(s['rollback_ref']), reason: s['reason'], ...(s['resolved_by_chat'] ? { by_agent: true } : {}), corrected_kind: s['corrected_kind'], ...more, note: FROM_OTHERS, ...(notices.length ? { notices } : {}) }
   },
 })

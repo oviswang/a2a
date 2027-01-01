@@ -47,7 +47,7 @@ test('while something required is missing there is no address to confirm on: all
   for (const [over, field] of [[{ details: {} }, 'details.input_schema'], [{ payload }, 'payload.outputs'], [{ applicability: { ...applicability, languages: [] } }, 'applicability.languages'], [{ payload: { ...complete.skill.payload, steps: '待补' } }, 'payload.steps']] as [Obj, string][]) {
     const e = await rejects(cleo.call('prepare_share', share('skill', { title: '齐全的一份', ...over })), 'INVALID'); assert.match(e.message, /内容还不完整，没有保存。/); assert.ok((e.details!['missing'] as Obj[]).some((m) => m['field'] === field), field); assert.ok(e.details!['fields']); assert.doesNotMatch(JSON.stringify(e.details), /confirm/)
   }
-  const part = await rejects(cleo.call('prepare_share', share('knowledge', { payload: { ...complete.knowledge.payload, valid_from: '2026-12-10' } })), 'INVALID'); assert.deepEqual(part.details!['missing'], [{ field: 'payload.valid_from', rule: 'time_zone_required' }])
+  const part = await rejects(cleo.call('prepare_share', share('knowledge', { payload: { ...complete.knowledge.payload, valid_from: '2026-12-10T08:00:00' } })), 'INVALID'); assert.deepEqual(part.details!['missing'], [{ field: 'payload.valid_from', rule: 'time_zone_required' }])
   assert.equal(await stored(), before); assert.equal(await status(whole), 'pending', 'the complete one still waits')
   await rejects(cleo.call('propose_change', { baseline_ref: 'skill@1', payload, details: complete.skill.details, counterexample: { input: '竖屏双语', expected: '不报重叠', observed: '报了重叠' }, expected_change: '并排不算重叠', rollback_when: '并排又被误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1' }), 'INVALID'); assert.equal(await stored(), before)
 })
@@ -105,7 +105,7 @@ test('on /do a person finds what became of their own proposals: sent back first 
   assert.doesNotMatch(main(await page('hugo', '/do')), /现在没有等你处理的事/, 'one that was sent back waits for them')
   for (const other of ['gina', 'mei']) assert.ok(!main(await page(other, '/do')).includes(back.id), other)
   // The notice leads there. Sent again, the old one is done with.
-  await w.sql(`DELETE FROM attention_told WHERE user_id='user_hugo'`); const news = (await hugo.call('search_assets', { query: '字幕' })).attention; assert.match(news.message, /你分享的内容有了结果/); assert.match(news.message, /可以在这里查看：https:\/\/a2a\.test\/do$/)
+  await w.sql(`DELETE FROM attention_told WHERE user_id='user_hugo'`); const news = (await hugo.call('search_assets', { query: '字幕' })).attention; assert.match(news.message, /你分享的内容有了结果/); assert.ok(news.message.endsWith(`可以在这里查看：https://a2a.test/do/proposal/${no.id}`), 'that one was taken is no reason to speak beside other work')
   await submit(hugo, share('skill', { title: '竖屏字幕' })); assert.ok(!all(main(await page('hugo', '/do'))).includes(back.id))
 })
 

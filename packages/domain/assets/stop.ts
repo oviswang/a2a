@@ -223,11 +223,11 @@ export async function holdsToday(ctx: Ctx, newest: Version): Promise<Version | u
   const r = await ctx.tx.one(`SELECT max(revision) AS n FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision<$2 AND status='verified' AND NOT (kind='knowledge' AND as_start(payload->>'valid_from')>$3)`, [newest['asset_id'], newest['revision'], ctx.now])
   return r?.['n'] ? await assetVersion(ctx, newest['asset_id'], r['n'], 'can_see').catch(() => undefined) : undefined
 }
-/** What is said of one that whoever looks after it has just put in force: also from which day, where it does not hold yet (`starts`), and that the one before goes on until then. `seen`: what colleagues read about who confirmed it. */
-export async function inForce(ctx: Ctx, ref: string, seen: string): Promise<{ notice: string; starts?: string }> {
+/** What is said of one that whoever looks after it has just put in force: also from which day, where it does not hold yet (`starts`), and that the one before goes on until then. Who checked it is no part of that: it stands on its page, and as a code wherever it is read. */
+export async function inForce(ctx: Ctx, ref: string): Promise<{ notice: string; starts?: string }> {
   const { id, revision } = fixedRef(ref), v = (await ctx.tx.one('SELECT kind, payload FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2', [id, revision]))!, on = startsOn(ctx, v['kind'], v['payload'])
   const old = on !== null && !!await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision<$2 AND status='verified' AND NOT (kind='knowledge' AND as_start(payload->>'valid_from')>$3)`, [id, revision, ctx.now])
-  return on === null ? { notice: `已经生效。同事会看到：${seen}` } : { notice: `已经确认，从 ${on} 起生效。${old ? '在那以前，继续用旧的。' : '在那以前，还不能用。'}同事会看到：${seen}`, starts: on }
+  return on === null ? { notice: '已经生效。' } : { notice: `已经确认，从 ${on} 起生效。${old ? '在那以前，继续用旧的。' : '在那以前，还不能用。'}`, starts: on }
 }
 /** After going back, which nobody undoes by going forward again: what was stopped stays stopped. */
 export const WENT_BACK = '想再换成别的内容，本人随时说一声就行：用 prepare_share 再留一次。'

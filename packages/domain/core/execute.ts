@@ -279,8 +279,9 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       if (!opts.idempotencyKey) return fail('INVALID', '写操作需要 Idempotency-Key。')
       if (opts.idempotencyKey.length > 200) return fail('INVALID', 'Idempotency-Key 过长。')
 
-      // Asking and running after approval are two requests. Told to "repeat the call", clients keep the key, so each has its own keys.
-      const scopeKey = [ctx.org?.id ?? '', ctx.user.id, ctx.connection.id, intentId === undefined ? op.name : `${op.name}:approved`, opts.idempotencyKey]
+      // Asking and running after approval are two requests, and so is the call that brings the person's yes along. Told to "repeat the call", clients keep the key, so each has its own keys.
+      const said = (input as { person_said_yes?: unknown } | null)?.person_said_yes === true
+      const scopeKey = [ctx.org?.id ?? '', ctx.user.id, ctx.connection.id, intentId !== undefined ? `${op.name}:approved` : said ? `${op.name}:said` : op.name, opts.idempotencyKey]
       const digest = digestOf({ input: intentId === undefined ? input : null, intent: intentId ?? null })
       // A concurrent duplicate blocks here until the first commits, then reads its response.
       let fresh = await tx.run('INSERT INTO idempotency(org_id,actor,client,operation,key,digest) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [...scopeKey, digest])
@@ -329,7 +330,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
           await ctx.audit(op.name, null)
         }
       }
-      await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(op.nothingDone?.includes(String((out as Record<string, unknown> | null)?.['status'])) ? ANEW : forReplay(out))])
+      await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(op.nothingDone?.includes(String((out as Record<string, unknown> | null)?.['status'])) ? ANEW : forReplay(out, op.notKept))])
       await stillAllowed(ctx)
       if (ctx.org) await countStored(env, tx, ctx.org.id)
       return JSON.parse(JSON.stringify(out ?? null))
@@ -353,11 +354,13 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
 const PENDING: ReadonlySet<unknown> = new Set(['confirmation_required', 'yes_in_chat'])
 /** Kept instead of an answer after which nothing had happened, see `nothingDone`: whoever repeats that call has it done anew. */
 const ANEW = { again: 'nothing_done', nothing_done: true } as const
-function forReplay(out: unknown): unknown {
+function forReplay(out: unknown, notKept: readonly string[] = []): unknown {
   const o = out as Record<string, unknown> | null | undefined
-  if (!PENDING.has(o?.['status'])) return o ?? null
-  const left = o!['agreed_not_submitted'] as Placed['left'] | undefined
-  return { ...o!, preview: null, ...(left ? { agreed_not_submitted: left.map((x) => ({ ...x, title: null })) } : {}) }
+  if (!o) return null
+  const kept = notKept.length ? Object.fromEntries(Object.entries(o).filter(([k]) => !notKept.includes(k))) : o
+  if (!PENDING.has(o['status'])) return kept
+  const left = o['agreed_not_submitted'] as Placed['left'] | undefined
+  return { ...kept, preview: null, ...(left ? { agreed_not_submitted: left.map((x) => ({ ...x, title: null })) } : {}) }
 }
 
 export const REFUSALS: ReadonlySet<string> = new Set(['FORBIDDEN', 'NOT_FOUND', 'UNTRUSTED_SESSION'])
