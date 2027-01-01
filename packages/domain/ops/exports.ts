@@ -9,7 +9,7 @@ import { heldBack } from '#domain/capabilities/author.ts'
 import { unjudged } from '#domain/capabilities/graph.ts'
 import { lacking, type Node } from '#domain/access.ts'
 import { contentProblems, stopReason, type Problem } from '#domain/exports/checks.ts'
-import { contentRows, loadNotes, loadVersions, planExport, versionRows, type ExportScope, type Frozen } from '#domain/exports/plan.ts'
+import { contentRows, loadNotes, loadVersions, planExport, textsNameKept, versionRows, type ExportScope, type Frozen } from '#domain/exports/plan.ts'
 import { pack } from '#domain/exports/pack.ts'
 
 const MAX_LIVE = 10
@@ -63,7 +63,7 @@ export const exportOps: Op[] = [
       const { counts, frozen, problems } = await plan(ctx, input)
       input.shown = frozen
       const warnings = await notAdvised(ctx, frozen.versions)
-      return { preview: { scope: frozen.scope, included: { versions: counts.versions, by_kind: counts.by_kind, capabilities: counts.capabilities, deliveries: counts.deliveries, feedback: counts.feedback, reviews: counts.reviews, checkpoints: counts.checkpoints, batches: counts.batches }, excluded: counts.excluded, withheld_batches: counts.withheld_batches,
+      return { preview: { scope: frozen.scope, included: { versions: counts.versions, by_kind: counts.by_kind, ...(counts.tables ? { tables: counts.tables } : {}), ...(counts.long_texts ? { long_texts: counts.long_texts } : {}), capabilities: counts.capabilities, deliveries: counts.deliveries, feedback: counts.feedback, reviews: counts.reviews, checkpoints: counts.checkpoints, batches: counts.batches }, excluded: counts.excluded, withheld_batches: counts.withheld_batches,
         evidence_status: counts.evidence_status, content_problems: problems.length, available_hours: ctx.env.ttl.exportHours, ...(warnings.length ? { 注意: warnings } : {}) } }
     },
     handler: async (ctx, input) => {
@@ -118,6 +118,10 @@ export const exportOps: Op[] = [
 /** Closes an export for good and forgets its plan. The row stays as the record of what happened. */
 export const endExport = (tx: Tx, id: string, status: 'blocked' | 'failed' | 'expired', reason: string | null, problems?: Json): Promise<number> => tx.run(
   `UPDATE exports SET status=$2, block_reason=$3, frozen='{}', finished_at=now(), stats=stats||$4::jsonb WHERE org_id=app_org() AND export_id=$1 AND status IN ('queued','building','ready')`, [id, status, reason, problems ? { problems } : {}])
+/** Every package that has this version in it, or will have: the files go as well, and nobody can fetch one any more. */
+export async function endExportsWith(ctx: Ctx, ref: string): Promise<void> {
+  for (const { export_id: id } of await ctx.tx.rows(`SELECT export_id FROM exports WHERE org_id=app_org() AND status IN ('queued','building','ready') AND $1=ANY(versions) ORDER BY export_id`, [ref])) if (await endExport(ctx.tx, id, 'blocked', 'rights_changed')) { await ctx.enqueue('export.discard', id); await ctx.audit('export.blocked', id, { reason: 'rights_changed' }) }
+}
 export const auditExport = (tx: Tx, org: string, actor: string, action: string, ref: string, detail: Record<string, Json> = {}): Promise<number> =>
   tx.run('INSERT INTO audit_log(org_id,actor,action,object_ref,detail) VALUES ($1,$2,$3,$4,$5)', [org, actor, action, ref, detail])
 
@@ -149,6 +153,7 @@ async function build({ env, tx, org, now, key: id }: Job): Promise<void> {
   try {
     for await (const page of loadVersions(tx, x['requested_by'], now, x['versions'])) {
       versions += page.length; problems.push(...await contentProblems(tx, versionRows(page)))
+      if (await textsNameKept(tx, x['requested_by'], now, f, page)) return stop('blocked', 'content_changed')
       if (!problems.length) await packing.add(page)
     }
     if (versions !== f.versions.length || rows.length !== f.feedback.length + f.reviews.length + (f.checkpoints ?? []).length) return stop('failed', 'snapshot_incomplete')

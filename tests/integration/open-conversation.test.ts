@@ -44,8 +44,10 @@ const SINCE_ONE_PRESS = [...QUESTION_IN_CHAT, ...lines('resolve_conflict', '.kep
 const LEFT_OUT = lines('prepare_share', '.preview.filled_in[] may be any word'), SAME_SHEET = lines('propose_change', '.preview.filled_in[] may be any word')
 /** The receipt that text and person_said_yes bring at once. No old list has either. */
 const AT_ONCE = ['.fields', '.example', '.next'].map((k) => `prepare_share ${k} may be missing`), RECEIPT = lines('prepare_share', ...['submitted', 'in_use', 'proven', 'accepted', 'approved', 'returned', 'rejected', 'withdrawn', 'already_so'].map((s) => `.status may be "${s}"`))
+/** The file of a whole table, which no older release could keep. */
+const TABLE_FILE = lines('request_download', '.media_type may be "text/csv"')
 const REMAINS: Record<string, string[]> = {
-  '8d46f07.json': [...SINCE_ONE_PRESS, ...LEFT_OUT, ...SAME_SHEET],
+  '8d46f07.json': [...SINCE_ONE_PRESS, ...LEFT_OUT, ...SAME_SHEET, ...TABLE_FILE],
   '9719cac.json': [
     // Everyday: words for people that were Chinese, and an approval that was not asked for before.
     ...['method', 'evidence', 'optional'].flatMap((k) => ['To be verified', 'To be reviewed', 'Reviewed'].map((s) => `get_capability .items[].${k}[].evidence_level may be "${s}"`)),
@@ -57,11 +59,11 @@ const REMAINS: Record<string, string[]> = {
     // Not in such a conversation: with the kind alone, which the old list does not allow, or with use_id. And only for sessions of the Companion, which hands on no descriptions to the client.
     ...lines('prepare_share', ...['status', 'intent_id', 'confirm_url', 'digest', 'expires_at', 'org', 'preview', 'target_org_id', 'asset_id', 'base_revision', 'ready_for_review', 'superseded_confirmations'].map((k) => `.${k} may be missing`)), ...OLD_WORK,
     ...lines('record_review', '.counts_as may be "Independent review"', '.counts_as may be "Supporting opinion"'), 'record_adaptation_decision .downgraded_because[] may be "rubric_unfit"',
-    'discover_candidates .suggestion.fields.payload may be object', ...ASKS_NOW, ...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT, ...RECEIPT,
+    'discover_candidates .suggestion.fields.payload may be object', ...ASKS_NOW, ...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT, ...RECEIPT, ...TABLE_FILE,
   ],
-  '12f5421.json': [...LATER_STATE, ...NOT_TOLD, ...OLD_WORK, ...ASKS_NOW, ...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT, 'prepare_share .confirm_url may be missing', ...AT_ONCE, ...LEFT_OUT, ...SAME_SHEET],
+  '12f5421.json': [...LATER_STATE, ...NOT_TOLD, ...OLD_WORK, ...ASKS_NOW, ...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT, 'prepare_share .confirm_url may be missing', ...AT_ONCE, ...LEFT_OUT, ...SAME_SHEET, ...TABLE_FILE],
   // That one knew the shorter answers of these two already.
-  '319c800.json': [...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT].filter((x) => !['resolve_conflict .suspended may be missing', 'resolve_conflict .usable may be missing', 'prepare_share .status may be "yes_in_chat"', 'mark_contamination .arm may be missing', 'mark_contamination .contaminated may be missing'].includes(x)).concat('prepare_share .kind may be missing', QUESTION_IN_CHAT, SAME_SHEET),
+  '319c800.json': [...FIRST_USE, ...ASKS_FIRST, ...RULES_IN_CHAT].filter((x) => !['resolve_conflict .suspended may be missing', 'resolve_conflict .usable may be missing', 'prepare_share .status may be "yes_in_chat"', 'mark_contamination .arm may be missing', 'mark_contamination .contaminated may be missing'].includes(x)).concat('prepare_share .kind may be missing', QUESTION_IN_CHAT, SAME_SHEET, TABLE_FILE),
 }
 
 for (const name of readdirSync(folder).filter((n) => n.endsWith('.json'))) test(`every answer fits what ${name.replace('.json', '')} told its clients, apart from what is named here`, () => {

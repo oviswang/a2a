@@ -12,7 +12,8 @@ import { deliveryStates } from '#domain/business/events.ts'
 import { rubricFaults, UNLEAKED } from '#domain/capabilities/state.ts'
 import { STANDARD } from '#domain/capabilities/standard.ts'
 import { costPerAccepted } from '../../../tools/verify-export.mjs'
-import { contentProblems, strings, type Problem } from './checks.ts'
+import { plainGoods } from '#domain/assets/table-checks.ts'
+import { contentProblems, MAY_LEAVE, strings, type Problem } from './checks.ts'
 
 export interface ExportScope { kinds?: string[]; exclude?: string[] }
 export interface CapabilityEntry { org: string; id: string; revision: number; title: string; scope: string; status: string; required: string[]; evidence: string[]; optional: string[] }
@@ -25,8 +26,10 @@ export interface Frozen {
   feedback: string[]; reviews: string[]; checkpoints?: string[]   // missing in plans frozen before checks were recorded
   evidence: Evidence; evidence_status: 'complete' | 'partial' | 'unavailable'
   excluded: { type: string; reason: string }[]
+  /** The change at which each table and long text was looked at, by version. Missing in plans made before there were any. */
+  texts?: Record<string, number>
 }
-export interface Counts { versions: number; by_kind: Record<string, number>; capabilities: number; deliveries: number; feedback: number; reviews: number; checkpoints: number; batches: number; withheld_batches: number; excluded: Record<string, number>; evidence_status: string }
+export interface Counts { versions: number; by_kind: Record<string, number>; /** Among the versions, and only where there are any. */ tables?: number; long_texts?: number; capabilities: number; deliveries: number; feedback: number; reviews: number; checkpoints: number; batches: number; withheld_batches: number; excluded: Record<string, number>; evidence_status: string }
 
 const refOf = (r: Row) => formatRef(r['asset_id'], r['revision'])
 const tally = (xs: string[]) => { const o: Record<string, number> = {}; for (const x of [...xs].sort()) o[x] = (o[x] ?? 0) + 1; return o }
@@ -34,8 +37,8 @@ const tally = (xs: string[]) => { const o: Record<string, number> = {}; for (con
 /** Every version, or the named ones, a page at a time: all of them together can be larger than what this service has room for. */
 export async function* loadVersions(tx: Tx, person: string, now: Date, refs: string[] | null = null): AsyncGenerator<Row[]> {
   await tx.run('SET LOCAL cursor_tuple_fraction=1')
-  await tx.run(`DECLARE versions CURSOR FOR SELECT v.asset_id,v.revision,v.kind,v.title,CASE WHEN ${authorHidden('$1')} THEN 'hidden_until_reviewed' ELSE v.author_alias END AS author_alias,${authorHidden('$1')} AS author_hidden,v.scope,v.rights,v.export_allowed,v.provenance,v.status,v.revalidate_at,v.payload,d.details,a.can_see,a.can_read,a.can_export,a.reason
-   FROM asset_versions v JOIN asset_access($1,true,$2) a USING (asset_id,revision) LEFT JOIN asset_details d USING (org_id,asset_id,revision)
+  await tx.run(`DECLARE versions CURSOR FOR SELECT v.asset_id,v.revision,v.kind,v.title,CASE WHEN ${authorHidden('$1')} THEN 'hidden_until_reviewed' ELSE v.author_alias END AS author_alias,${authorHidden('$1')} AS author_hidden,v.scope,v.rights,v.export_allowed OR t.asset_id IS NOT NULL AS export_allowed,v.provenance,v.status,v.revalidate_at,v.payload,d.details,a.can_see,a.can_read,${MAY_LEAVE} AS can_export,a.reason,t.body,t.change,t.erased_at
+   FROM asset_versions v JOIN asset_access($1,true,$2) a USING (asset_id,revision) LEFT JOIN asset_details d USING (org_id,asset_id,revision) LEFT JOIN asset_texts t USING (org_id,asset_id,revision)
    WHERE v.org_id=app_org() AND ($3::text[] IS NULL OR v.asset_id||'@'||v.revision=ANY($3)) ORDER BY v.asset_id COLLATE "C", v.revision`, [person, now, refs])
   for (let page: Row[]; (page = await tx.rows('FETCH 50 FROM versions')).length;) yield page
   await tx.run('CLOSE versions')
@@ -68,21 +71,24 @@ export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: P
 }
 
 const CLOSED = new Set(['license_revoked', 'license_expired', 'license_not_started', 'expired'])
+/** All that somebody wrote of a version, the text of a table or long text included. */
+const written = (v: Row): unknown[] => [v['title'], v['payload'], v['details'], v['body']]
 /** Names a fixed version the exporting owner may not see. */
 const mentionsHidden = (hidden: Set<string>, v: unknown): boolean => [...strings(v).join('\n').matchAll(/[a-z0-9][a-z0-9._-]{0,79}@[1-9]\d{0,8}/g)].some((m) => hidden.has(m[0]))
 function versionExclusion(v: Row, scope: ExportScope, hidden: Set<string>): string | null {
   if (!v['can_see']) return 'restricted'
   if (v['status'] === 'draft') return 'draft'
+  if (v['erased_at']) return 'erased'
   if (scope.exclude?.includes(refOf(v))) return 'left_out_by_owner'
   if (!v['export_allowed']) return 'export_not_allowed'
   if (v['provenance'] !== 'recorded') return 'provenance_unverified'
   if (!v['can_read'] || !v['can_export']) return CLOSED.has(v['reason']) ? v['reason'] : 'license_denies_export'
-  return mentionsHidden(hidden, [v['title'], v['payload'], v['details']]) ? 'mentions_restricted' : null
+  return mentionsHidden(hidden, written(v)) ? 'mentions_restricted' : null
 }
 
-/** `unjudged`: capability versions and forms, as nodeRef, that the owner still has to judge, and versions of their own that others have to. What others said of them stays behind, and that it does is said whether or not they said anything. With `shown`, the plan the owner approved, anything that became exportable since then is left out. */
-export async function planExport(tx: Tx, org: string, person: string, now: Date, scope: ExportScope, unjudged: Unjudged, shown?: Frozen): Promise<{ frozen: Frozen; counts: Counts; problems: Problem[] }> {
-  const hidden = new Set((await tx.rows('SELECT asset_id, revision FROM asset_access($1,true,$2) WHERE can_see IS NOT TRUE', [person, now])).map(refOf)), waiting = new Set<string>(unjudged.keys())
+/** What nothing that leaves may name: versions the owner may not see, and figures whose detail stays here. */
+async function keptBack(tx: Tx, person: string, now: Date) {
+  const hidden = new Set((await tx.rows('SELECT asset_id, revision FROM asset_access($1,true,$2) WHERE can_see IS NOT TRUE', [person, now])).map(refOf))
   const { open: caps, dropped } = splitCapabilities(await tx.rows(`SELECT * FROM capability_versions WHERE org_id=app_org() ORDER BY capability_id COLLATE "C", revision`), person)
   const batches = await loadBatches(tx, now)
   for (const b of batches) b['closed'] = !b['detail_export_allowed'] || (b['method_type'] === 'asset' ? hidden.has(formatRef(b['method_id'], b['method_rev'])) : dropped.some((c) => c['scope'] === 'restricted' && c['capability_id'] === b['method_id'] && c['revision'] === b['method_rev']))
@@ -91,11 +97,22 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   const secretNames = new Set(closed.flatMap((b) => [b['source'], b['batch_id']]).filter((n) => !open.some((b) => b['source'] === n || b['batch_id'] === n)))
   const isClosed = (p: Row) => closed.some((b) => b['source'] === p['source'] && b['batch_id'] === p['batch'])
   const mentionsClosed = (v: unknown) => strings(v).some((s) => [...secretNames].some((n) => s === n || (n.length >= 5 && s.includes(n))))
+  return { hidden, caps, dropped, batches, isClosed, mentionsClosed }
+}
+/** Tables and long texts go on being changed while a package is made, and it takes them as they are then. Whether one that changed since the plan now names something that stays here. */
+export async function textsNameKept(tx: Tx, person: string, now: Date, f: Frozen, versions: Row[]): Promise<boolean> {
+  const changed = versions.filter((v) => v['body'] && f.texts?.[refOf(v)] !== v['change']); if (!changed.length) return false
+  const { hidden, mentionsClosed } = await keptBack(tx, person, now); return changed.some((v) => mentionsHidden(hidden, written(v)) || mentionsClosed(written(v)))
+}
+
+/** `unjudged`: capability versions and forms, as nodeRef, that the owner still has to judge, and versions of their own that others have to. What others said of them stays behind, and that it does is said whether or not they said anything. With `shown`, the plan the owner approved, anything that became exportable since then is left out. */
+export async function planExport(tx: Tx, org: string, person: string, now: Date, scope: ExportScope, unjudged: Unjudged, shown?: Frozen): Promise<{ frozen: Frozen; counts: Counts; problems: Problem[] }> {
+  const { hidden, caps, dropped, batches, isClosed, mentionsClosed } = await keptBack(tx, person, now), waiting = new Set<string>(unjudged.keys()), texts: Record<string, number> = {}
 
   const excluded: Frozen['excluded'] = [], included = new Map<string, Row>(), permittedMetrics: Row[] = [], problems: Problem[] = [], approved = shown?.versions.map((x) => x.ref)
   const reasonFor = (v: Row): string | null => {
     const reason = versionExclusion(v, scope, hidden)
-    if (!reason && ((v['kind'] === 'outcome' && isClosed(v['payload'])) || mentionsClosed([v['title'], v['payload'], v['details']]))) {
+    if (!reason && ((v['kind'] === 'outcome' && isClosed(v['payload'])) || mentionsClosed(written(v)))) {
       if (v['kind'] === 'outcome') permittedMetrics.push(v['payload'])
       return 'evidence_restricted'
     }
@@ -111,7 +128,7 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
     })
     problems.push(...await contentProblems(tx, versionRows(leaving)))
     // Without what people wrote: only the figures of a business result are needed below.
-    for (const { payload, details: _, title: __, ...v } of leaving) included.set(refOf(v), v['kind'] === 'outcome' ? { ...v, payload } : v)
+    for (const { payload, details, title: _, body, ...v } of leaving) { included.set(refOf(v), v['kind'] === 'outcome' ? { ...v, payload } : body ? { ...v, form: details.document.form } : v); if (body) texts[refOf(v)] = v['change'] }
   }
 
   const sayable = caps.filter((c) => !mentionsHidden(hidden, [c['title'], c['scope']])), capRef = (c: Row | CapabilityEntry) => formatRef('id' in c ? c.id : c['capability_id'], c.revision)
@@ -143,10 +160,11 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
     versions: [...included].map(([ref, v]) => ({ ref, status: v['status'], ...(v['revalidate_at'] ? { revalidate_at: v['revalidate_at'].toISOString() } : {}) })), capabilities, deliveries, links,
     feedback: feedback.map((f) => f['id']), reviews: reviews.map((r) => r['id']), checkpoints: checkpoints.map((c) => c['id']), evidence,
     evidence_status: evidence.batches.length === 0 ? 'unavailable' : evidence.withheld.length ? 'partial' : 'complete',
-    excluded: excluded.sort((a, b) => (`${a.reason} ${a.type}` < `${b.reason} ${b.type}` ? -1 : 1)),
+    excluded: excluded.sort((a, b) => (`${a.reason} ${a.type}` < `${b.reason} ${b.type}` ? -1 : 1)), ...(Object.keys(texts).length ? { texts } : {}),
   }
+  const of = (form: string) => [...included.values()].filter((v) => v['form'] === form).length, tables = of('table'), long = of('text')
   const counts: Counts = {
-    versions: included.size, by_kind: tally([...included.values()].map((v) => v['kind'])), capabilities: capabilities.length, deliveries: deliveries.length, feedback: feedback.length, reviews: reviews.length, checkpoints: checkpoints.length,
+    versions: included.size, by_kind: tally([...included.values()].map((v) => v['kind'])), ...(tables ? { tables } : {}), ...(long ? { long_texts: long } : {}), capabilities: capabilities.length, deliveries: deliveries.length, feedback: feedback.length, reviews: reviews.length, checkpoints: checkpoints.length,
     batches: evidence.batches.length, withheld_batches: evidence.withheld.length, excluded: tally(excluded.map((e) => e.reason)), evidence_status: frozen.evidence_status,
   }
   problems.push(...await contentProblems(tx, contentRows(frozen, [...feedback, ...checkpoints].map((f) => f['row']))))
@@ -154,7 +172,7 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
 }
 
 /** Everything a person wrote that is about to leave, with the reference to report if it must not. */
-export const versionRows = (versions: Row[]) => versions.map((v) => ({ ref: refOf(v), content: [v['title'], v['author_alias'], v['rights'], v['payload'], v['details']] }))
+export const versionRows = (versions: Row[]) => versions.map((v) => ({ ref: refOf(v), content: [v['title'], v['author_alias'], v['rights'], v['payload'], v['details'], ...(v['body'] ? [plainGoods(v['body'])] : [])] }))
 export const contentRows = (f: Pick<Frozen, 'capabilities' | 'deliveries' | 'evidence'>, feedback: Row[]) => [
   ...f.capabilities.map((c) => ({ ref: formatRef(c.id, c.revision), content: [c.title, c.scope] })),
   ...(f.deliveries ?? []).map((d) => ({ ref: formatRef(d.id, d.revision), content: [d.template, d.required_checks, d.author_alias] })),

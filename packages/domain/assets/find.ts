@@ -25,7 +25,7 @@ import { confirmedIn, gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { FOLD, FOUND, PIECES, asked, closeness, nearest, scores, shared, sameWork, spellings, standsOut, type Called, type Hit } from './rank.ts'
 import { BY_CHAT, inShort, marked, recordedInChat } from './in-chat.ts'
-import { documentOf } from './documents.ts'
+import { documentOf, wholeOf } from './documents.ts'
 import { LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateHigh, estimateTokens, fixedRef, input, latestVisible, nothingUsable, openConflicts, readCursor, readable, refOf, shortened, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
 import { EXAMPLE } from './example.ts'
 import { against, type Against, languageCovers, languageNames, languageTag, languagesFor, sameLanguage, sameLanguages } from './language-tags.ts'
@@ -388,8 +388,10 @@ const download = defineOp<{ ref: string; format?: 'json' | 'skill_md' }, unknown
       return { ref, filename: 'SKILL.md', media_type: 'text/markdown', digest: v['digest'], ...skillMd(v, validUntil({ ...v, license_until: until })) }
     }
     if (holdsBack(ctx, v)) return fail('PRECONDITION', '这条流程有稍后才显示的步骤，不能整份下载。请用 get_version 和 check_workflow 逐步查看。')
+    const kept = await wholeOf(ctx, v); if (kept === null) return fail('PRECONDITION', ERASED, { reason: 'version_erased' })
     await ctx.audit('asset.downloaded', ref)
     const { usable, why } = await fitness(ctx, { ...v, newer_stopped: await newerStopped(ctx, idOf(v)) } as Version)      // a copy is given all the same, but not without a word
+    if (kept) return { ref, filename: `${ref}.${kept.form === 'table' ? 'csv' : 'md'}`, media_type: kept.form === 'table' ? 'text/csv' : 'text/markdown', digest: v['digest'], content: kept.text, ...(usable ? {} : { notice: why }) }
     return { ref, filename: `${ref}.json`, media_type: 'application/json', digest: v['digest'], content: canonical({ ref, kind: v['kind'], title: v['title'], rights: v['rights'], ...bodyOf(v) }), ...(usable ? {} : { notice: why }) }
   },
 })

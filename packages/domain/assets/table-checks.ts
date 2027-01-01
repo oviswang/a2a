@@ -47,7 +47,7 @@ function value(cell: string, what?: 'password' | 'login'): boolean {
 }
 /** Goods are often numbered sk-100234-black. A key has one long part without an order in it, or says what it is for. */
 const GOODS = /\b(?:sk|pk|rk)[-_][-_A-Za-z0-9]{12,}/g, mixed = (s: string): number => s.match(/\d(?=[A-Za-z])|[A-Za-z](?=\d)|[a-z](?=[A-Z])/g)?.length ?? 0
-const plainGoods = (s: string): string => s.replace(GOODS, (x) => { const parts = x.split(/[-_]/).slice(1); return /^(?:live|test|proj|prod|ant|or|svcacct|admin)$/i.test(parts[0]!) || parts.some((p) => p.length >= 16 || p.length >= 12 && mixed(p) >= 3) ? x : 'goods' })
+export const plainGoods = (s: string): string => s.replace(GOODS, (x) => { const parts = x.split(/[-_]/).slice(1); return /^(?:live|test|proj|prod|ant|or|svcacct|admin)$/i.test(parts[0]!) || parts.some((p) => p.length >= 16 || p.length >= 12 && mixed(p) >= 3) ? x : 'goods' })
 const rulesOf = (s: string, key = ''): string[] => scan(plainGoods(s), {}, '', key).map((p) => p.rule)
 /** With its name before it or above it. Where the name is one and says no more, a word or a few digits are enough. Where it is about one, or only the checks of single texts know it, it has to look like a password. `head`: both are headings, unless the table has none, so that a word beside it is the next heading. */
 const pair = (name: string, cell: string, head = false): string | undefined => (cell.trim() && forms(name).some((s) => {

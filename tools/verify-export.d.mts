@@ -3,6 +3,8 @@ export interface Said { zh: string; en: string }
 export interface Summary {
   org: string; format: 2 | 3; snapshot_at: string | null; versions: number; capabilities: number; deliveries: number; feedback: number; excluded: number
   evidence_status: 'complete' | 'partial' | 'unavailable' | 'not_included'; withheld: number; costs: Cost[]; repeated_pieces: number; unrecognized: string[]
+  /** Tables and long texts that colleagues keep, among the versions. Only there when there are any. */
+  texts?: number
   /** General standards of the service that reviews in the package rest on. Only there when there are any. */
   standards?: { ref: string; title: Said; note: Said; points: Said[] }[]
 }

@@ -14,6 +14,7 @@ import { assetVersion, isKeeper } from '../access.ts'
 import { sayStopped } from '../attention.ts'
 import { lockGraph } from '../capabilities/graph.ts'
 import { refuseForeign, refuseUnsafe } from './checks.ts'
+import { endExportsWith } from '#ops/exports.ts'
 import { activeMember, fixedRef, input, isDocument, readable, REF, refOf, type Obj, type Version } from './common.ts'
 import { startUse } from './first-use.ts'
 import { agreedNow, CHAT_YES_A_DAY, chatYesLeft, holdYes } from './in-chat.ts'
@@ -259,6 +260,7 @@ const eraseDocument = defineOp<{ ref: string }, unknown>({
     await ctx.tx.run('UPDATE asset_text_changes SET rows=NULL WHERE org_id=app_org() AND asset_id=$1 AND rows IS NOT NULL', [id])
     if (['candidate', 'verified'].includes(v['status'])) await stopVersion(ctx, id, v['revision'], 'other', { why: ERASED })
     await ctx.audit('document.erased', i.ref)
+    await endExportsWith(ctx, i.ref)
     // What somebody has open for it quotes its rows, and a new one of the same name is most likely the same table once more.
     const all = (await ctx.tx.rows(`SELECT user_id FROM memberships WHERE org_id=app_org() AND status='active' ORDER BY user_id`)).map((m) => m['user_id'] as string)
     await endOpen(ctx, all, `action='keep_document' AND (payload->>'ref'=ANY($3) OR ${ALIKE}=ANY($3))`, [i.ref, alike(v['title'])])
@@ -267,6 +269,11 @@ const eraseDocument = defineOp<{ ref: string }, unknown>({
   },
 })
 
+/** The file of one: a table as CSV, a long text as Markdown. Null when an owner erased it, undefined for anything else. */
+export async function wholeOf(ctx: Ctx, v: Version): Promise<{ form: Form; text: string } | null | undefined> {
+  if (!isDocument(v)) return undefined
+  const text = (await ctx.tx.one('SELECT body FROM asset_texts WHERE org_id=app_org() AND asset_id=$1', [v['asset_id']]))!['body'] as string | null; return text === null ? null : { form: v['details'].document.form, text }
+}
 const SEEN = '同事马上能看到，也看得到是你留下或改的。每位同事都可以改其中的行，写上自己的名字，能退回去。'
 export const documentOps: Op[] = [keepDocument, eraseDocument]
 

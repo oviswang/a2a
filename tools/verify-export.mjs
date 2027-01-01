@@ -160,6 +160,16 @@ export function verifyFiles({ names, read }, org) {
   for (const l of m.links ?? []) check(isObject(l) && node(l.src) && node(l.dst), 'BAD_REFERENCE', '关联指向包里没有的版本。')
   for (const [ref, d] of Object.entries(m.details ?? {})) check(refs.has(ref) && isObject(d), 'BAD_REFERENCE', '补充说明指向包里没有的版本。')
 
+  // The tables and long texts that colleagues keep: each as it was when the package was made. A package without any does not mention them.
+  const texts = m.texts ?? [], kept = new Set(), formOf = (ref) => (Object.hasOwn(m.details ?? {}, ref) ? m.details[ref].document?.form : undefined)
+  check(Array.isArray(texts), 'BAD_DOCUMENT', '表格和长文的清单不正确。')
+  for (const x of texts) {
+    check(sameKeys(x, ['ref', 'form', 'change', 'digest', 'text']) && refs.has(x.ref) && !kept.has(x.ref) && ['table', 'text'].includes(x.form) && formOf(x.ref) === x.form && Number.isSafeInteger(x.change) && x.change >= 1 && isText(x.text), 'BAD_DOCUMENT', '表格或长文的条目不正确。')
+    check(sha256(x.text) === x.digest, 'BAD_DIGEST', '表格或长文的内容与摘要不一致。', x.ref)
+    kept.add(x.ref)
+  }
+  check([...refs].every((ref) => formOf(ref) === undefined || kept.has(ref)), 'BAD_DOCUMENT', '缺少表格或长文的内容。')
+
   const feedback = rowsOf('feedback.jsonl'), excluded = rowsOf('excluded.jsonl')
   check(feedback.length === m.feedback_count && excluded.length === m.excluded_count, 'BAD_COUNT', '反馈数或排除数与清单不一致。')
   check([...feedback, ...excluded].every((r) => isObject(r) && r.org === org), 'WRONG_ORG', '包里混入了其他组织的内容。')
@@ -176,7 +186,7 @@ export function verifyFiles({ names, read }, org) {
   return {
     files, manifest: m,
     summary: { org, format: m.format, snapshot_at: m.snapshot_at ?? null, versions: refs.size, capabilities: capRefs.size, deliveries: forms.size, feedback: feedback.length, excluded: excluded.length,
-      evidence_status: evidence.status, withheld: evidence.withheld, costs: evidence.costs, repeated_pieces: evidence.repeated, unrecognized, ...(standards.length ? { standards } : {}) },
+      evidence_status: evidence.status, withheld: evidence.withheld, costs: evidence.costs, repeated_pieces: evidence.repeated, unrecognized, ...(texts.length ? { texts: texts.length } : {}), ...(standards.length ? { standards } : {}) },
   }
 }
 
@@ -248,6 +258,7 @@ export function parseArgs(argv, positional) {
 const printable = (s) => s.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '?')   // names come from the package, not from us
 export const describe = (s) => [
   `通过：组织 ${s.org}，格式 ${s.format}，版本 ${s.versions}，能力 ${s.capabilities}，交付形式 ${s.deliveries}，反馈 ${s.feedback}，排除 ${s.excluded}`,
+  ...(s.texts ? [`其中共用的表格和长文 ${s.texts} 份，内容在 manifest.json 的 texts 里。`] : []),
   `证据：${s.evidence_status}，可重算批次 ${s.costs.length}，不可重算 ${s.withheld}`,
   ...(s.repeated_pieces ? [`  有 ${s.repeated_pieces} 件作品列在多个批次里，各批数字不能直接相加。`] : []),
   ...s.costs.map((c) => `  ${printable(c.source)} / ${printable(c.batch)}：每件合格 ${c.minor_per_accepted ?? '无（没有合格件）'}${c.minor_per_accepted === null ? '' : ` ${c.currency} 最小单位`}`),

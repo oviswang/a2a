@@ -11,7 +11,7 @@ const line = (v: unknown): string => canonical(v).replace(/[\u0085\u2028\u2029]/
 
 /** Makes the files from versions that come a page at a time. Of a package that grows too large nothing is kept, and there are no files. */
 export function packageFiles(org: string, snapshotAt: Date, f: Frozen): { add: (versions: Row[]) => void; finish: (notes: Row[]) => Map<string, Buffer> | null } {
-  const files = new Map<string, Buffer>(), frozen = new Map(f.versions.map(({ ref, ...kept }) => [ref, kept])), details: Record<string, unknown> = {}, entries: Row[] = []
+  const files = new Map<string, Buffer>(), frozen = new Map(f.versions.map(({ ref, ...kept }) => [ref, kept])), details: Record<string, unknown> = {}, texts: Row[] = [], entries: Row[] = []
   let size = 0, later = 0, tooLarge = false      // `later`: what will be in the manifest
   const put = (name: string, text: string) => { const b = Buffer.from(text); files.set(name, b); size += b.length; return sha256(b) }
   const full = () => { if (files.size > MAX_ENTRIES || size + later > MAX_UNPACKED) { tooLarge = true; files.clear() } return tooLarge }
@@ -21,6 +21,7 @@ export function packageFiles(org: string, snapshotAt: Date, f: Frozen): { add: (
       const meta = { org, asset_id: v['asset_id'], kind: v['kind'], revision: v['revision'], author_alias: v['author_alias'], rights: v['rights'], export_allowed: v['export_allowed'] }
       const path = `assets/${v['asset_id']}/${v['revision']}.json`, ref = `${v['asset_id']}@${v['revision']}`
       if (v['details']) { details[ref] = v['details']; later += Buffer.byteLength(JSON.stringify(v['details'])) }
+      if (v['body']) { texts.push({ ref, form: v['details'].document.form, change: v['change'], digest: sha256(v['body']), text: v['body'] }); later += Buffer.byteLength(JSON.stringify(v['body'])) }
       entries.push({ ...meta, ...frozen.get(ref), path, digest: put(path, line({ ...meta, title: v['title'], scope: v['scope'], payload: v['payload'] })) })
       full()
     }
@@ -34,7 +35,7 @@ export function packageFiles(org: string, snapshotAt: Date, f: Frozen): { add: (
     put('manifest.json', line({
       org, format: 3, snapshot_at: snapshotAt.toISOString(), scope: f.scope, evidence_status: f.evidence_status, batch_count: f.evidence.batches.length, withheld_count: f.evidence.withheld.length,
       // Inside the manifest, like details: earlier copies of the offline check refuse a file that is not a version.
-      capabilities: f.capabilities, ...(f.deliveries ? { deliveries: f.deliveries, delivery_count: f.deliveries.length } : {}), links: f.links, details,
+      capabilities: f.capabilities, ...(f.deliveries ? { deliveries: f.deliveries, delivery_count: f.deliveries.length } : {}), links: f.links, details, ...(texts.length ? { texts } : {}),
       // The one standard that is no version of the organization: whoever opens the package has to be able to read what was checked.
       ...(notes.some((n) => n['rubric'] === STANDARD.ref) ? { standards: [STANDARD] } : {}), versions: entries, version_count: entries.length, feedback_count: notes.length, excluded_count: f.excluded.length,
     }))

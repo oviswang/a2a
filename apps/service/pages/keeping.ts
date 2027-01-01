@@ -25,6 +25,7 @@ const EXPORTS: Two = ['导出组织的资料', 'Export the organization\'s conte
 const STOPPED: Record<string, Two> = {
   cancelled: ['已取消。', 'Cancelled.'], rights_changed: ['导出以后，有内容的权限或许可变了，所以这个文件不能再下载。请重新导出。', 'Permissions or licenses changed after this was made, so the file can no longer be downloaded. Export again.'],
   requester_access_changed: ['发起人的权限变了。请重新导出。', 'The permissions of whoever asked for it have changed. Export again.'], connection_revoked: ['发起时用的智能体连接已经断开。请重新导出。', 'The agent connection it was asked for with has ended. Export again.'],
+  content_changed: ['做文件的时候，有共用的表格或长文改过了，现在提到了不能带走的内容。请重新导出。', 'While the file was being made, a shared table or long text was changed and now names something that has to stay. Export again.'],
   exports_paused: ['组织暂停了导出。', 'The organization has paused exports.'], content_check_failed: ['下面这些内容没有通过安全检查，所以没有做成文件。', 'These did not pass the safety check, so no file was made.'],
 }
 const CAN: [key: string, zh: string, en: string][] = [['can_read', '阅读', 'Read'], ['can_modify', '修改', 'Change'], ['can_download', '下载', 'Download'], ['can_export', '随组织导出', 'Take out with an export']]
