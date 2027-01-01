@@ -9,7 +9,7 @@ import { STOPPED } from '#core/stop.ts'
 import { brief, COMPANION_SETUP, newId, sha256 } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { filledIn, isErased } from './filled.ts'
-import { CHANGED, checkAndApprove, checkSaid, OWN_WORK, previewGood, previewStep, takeStep, viewInvitations, viewInvite, viewNext, viewPrepared, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Waiting } from '#domain/act.ts'
+import { CHANGED, checkAndApprove, checkSaid, OWN_WORK, previewGood, previewStep, takeStep, viewDocument, viewInvitations, viewInvite, viewNext, viewPrepared, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Waiting } from '#domain/act.ts'
 import { waitingForTeam } from '#domain/desk.ts'
 import { saysNews } from '#domain/requests.ts'
 import { onlyOne } from '#domain/waiting.ts'
@@ -506,24 +506,30 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${asks && html`${press('go_on', t('没有问题，让它继续使用', 'It is right: let it go on'), false)}${v.own && more(t('要改一下…', 'It needs a change…'), html`<p>${t('请对你的智能体说：', 'Tell your agent:')}</p>${copyable(res, t(z`修改 ${x['ref']}，改好后给我看`, e`Change ${x['ref']} and show it to me`), 'agent')}`)}`}${end}
       ${more(t('技术信息', 'Technical details'), shown(res, { ref: x['ref'], license: x['license']?.label, digest: x['digest'] }))}`))
   }
-  const ROWS = 200
+  const ROWS = 200, CHANGES = 30
   /** A table or long text that colleagues keep here. What stands in it is the page, and everything else is quiet. */
   async function documentPage(res: Response, me: WebSession, ref: string, v: Extract<Awaited<ReturnType<typeof viewVersion>>, { place: unknown }>, whole: boolean, tried?: Tried): Promise<void> {
     const t = inLang(res), tag = tagOf(res), x = v.version, d = x['document'] as Obj, table = d['form'] === 'table', gone = d['text'] === null, there = table && !gone ? storedTable(d['text'], []) : null, shownRows = there?.rows.slice(0, whole ? undefined : ROWS) ?? [], left = (there?.rows.length ?? 0) - shownRows.length
-    const last = d['last_change'] as { by: string | null; at: string }, changed = d['changed'] as { row: string | number; by: string | null; on: string }[], who = (by: string | null): Text => by ?? t('已离开的同事', 'somebody who left'), on = day(last.at, tag), size = many(d['rows'] ?? 0, e`1 row`, e`${d['rows'] ?? 0} rows`)
+    const last = d['last_change'] as { by: string | null; at: string }, { changes, stop, may } = await viewDocument(env, me.userId, v.place.id, ref, whole ? null : CHANGES), all = `/do/version/${ref}/${v.place.id}?all=1`, who = (by: string | null): Text => by ?? t('已离开的同事', 'somebody who left'), on = day(last.at, tag), size = many(d['rows'] ?? 0, e`1 row`, e`${d['rows'] ?? 0} rows`)
     const press = (step: string, seen: string, text: string): Html => html`<form method="post" action="/do/version/${ref}/${v.place.id}">${csrf(me)}${once()}<input type="hidden" name="seen" value="${seen}"><div class="actions"><button class="plain" name="step" value="${step}">${text}</button></div></form>`
+    /** What one change did, in numbers, with the names of the rows where there are few. */
+    const did = (c: typeof changes[number]): Text[] => ([[c.altered, (n: number) => (table ? t(z`改了 ${n} 行`, many(n, e`1 row changed`, e`${n} rows changed`)) : t(z`改了 ${n} 处`, many(n, e`1 passage changed`, e`${n} passages changed`)))], [c.added, (n: number) => (table ? t(z`加了 ${n} 行`, many(n, e`1 row added`, e`${n} rows added`)) : t(z`加了 ${n} 段`, many(n, e`1 passage added`, e`${n} passages added`)))], [c.removed, (n: number) => (table ? t(z`删掉 ${n} 行`, many(n, e`1 row removed`, e`${n} rows removed`)) : t(z`删掉 ${n} 段`, many(n, e`1 passage removed`, e`${n} passages removed`)))]] as const)
+      .flatMap(([names, says]): Text[] => { const n = says(names.length), few = inARow(names.slice(0, 3).map((x) => theirs(brief(x ?? ''), tag)), tag); return !names.length ? [] : [names.length > 3 || names.includes(null) ? n : t(z`${n}（${few}）`, e`${n} (${few})`)] }).concat(c.head ? [t('改了表头', 'headings changed')] : [])
     const erase = v.owner && !gone && await previewStep(env, me.userId, v.place.id, 'erase_document', { ref })
     send(res, theirs(x['title'], tag), notice(res, tried, html`${!x['usable'] && html`<p class="warn">${x['notice'] ? told(res, x['notice']) : t('这一份目前不建议使用。', 'This one should not be used at the moment.')}</p>`}<p>${theirs(x['payload']?.scope, tag)}</p>
       <p class="quiet">${apart([named(res, v.place), ...(there ? [t(z`表格，${d['rows']} 行`, e`Table, ${size}`)] : []), d['change'] === 1 ? t(z`${who(last.by)} 留下，${on}`, e`Kept by ${who(last.by)}, ${on}`) : t(z`最近由 ${who(last.by)} 改过，${on}`, e`Last changed by ${who(last.by)}, ${on}`)], tag)}</p>
-      ${there ? html`<div class="sheet" role="region" tabindex="0" aria-label="${t('表格内容', 'The table')}"><table><thead><tr>${there.head.map((h) => html`<th scope="col">${theirs(h, tag)}</th>`)}</tr></thead><tbody>${shownRows.map((r) => html`<tr>${r.map((c, n) => (n ? html`<td>${theirs(c, tag)}</td>` : html`<th scope="row">${theirs(c, tag)}</th>`))}</tr>`)}</tbody></table></div>${left > 0 && html`<p>${t(z`这里是前 ${ROWS} 行，还有 ${left} 行。`, e`These are the first ${ROWS} rows. There are ${left} more.`)} <a href="/do/version/${ref}/${v.place.id}?all=1">${t('全部显示', 'Show all')}</a></p>`}` : !gone && html`<div class="preview"><pre>${d['text']}</pre></div>`}
-      ${!!changed.length && more(t('最近 30 天谁改过什么', 'Who changed what in the last 30 days'), html`<ul class="quiet">${changed.map((c) => html`<li>${apart([typeof c.row === 'number' ? t(z`第 ${c.row} 行`, e`Row ${c.row}`) : theirs(c.row, tag), who(c.by), day(c.on, tag)], tag)}</li>`)}</ul>`)}
-      ${x['usable'] && env.keepDocuments && html`<p class="muted">${t('要改里面的内容，对你的智能体说就行，改错了可以退回。', 'To change something in it, just tell your agent. A change can be taken back.')}</p>`}
-      ${v.first?.submission && v.first.state !== 'ended' && more(t('不再用这一份，停用它…', 'It is no longer needed: stop it…'), html`<p>${t('停用以后，同事的智能体不再用它。内容还在，同事已经看过的收不回来。', 'Then colleagues’ agents no longer use it. What stands in it is kept, and what colleagues already read cannot be called back.')}</p>${press('take_back', '', t('确定停用', 'Yes, stop it'))}`)}
+      ${there ? html`<div class="sheet" role="region" tabindex="0" aria-label="${t('表格内容', 'The table')}"><table><thead><tr>${there.head.map((h) => html`<th scope="col">${theirs(h, tag)}</th>`)}</tr></thead><tbody>${shownRows.map((r) => html`<tr>${r.map((c, n) => (n ? html`<td>${theirs(c, tag)}</td>` : html`<th scope="row">${theirs(c, tag)}</th>`))}</tr>`)}</tbody></table></div>${left > 0 && html`<p>${t(z`这里是前 ${ROWS} 行，还有 ${left} 行。`, e`These are the first ${ROWS} rows. There are ${left} more.`)} <a href="${all}">${t('全部显示', 'Show all')}</a></p>`}` : !gone && html`<div class="preview"><pre>${d['text']}</pre></div>`}
+      ${!!changes.length && more(t('最近 30 天谁改过什么', 'Who changed what in the last 30 days'), html`<ul class="quiet">${changes.slice(0, whole ? undefined : CHANGES).map((c) => html`<li>${apart([who(c.by), day(c.at, tag), ...did(c)], tag)}</li>`)}</ul>${!whole && changes.length > CHANGES && html`<p><a href="${all}">${t('全部显示', 'Show all')}</a></p>`}`)}
+      ${x['usable'] && may && html`<p class="muted">${t('要改里面的内容，对你的智能体说就行，改错了可以退回。', 'To change something in it, just tell your agent. A change can be taken back.')}</p>`}
+      ${stop !== null && more(t('不再用这一份，停用它…', 'It is no longer needed: stop it…'), html`<p>${t('停用以后，同事的智能体不再用它。内容还在，同事已经看过的收不回来。', 'Then colleagues’ agents no longer use it. What stands in it is kept, and what colleagues already read cannot be called back.')}</p>${press('stop', stop, t('确定停用', 'Yes, stop it'))}`)}
       ${erase && more(t('彻底删掉里面的内容…', 'Erase what stands in it for good…'), html`<p>${ours(res, String(erase.preview['说明']))}</p>${press('erase', erase.digest, t('确认删掉', 'Yes, erase it'))}`)}
       ${more(t('技术信息', 'Technical details'), shown(res, { ref: x['ref'], license: x['license']?.label }))}`))
   }
   async function versionPage(res: Response, me: WebSession, ref: string, org: string | undefined, tried?: Tried, ahead = false, after = '', formal = false, whole = false): Promise<void> {
-    const v = await viewVersion(env, me.userId, ref, org, ahead), t = inLang(res), title = t('检查和批准', 'Check and approve')
+    const t = inLang(res), title = t('检查和批准', 'Check and approve'), v = await viewVersion(env, me.userId, ref, org, ahead).catch((err: unknown) => {
+      if (err instanceof AppError && ['version_erased', 'version_stopped'].includes(String((err.details as Obj)?.['reason']))) return err; throw err })
+    // It can no longer be opened. That is all there is to say, and nothing went wrong.
+    if (v instanceof AppError) return send(res, t('查看一个版本', 'Version details'), html`<p>${told(res, v.message)}</p>`)
     if ('choose' in v) return choose(res, title, v.choose, (id) => `/do/version/${ref}/${id}`)
     if (v.version['document']) return documentPage(res, me, ref, v, whole, tried)
     if (v.first) return firstUsePage(res, me, ref, { ...v, first: v.first }, tried)
@@ -595,8 +601,8 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         return send(res, ...isErased(res))
       }
       if (step === 'take_back' || step === 'stop') {
-        const v = await viewVersion(env, me.userId, ref, org), own = 'choose' in v ? null : v.first?.submission
-        await (own ? takeStep(env, me.userId, org, 'withdraw_submission', { submission_id: own }, taking(req)) : takeStep(env, me.userId, org, 'suspend_version', { ref, reason: 'wrong_content' }, taking(req)))
+        const v = await viewVersion(env, me.userId, ref, org), own = 'choose' in v ? null : v.first?.submission, kept = 'version' in v && !!v.version['document']
+        await (kept ? takeStep(env, me.userId, org, 'suspend_version', { ref, reason: 'other' }, taking(req)) : own ? takeStep(env, me.userId, org, 'withdraw_submission', { submission_id: own }, taking(req)) : takeStep(env, me.userId, org, 'suspend_version', { ref, reason: 'wrong_content' }, taking(req)))
         return send(res, t('已经停用', 'It is stopped'), html`<p>${t('同事不会再用到它。', 'Colleagues are no longer sent to it.')}</p>${await following(res, me, org) || nothingMore(tagOf(res))}`)
       }
       if (step === 'ahead') return versionPage(res, me, ref, org, undefined, true)

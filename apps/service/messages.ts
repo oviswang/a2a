@@ -35,7 +35,7 @@ export const MESSAGES: Record<string, string> = {
   '没有找到这段原文，它可能已经改过了。请重新读一遍再改。什么都没有改。': 'This passage was not found. It may have been changed. Read it again before you change it. Nothing was changed.',
   '这段原文出现了不止一次。请把前后的字多写一些，让它只出现一次。什么都没有改。': 'This passage is there more than once. Take in more of the words around it, until it is there only once. Nothing was changed.',
   '改完以后就什么都不剩了。整份都不要的话，请用 suspend_version 停用。要连内容一起彻底删除，由所有者来做：prepare_step，step 写 erase_document。什么都没有改。': 'That would leave nothing. If all of it is no longer wanted, stop it with suspend_version. To erase for good what stands in it, an owner uses prepare_step with the step erase_document. Nothing was changed.',
-  '只有共用的表格和长文可以连内容一起删除。别的内容请用 suspend_version 停用：停用以后谁也不会再用到，记录会保留。什么都没有删除。': 'Only tables and long texts that colleagues share can be erased with what stands in them. Stop anything else with suspend_version: then nobody uses it any more, and the record stays. Nothing was erased.',
+  '这一份不能连内容一起删除。请用 suspend_version 停用：停用以后谁也不会再用到，记录会保留。什么都没有删除。': 'This one cannot be erased with what stands in it. Stop it with suspend_version: then nobody uses it any more, and the record stays. Nothing was erased.',
   '这一份的内容已经删除过了，不用再做。': 'What stood in this one was erased already. There is nothing left to do.',
   '这一份的内容，所有者已经彻底删除，找不回来。': 'An owner erased all that stood in this one. It cannot be brought back.',
   '你要改的地方，{} 在 {} 改过了。现在的样子写在 row 里。请把两种说法都告诉本人，问他以哪个为准。什么都没有改。': '{} changed this very place on {}. row says how it stands now. Tell the person both and ask which one holds. Nothing was changed.',

@@ -332,3 +332,19 @@ for (const [lang, k] of Object.entries(WISH)) test(`with one thumb, ${lang}: one
     assert.equal((await zhou.goto(at)).status(), 404); assert.equal(await lin.locator('script').count(), 0); assert.deepEqual(problems.filter((x) => !/404/.test(x)), [])
   } finally { await s.close() }
 })
+
+/* A table or long text as wide as colleagues write them: the page stays as wide as the phone, and only the table moves inside its own frame. */
+for (const [lang, t] of Object.entries(TALK)) test(`a shared table and a long text on a phone, ${lang}`, { skip: NO_BROWSER }, async () => {
+  const w = await world(); w.env.keepDocuments = true; await w.sql(`UPDATE orgs SET use_first=true`); const s = await startTestService(w), { as, look, problems } = phone(s, t, lang), address = `https://example.test/${'A'.repeat(90)}`, lin = await w.session('lin', 'claude_code', 'studio')
+  const keep = async (title: string, text: string, rows?: number): Promise<string> => { const input = { title, about: t.title, task_kinds: ['price_quote'], text, ...(rows ? { rows } : {}), person_said_yes: true }, p = await lin.call('keep_document', input); await lin.approve(p.intent_id); return (await lin.call('keep_document', input, { intentId: p.intent_id })).ref }
+  const alter = async (input: Record<string, unknown>): Promise<void> => { const p = await lin.call('keep_document', { ...input, person_said_yes: true }); await lin.approve(p.intent_id); await lin.call('keep_document', { ...input, person_said_yes: true }, { intentId: p.intent_id }) }
+  try {
+    const row = (i: number): string => `S-${i},Small wheel number ${i},Wooden train and wooden truck in all the colours that we sell,30 mm,A${i},${address}`
+    const table = await keep(`Warehouse ${'overview '.repeat(6)}`.trim(), `SKU,Name,Where it is used,Size,Shelf,Link\n${Array.from({ length: 12 }, (_, i) => row(i)).join('\n')}\n`, 12), text = await keep(t.rule, `# ${t.rule}\n\n${t.payload.steps}\n\n## ${t.title}\n\n${`${t.why} `.repeat(30)}\n\n- ${address}\n`)
+    await alter({ ref: table, edits: [{ old: row(3), new: '' }, { old: row(4), new: row(4).replace('30 mm', '31 mm') }, { old: '', new: row(99) }] })
+    const mei = await as('mei', 390)
+    await mei.goto(`${s.origin}/do/version/${table}`); await look(mei, 'table', true); assert.equal(await mei.locator('.sheet').evaluate((e: any) => e.scrollWidth > e.clientWidth + 100), true, 'the table moves in its frame')
+    await mei.goto(`${s.origin}/do/version/${text}`); await look(mei, 'long-text', true); assert.equal(await mei.locator('main button:not(.plain)').count(), 0)
+    assert.deepEqual(problems, [])
+  } finally { await s.close() }
+})

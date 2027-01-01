@@ -90,12 +90,12 @@ export interface Outcome { id: string; /** The version that came of it. */ ref: 
 export const DECIDED_DAYS = 7, RETURNED_DAYS = 30
 /**
  * What ended without this person: a version they wrote that somebody else stopped, and a fact they look after whose known last day has passed. Only while nothing of it is in force and nobody has handed in or written a next one:
- * they are the one who can put it right. Of a stop for a leak or for its rights nothing is said. `mark` only goes up with a later end.
+ * they are the one who can put it right. Of a stop for a leak or for its rights nothing is said, and nothing of a table or long text that colleagues share: there is none to hand in again. `mark` only goes up with a later end.
  */
 export interface Over { ref: string; title: string; how: 'stopped' | 'over'; why: string | null; mark: number }
 export const overHere = async (ctx: Ctx): Promise<Over[]> => (await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.title, CASE v.status WHEN 'suspended' THEN 'stopped' ELSE 'over' END AS how, z.why, coalesce(z.id,0)::int AS mark
   FROM asset_versions v JOIN assets s ON s.org_id=v.org_id AND s.asset_id=v.asset_id LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision LEFT JOIN ${LAST_STOP} ON v.status='suspended'
-  WHERE v.org_id=app_org() AND v.verified_at IS NOT NULL AND v.scope='org' AND (v.status='suspended' AND v.author_id=$1 AND z.actor<>$1 AND z.reason<>ALL($2) AND z.at>$3 AND NOT (z.swapped AND ${NEVER_BEGAN('v')})
+  WHERE v.org_id=app_org() AND v.verified_at IS NOT NULL AND v.scope='org' AND (d.details ? 'document') IS NOT TRUE AND (v.status='suspended' AND v.author_id=$1 AND z.actor<>$1 AND z.reason<>ALL($2) AND z.at>$3 AND NOT (z.swapped AND ${NEVER_BEGAN('v')})
       OR v.status='verified' AND v.kind='knowledge' AND coalesce(s.maintainer_id,v.author_id)=$1 AND ${ITS_END}<=$5 AND ${ITS_END}>$4)
     AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision<>v.revision AND (n.status='verified' OR n.revision>v.revision AND n.status='candidate'))
     AND NOT EXISTS (SELECT 1 FROM submissions p WHERE p.org_id=v.org_id AND p.asset_id=v.asset_id AND p.status='submitted') ORDER BY 1`,

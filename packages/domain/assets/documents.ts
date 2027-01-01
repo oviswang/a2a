@@ -7,7 +7,7 @@ import type { Row } from '#core/db.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { endOpen } from '#core/execute.ts'
 import { BACKUP_DAYS } from '#core/closing.ts'
-import { refuseWhenPaused } from '#core/stop.ts'
+import { refuseWhenPaused, writesStopped } from '#core/stop.ts'
 import { beijing, COPIES_REMAIN, dayAt, digestOf, doUrl, formatRef, newId, type Json } from '#core/util.ts'
 import { OWN_WORD } from '#contracts/kinds.ts'
 import { assetVersion, isKeeper } from '../access.ts'
@@ -237,7 +237,7 @@ const keepDocument = defineOp<Keep, unknown>({
 async function erasable(ctx: Ctx, ref: string, hold = ''): Promise<{ v: Version; t: Row; form: Form }> {
   const { id, revision } = fixedRef(ref); if (hold) await ctx.tx.one('SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [id, revision])
   const v = await assetVersion(ctx, id, revision, 'can_see') as Version
-  if (!isDocument(v)) return fail('INVALID', '只有共用的表格和长文可以连内容一起删除。别的内容请用 suspend_version 停用：停用以后谁也不会再用到，记录会保留。什么都没有删除。')
+  if (!isDocument(v)) return fail('INVALID', '这一份不能连内容一起删除。请用 suspend_version 停用：停用以后谁也不会再用到，记录会保留。什么都没有删除。')
   const t = (await ctx.tx.one(`SELECT * FROM asset_texts WHERE org_id=app_org() AND asset_id=$1 ${hold}`, [id]))!
   return t['body'] === null ? fail('CONFLICT', '这一份的内容已经删除过了，不用再做。') : { v, t, form: v['details'].document.form }
 }
@@ -258,12 +258,12 @@ const eraseDocument = defineOp<{ ref: string }, unknown>({
     const { v, form } = await erasable(ctx, i.ref, 'FOR UPDATE'), id = v['asset_id'] as string
     await ctx.tx.run('UPDATE asset_texts SET body=NULL, row_changes=\'{}\', erased_at=$2, erased_by=$3 WHERE org_id=app_org() AND asset_id=$1', [id, ctx.now, ctx.user.id])
     await ctx.tx.run('UPDATE asset_text_changes SET rows=NULL WHERE org_id=app_org() AND asset_id=$1 AND rows IS NOT NULL', [id])
-    if (['candidate', 'verified'].includes(v['status'])) await stopVersion(ctx, id, v['revision'], 'other', { why: ERASED })
+    const used = v['status'] === 'verified'; if (used) await stopVersion(ctx, id, v['revision'], 'other', { why: ERASED })
     await ctx.audit('document.erased', i.ref)
     await endExportsWith(ctx, i.ref)
-    // What somebody has open for it quotes its rows, and a new one of the same name is most likely the same table once more.
+    // What somebody has open for it quotes its rows. So does a new one of the same name, which they began before this one was kept; once it was stopped, a new one may well take its place.
     const all = (await ctx.tx.rows(`SELECT user_id FROM memberships WHERE org_id=app_org() AND status='active' ORDER BY user_id`)).map((m) => m['user_id'] as string)
-    await endOpen(ctx, all, `action='keep_document' AND (payload->>'ref'=ANY($3) OR ${ALIKE}=ANY($3))`, [i.ref, alike(v['title'])])
+    await endOpen(ctx, all, `action='keep_document' AND (payload->>'ref'=ANY($3) OR ${ALIKE}=ANY($3))`, [i.ref, ...(used ? [alike(v['title'])] : [])])
     await ctx.tx.setScope({ user: ctx.user.id, org: ctx.org.id, email: ctx.user.email })
     return { ref: i.ref, title: v['title'], form, status: 'erased', note: COPIES_REMAIN }
   },
@@ -273,6 +273,19 @@ const eraseDocument = defineOp<{ ref: string }, unknown>({
 export async function wholeOf(ctx: Ctx, v: Version): Promise<{ form: Form; text: string } | null | undefined> {
   if (!isDocument(v)) return undefined
   const text = (await ctx.tx.one('SELECT body FROM asset_texts WHERE org_id=app_org() AND asset_id=$1', [v['asset_id']]))!['body'] as string | null; return text === null ? null : { form: v['details'].document.form, text }
+}
+/** Whether this person could change it now, so that its page tells nobody to try in vain. */
+export const mayChange = async (ctx: Ctx, v: Version): Promise<boolean> => !!ctx.env.keepDocuments && v['status'] === 'verified' && !v['held_at'] && !await writesStopped(ctx.tx)
+  && !!await ctx.tx.one(`SELECT 1 FROM orgs o WHERE o.id=app_org() AND NOT o.writes_paused AND (o.use_first OR $3) AND EXISTS (SELECT 1 FROM licenses WHERE org_id=o.id AND license_id=$2 AND ${MAY_CHANGE})`, [ctx.now, v['license_id'], isKeeper(ctx)])
+/** One change for the page: the names of the rows, or of the passages of a text, that it altered, added and took away. Null where one has no name. `head`: it changed the headings of the table. */
+export interface Change { by: string | null; at: Date; altered: (string | null)[]; added: (string | null)[]; removed: (string | null)[]; head: boolean }
+/** Every change of the last 30 days, the latest first, also of rows that are gone again. */
+export async function changesOf(ctx: Ctx, v: Version, most: number | null): Promise<Change[]> {
+  const all = await ctx.tx.rows(`SELECT c.at, m.alias, c.rows, t.body FROM asset_text_changes c JOIN asset_texts t USING (org_id, asset_id) LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id
+    WHERE c.org_id=app_org() AND c.asset_id=$1 AND c.at>$2 AND c.rows IS NOT NULL ORDER BY c.change DESC LIMIT $3`, [v['asset_id'], new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), most]), now = v['details'].document.form === 'text' && all.length ? sections(all[0]!['body']) : []
+  const named = (x: string | string[]): string | null => (typeof x !== 'string' ? x[0] : now.find((s) => s.text.includes(x.trim()))?.title ?? sections(x)[0]?.title) || null
+  return all.map((c) => { const rows = (c['rows'] as (Done | Passage)[]).flatMap((d) => ('head' in d ? [] : [{ was: d.was?.length ? d.was : null, now: d.now?.length ? d.now : null }])), of = (some: typeof rows) => some.map((d) => named((d.now ?? d.was)!))
+    return { by: c['alias'] ?? null, at: c['at'], altered: of(rows.filter((d) => d.was && d.now)), added: of(rows.filter((d) => !d.was)), removed: of(rows.filter((d) => !d.now)), head: rows.length < c['rows'].length } })
 }
 const SEEN = '同事马上能看到，也看得到是你留下或改的。每位同事都可以改其中的行，写上自己的名字，能退回去。'
 export const documentOps: Op[] = [keepDocument, eraseDocument]

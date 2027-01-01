@@ -44,6 +44,8 @@ test('afterwards reading, changing and taking back say so in one sentence to eve
   await w.join('pia', 'studio'); const pia = await w.connect('pia', 'other', { singleOrg: 'studio' })
   for (const s of [kim, zhou, pia]) for (const op of ['get_version', 'request_download']) assert.match((await rejects(s.call(op, { ref }), 'PRECONDITION')).message, GONE)
   for (const more of [{ edits: [{ old: '漆盒,31,', new: '漆盒,32,' }] }, { undo: 2 }]) { assert.match((await rejects(zhou.call('keep_document', { ref, ...more, ...YES }), 'PRECONDITION')).message, GONE); assert.match((await rejects(lin.call('keep_document', { ref, ...more, ...YES }), 'CONFLICT')).message, /已经删除/) }
+  // Whoever kept it can put nothing right, so nothing waits for them.
+  assert.deepEqual((await lin.call('list_waiting', {})).items.filter((x: Obj) => String(x['ref']).includes(ref)), [])
   const seen = await zhou.call('search_assets', { query: title }); assert.deepEqual(seen.items, []); assert.match(seen.stopped.items.find((x: Obj) => x['ref'] === ref).why, GONE)
   await rejects(mei.call('suspend_version', { ref, reason: 'other', go_back_to: ref }), 'INVALID')
   // The name is free again, and that is a new one.
@@ -56,14 +58,16 @@ test('only an owner erases, only what colleagues share, once, and also what was 
   for (const s of [lin, ann]) for (const p of [() => fill(ref, s), () => s.call('erase_document', { ref })]) assert.match((await rejects(p(), 'FORBIDDEN')).message, /只有组织所有者可以做：mei/)
   assert.match((await rejects(mei.call('erase_document', { ref }), 'UNTRUSTED_SESSION')).message, new RegExp(`prepare_step.*erase_document.*/do/version/${ref}`))
   const e = await rejects(lin.call('keep_document', { ref, edits: [{ old: '青釉杯,10,拿铜价', new: '' }, { old: '撤走的灰陶,20,', new: '' }, { old: '漆盒,30,', new: '' }], ...YES, told: ['removal'] }), 'INVALID'); assert.match(e.message, /由所有者来做.*erase_document/)
-  assert.match((await rejects(fill('skill@1'), 'INVALID')).message, /只有共用的表格和长文/); await rejects(fill('doc_none@1'), 'NOT_FOUND'); await rejects(mei.call('prepare_step', { step: 'erase_document' }), 'INVALID')
+  assert.match((await rejects(fill('skill@1'), 'INVALID')).message, /不能连内容一起删除。请用 suspend_version/); await rejects(fill('doc_none@1'), 'NOT_FOUND'); await rejects(mei.call('prepare_step', { step: 'erase_document' }), 'INVALID')
   // A change in between is shown before it is pressed.
   const p = await fill(ref), go = await look(p['intent_id']); assert.deepEqual(p['preview'], { step: 'erase_document' }); w.advance(1); await change(zhou, ref, '漆盒,30,', '漆盒,33,'); await rejects(go.press(), 'CONFLICT'); assert.equal((await lin.call('get_version', { ref })).document.rows, 3)
   const newer = await fill(ref); assert.equal(await viewFilledIn(w.env, 'user_mei', p['intent_id']), null, 'the later one takes its place')
   await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`); w.env.keepDocuments = false
   try { await (await look(newer['intent_id'])).press() } finally { await w.sql(`UPDATE orgs SET writes_paused=false WHERE id='studio'`); w.env.keepDocuments = true }
   await rejects(fill(ref), 'CONFLICT')
-  const old = await keeps(lin, { text: '品名,单价\n早停的瓦当,1\n', rows: 1 }); await lin.call('suspend_version', { ref: old.ref, reason: 'other' }); assert.notDeepEqual(await left(['早停的瓦当']), []); await erase(old.ref); assert.deepEqual(await left(['早停的瓦当']), [])
+  const old = await keeps(lin, { text: '品名,单价\n早停的瓦当,1\n', rows: 1 }); await lin.call('suspend_version', { ref: old.ref, reason: 'other' }); assert.notDeepEqual(await left(['早停的瓦当']), [])
+  // A colleague has one open that takes the place of the stopped one. That goes on.
+  await not(); const next = await kim.call('keep_document', table({ title: old.title, text: '品名,单价\n新的瓦当,2\n', rows: 1 })) as Obj; await erase(old.ref); assert.deepEqual(await left(['早停的瓦当']), []); await kim.approve(next['intent_id']); assert.equal((await kim.call('keep_document', {}, { intentId: next['intent_id'] })).status, 'kept')
 })
 
 test('the sheet says exactly what goes and what stays, has no green button, and the press says what was done', async (t) => {

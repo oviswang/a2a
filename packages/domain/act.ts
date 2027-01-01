@@ -11,7 +11,7 @@ import { AppError, fail, fromDatabase, notFound } from '#core/errors.ts'
 import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
 import { countStored } from '#core/usage.ts'
 import { digestOf, doUrl, formatRef, parseRef, plainName, PREPARED_APPROVAL, sameName, PREPARED_STEP, SEND_REPLY, tail, type Json } from '#core/util.ts'
-import { followFor } from './attention.ts'
+import { followFor, sayStopped } from './attention.ts'
 import { type Closing, closingOf, insideOwn, invitationText, openInvitation, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
 import { orphans, unkept, type Unkept } from './keepers.ts'
@@ -20,10 +20,11 @@ import { asPerson, CHANGED, NO_CONNECTION } from './connect.ts'
 import { getOp } from './registry.ts'
 import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
 import { differences, standsNow } from './assets/find.ts'
+import { changesOf, mayChange, type Change as TextChange } from './assets/documents.ts'
 import { firstUseOf, type FirstUse } from './assets/first-use.ts'
 import { recordedInChat } from './assets/in-chat.ts'
 import { sidesOf, type Side } from './assets/conflicts.ts'
-import { fromWhen, holdsToday, startsLater, startsOn, wayBackFrom } from './assets/stop.ts'
+import { fromWhen, holdsToday, mayStop, startsLater, startsOn, wayBackFrom } from './assets/stop.ts'
 import { donePrepared, MENTIONED, type PreparedApproval } from './assets/prepared.ts'
 import { stepsOf, type Prepared, type PreparedStep } from '#ops/prepare.ts'
 import { endsWith, mayStart } from './assets/start.ts'
@@ -508,6 +509,8 @@ export type VersionView = { choose: Place[] } | { place: Place; version: Obj; ow
 export const viewVersion = (env: Env, userId: string, ref: string, orgId?: string, asked = false): Promise<VersionView> => person(env, userId, async (ctx) => {
   const at = parseRef(ref) ?? notFound(), node: Node = { type: 'asset', ...at }, all = await placesOf(ctx), found: (Place & { owner: boolean })[] = []
   for (const p of all) if ((orgId === undefined || p.id === orgId) && await insideOwn(ctx, p.id, true, (c) => unless(['NOT_FOUND'], assetVersion(c, at.id, at.revision, 'can_see')))) found.push(p)
+  // Whoever could open it before reads what became of it, as their agent does. Nobody is told to look for another account.
+  if (!found.length) for (const p of all) if (orgId === undefined || p.id === orgId) await unless(['NOT_FOUND', 'UNAVAILABLE'], within(ctx, p.id, (c) => sayStopped(c, node, assetVersion(c, at.id, at.revision, 'can_see'))))
   if (!found.length) return notFound()
   if (found.length > 1) return { choose: found.map(({ id, name }) => ({ id, name })) }
   const { owner, ...place } = found[0]!
@@ -526,3 +529,9 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
     return { place, version, dispute: open && ['verified', 'candidate'].includes(version['status']) ? { issue: keeper ? open['issue_id'] : null } : null, first, stop, back, own, did, shown, keeper, owner, told, said, start: await mayStart(c, node), later, plan, inChat: await recordedInChat(c, node.id, node.revision), alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
 })
+
+/** What the page of a shared table or long text says besides. `changes`: the latest `most`, and one more where there are more. `stop`: for whoever may stop it now, what doing so would show. `may`: they could change it now. */
+export const viewDocument = (env: Env, userId: string, orgId: string, ref: string, most: number | null): Promise<{ changes: TextChange[]; stop: string | null; may: boolean }> => person(env, userId, (ctx) => within(ctx, orgId, async (c) => {
+  const { id, revision } = parseRef(ref) ?? notFound(), v = await assetVersion(c, id, revision, 'can_see') as Version
+  return { changes: await changesOf(c, v, most && most + 1), may: await mayChange(c, v), stop: v['status'] === 'verified' && mayStop(c, v) ? (await shownFor(c, 'suspend_version', { ref, reason: 'other' }))?.digest ?? '' : null }
+}))
