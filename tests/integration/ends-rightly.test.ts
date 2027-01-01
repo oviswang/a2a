@@ -74,7 +74,7 @@ test('why the old one is wrong is kept with the proposal only until it is used, 
 test('whoever used an ordinary method and sends a correction because it is wrong pauses it, and its author hears of it; who never used it pauses nothing', async () => {
   for (const used of [true, false]) {
     const h = await house(), { lin, yang, zhou, mei, w } = h, k = 'complaint', p = way(k, '差评怎么回', '直接赔券'), { ref } = await lin.yes('prepare_share', p); if (used) await yang.works(k, 'y1'); await h.mornings(1)
-    const ask = await yang.call('prepare_share', then(p, ref, '先道歉再核实', '直接赔券会被恶意利用')); assert.match(ask['preview'].until_then, used ? /paused/ : /stays in use/); assert.match(ask['notice'], used ? /paused/ : /still in use/)
+    const ask = await yang.call('prepare_share', then(p, ref, '先道歉再核实', '直接赔券会被恶意利用')); assert.match(ask['preview'].until_then, used ? /held/ : /stays in use/); assert.match(ask['notice'], used ? /paused/ : /still in use/)
     await yang.presses(ask['confirm_url']); await yang.call('commit_share', { intent_id: ask['intent_id'] }); assert.equal(refs(await zhou.call('suggest_assets', { task_kind: k })).length, used ? 0 : 1)
     const heard = await h.mornings(2), held = (await lin.waits('held_method')).length; assert.equal(held, used ? 1 : 0); assert.equal(!!heard['lin'], used, JSON.stringify(heard)); assert.equal(heard['yang'], undefined)
     assert.equal(heard['mei']?.length, 1, `one matter, one line: ${JSON.stringify(heard['mei'])}`); const s = (await mei.waits('proposal')).find((x) => x['title'] === '差评怎么回')!
