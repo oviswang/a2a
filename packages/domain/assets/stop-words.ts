@@ -3,6 +3,8 @@
 export const UNTOLD = ['leaked_content', 'rights_problem']
 /** What is said of one that lost against another, where whoever decided wrote nothing. Said when it is read, so that everybody gets it in their own language. */
 const KEPT_OTHER = '两份说法不一样，维护人留下了另一份。'
+/** What is said of a shared table or long text whose owner erased what stood in it. Kept with the stop in these words of ours, so everybody reads it in their own language. */
+export const ERASED = '这一份的内容，所有者已经彻底删除，找不回来。'
 /** SQL: what was said of the stop `z`, in words. */
 export const SAID_WHY = `CASE WHEN z.reason='conflict' THEN coalesce(z.why,'${KEPT_OTHER}') ELSE z.why END`
 export const WHY = { type: 'string', minLength: 2, maxLength: 200, description: 'What is wrong or has changed, in one sentence to colleagues, seen by the person first. No names.' }

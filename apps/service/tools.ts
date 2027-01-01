@@ -49,6 +49,7 @@ export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'repo
 export const WITH_DOCUMENTS: Record<string, [was: string, is: string]> = {
   prepare_share: [' Another kind: call it', ' Whole tables and long texts: keep_document. Another kind: call it'],
   get_version: ['which method of which organization you use. Before', 'which method of which organization you use. A table or long text comes whole, as it is now: work from it, not from an older file, and it needs no report_use. Before'],
+  prepare_step: [', export the organization\'s content or close the organization.', ', export the organization\'s content, close the organization, or erase for good a table or text that colleagues share (erase_document: ref).'],
   suggest_assets: [' omitted names more that fits. With titles, do as its how says. narrow_by too.', ' documents: tables and long texts kept here, the current ones. With titles, do as its how says.'],
 }
 /** Loaded at once by clients that otherwise show the model only names. Only where the agent is meant to look things up by itself. */
@@ -65,8 +66,8 @@ const helper = (name: string, title: string, reads: boolean, description: string
   name, title, description, inputSchema: { type: 'object', additionalProperties: false, properties, required } as Tool['inputSchema'],
   annotations: { title, readOnlyHint: reads, destructiveHint: !reads, idempotentHint: true, openWorldHint: false }, _meta: { 'a2a/confirm': reads ? 'never' : 'sometimes', 'a2a/write': !reads },
 })
-/** Neither listed nor found while KEEP_DOCUMENTS is off. Called by name all the same, it says that it is off. */
-const DOCUMENTS = 'keep_document'
+/** Neither listed nor found while KEEP_DOCUMENTS is off. Called by name all the same, the first says that it is off. What is there can still be erased, as it can still be read: by name, and on its page. */
+const DOCUMENTS: ReadonlySet<string> = new Set(['keep_document', 'erase_document'])
 /** Nor does what an answer may hold speak of them then. */
 const unnamed = (t: Tool): Tool => { const data = t.outputSchema?.properties?.['data'] as { properties?: Record<string, unknown> } | undefined; if (!data?.properties?.['document']) return t; const { document: _, ...properties } = data.properties; return { ...t, outputSchema: { ...t.outputSchema!, properties: { ...t.outputSchema!.properties, data: { ...data, properties } } } } }
 /** Not said while ORG_LEARNING is off, because find_tools does not lead there then. */
@@ -108,7 +109,7 @@ const WAITS = /等我(?!们)|(?:需要|要|该)我(?!们)|待办|待处理|待�
 
 export function toolbox(given: readonly Op[], origin: string, /** env.keepDocuments */ documents = false) {
   const ops = !documents ? given : given.map((o) => { const [was, is] = WITH_DOCUMENTS[o.name] ?? ['', '']; return { ...o, description: o.description.replace(was, () => is) } })
-  const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), shownHere = (o: Op) => documents || o.name !== DOCUMENTS, full = [...listed.values()].filter(shownHere).map((o) => (documents ? toolFor(o) : unnamed(toolFor(o)))), extra = helpers(origin)
+  const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), shownHere = (o: Op) => documents || !DOCUMENTS.has(o.name), full = [...listed.values()].filter(shownHere).map((o) => (documents ? toolFor(o) : unnamed(toolFor(o)))), extra = helpers(origin)
   /** The same for every person and organization, so that a client may keep it. Answers are described in openapi.json: no model was seen to get output schemas. */
   const short: Tool[] = [...EVERYDAY.flatMap((n) => {
     const op = listed.get(n); if (!op || !shownHere(op)) return []

@@ -43,7 +43,7 @@ export const pageOf = (page: string, field: string) => (input: Record<string, un
 export const PREPARED_APPROVAL = 'prepare_approval', PREPARED_STEP = 'prepare_step', SEND_REPLY = 'send_reply'
 export const isPrepared = (action: string): boolean => [PREPARED_APPROVAL, PREPARED_STEP, SEND_REPLY].includes(action)
 /** The operations that PREPARED_STEP fills in. */
-export const FILLED_IN = ['invite_member', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'request_export', 'request_org_closure', 'revoke_invite'] as const
+export const FILLED_IN = ['invite_member', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'request_export', 'request_org_closure', 'revoke_invite', 'erase_document'] as const
 export const canFillIn = (op: string): boolean => (FILLED_IN as readonly string[]).includes(op)
 /** Said to an agent instead of what an owner does with one press: how to fill it in. */
 export const fillIn = (op: string, url: string): { zh: string; en: string } => ({ zh: `这一步要所有者本人按一次。请用 prepare_step 填好（step 写 ${op}），再把得到的 confirm_url 给他。也可以请他自己打开：${url}`, en: `The owner presses this themselves. Fill it in with prepare_step (step: ${op}) and give them the confirm_url you get. Or they do it all themselves at ${url}` })

@@ -8,7 +8,7 @@ import { AppError, fail } from '#core/errors.ts'
 import { STOPPED } from '#core/stop.ts'
 import { brief, COMPANION_SETUP, newId, sha256 } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
-import { filledIn } from './filled.ts'
+import { filledIn, isErased } from './filled.ts'
 import { CHANGED, checkAndApprove, checkSaid, OWN_WORK, previewGood, previewStep, takeStep, viewInvitations, viewInvite, viewNext, viewPrepared, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Waiting } from '#domain/act.ts'
 import { waitingForTeam } from '#domain/desk.ts'
 import { saysNews } from '#domain/requests.ts'
@@ -20,6 +20,7 @@ import { EXAMPLE } from '#domain/assets/example.ts'
 import { NOBODY, UNFINISHED } from '#domain/assets/share.ts'
 import { PAST_WORDS } from '#domain/assets/stop-words.ts'
 import { MENTIONED } from '#domain/assets/prepared.ts'
+import { storedTable } from '#domain/assets/table.ts'
 import { isPoint, pointId, STANDARD, STANDARD_NAME } from '#domain/capabilities/standard.ts'
 import { LABEL } from '#ops/identity.ts'
 import { getOp } from '#domain/registry.ts'
@@ -194,7 +195,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   }
 
   // ── What waits ────────────────────────────────────────────────────────────────────────────
-  const FIRST_FEW = 50, LATELY = { asked: ['留下了问题', 'left a question'], added: ['补充了问题', 'added to a question'], answered: ['答复了问题', 'answered a question'], asked_back: ['追问了问题', 'asked back'], returned: ['退回了提案', 'sent a proposal back'], kept: ['留下了方法', 'kept a method'], handed_in: ['交给了负责人决定', 'handed something in to be decided'], promised: ['答复了同事', 'answered a colleague'], requested: ['请同事决定', 'asked a colleague'], started: ['让一份内容开始使用', 'put something in use'], settled: ['在两份说法里留下了一份', 'chose which of two stays'], went_back: ['用回了旧版本', 'went back to an earlier version'], past_work: ['改了以前的工作要不要回头看', 'corrected whether earlier work has to be looked at again'] } as const
+  const FIRST_FEW = 50, LATELY = { asked: ['留下了问题', 'left a question'], added: ['补充了问题', 'added to a question'], answered: ['答复了问题', 'answered a question'], asked_back: ['追问了问题', 'asked back'], returned: ['退回了提案', 'sent a proposal back'], kept: ['留下了方法', 'kept a method'], shared: ['留下了表格或长文', 'kept a table or long text'], handed_in: ['交给了负责人决定', 'handed something in to be decided'], promised: ['答复了同事', 'answered a colleague'], requested: ['请同事决定', 'asked a colleague'], started: ['让一份内容开始使用', 'put something in use'], settled: ['在两份说法里留下了一份', 'chose which of two stays'], went_back: ['用回了旧版本', 'went back to an earlier version'], past_work: ['改了以前的工作要不要回头看', 'corrected whether earlier work has to be looked at again'] } as const
   /** One thing that waits. `act`: what its button says while it is the first of all. */
   interface Thing { href: string; title: Text; note: Text; act: string; facts?: Html }
   r.get(['/do', '/do/all/:org'], signedIn(async (req, res, me) => {
@@ -252,7 +253,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${under(t('你请同事决定的事', 'What you asked colleagues'), (o) => o.sent.filter((r) => !r.news).map((r) => between(r, o)))}
       ${under(t('你提交的，等别人处理', 'Yours, waiting for somebody else'), (o) => o.own.map((x) => ({ href: x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, title: x.title, note: of(o, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : x.told ? how(t, x.told) : t('等别人检查并批准', 'waits for others to check and approve it')), act: '' })), (o) => o.alone && o !== stuck && alone(res, o.owner, o.place, o.invited, true))}
       ${under(t('你的提案后来怎样', 'What became of your proposals'), (o) => o.became.filter((x) => x.became !== 'returned').map((x) => became(x, o)))}
-      ${!whole && orgs.some((o) => o.lately.length) && more(t('你的智能体最近替你做的', 'What your agents did for you lately'), html`<p>${t('这些是你在对话里说“好”以后，由智能体记录的。有不对的，点进去可以改或收回。', 'Your agents recorded these after you said yes in a conversation. If something is wrong, open it to change it or take it back.')}</p>${orgs.map((o) => o.lately.map((x) => quiet(res, ['asked', 'added', 'answered', 'asked_back'].includes(x.kind) ? `/do/question/${x.id}` : x.kind === 'promised' || x.kind === 'requested' ? `/do/request/${x.id}` : ['started', 'settled', 'went_back', 'past_work'].includes(x.kind) ? `/do/version/${x.id}` : `/do/proposal/${x.id}`, x.title, of(o, t(LATELY[x.kind][0], LATELY[x.kind][1]), day(x.at, tagOf(res))))))}`)}
+      ${!whole && orgs.some((o) => o.lately.length) && more(t('你的智能体最近替你做的', 'What your agents did for you lately'), html`<p>${t('这些是你在对话里说“好”以后，由智能体记录的。有不对的，点进去可以改或收回。', 'Your agents recorded these after you said yes in a conversation. If something is wrong, open it to change it or take it back.')}</p>${orgs.map((o) => o.lately.map((x) => quiet(res, ['asked', 'added', 'answered', 'asked_back'].includes(x.kind) ? `/do/question/${x.id}` : x.kind === 'promised' || x.kind === 'requested' ? `/do/request/${x.id}` : ['started', 'settled', 'went_back', 'past_work', 'shared'].includes(x.kind) ? `/do/version/${x.id}` : `/do/proposal/${x.id}`, x.title, of(o, t(LATELY[x.kind][0], LATELY[x.kind][1]), day(x.at, tagOf(res))))))}`)}
       ${!whole && !!settings.text.trim() && more(t('设置和记录', 'Settings and records'), settings)}`)
   }))
 
@@ -349,7 +350,8 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   // ── One proposal ──────────────────────────────────────────────────────────────────────────
   /** `done`: this person has just decided, so the page starts with that and with what comes next. */
   async function proposalPage(res: Response, me: WebSession, id: string, tried?: Tried, done = false): Promise<void> {
-    const v = await viewProposal(env, me.userId, id), t = inLang(res), p = v.proposal, c = p['content'] as Obj | null, change = p['purpose'] === 'change', open = p['status'] === 'submitted'
+    const v = await viewProposal(env, me.userId, id), t = inLang(res), p = v.proposal, c = p['content'] as Obj | null; if (v.table) return res.redirect(303, `/do/version/${p['result_ref']}/${v.place.id}`)
+    const change = p['purpose'] === 'change', open = p['status'] === 'submitted'
     const missing = (p['not_ready'] ?? []) as Obj[], was = (n: string) => tried?.was(n) ?? '', decided = done && !v.own && (p['status'] !== 'accepted' || v.became?.status === 'candidate') ? DECIDED[p['status'] as string] : undefined, status = String(p['status']), goesOn = !v.own && v.became?.status === 'candidate' && v.became.opens, next = !open && !v.own && await following(res, me, v.place.id, goesOn)
     const opens = !!v.became?.opens && html`<p><a class="button${!goesOn && ' plain'}" href="/do/version/${p['result_ref']}/${v.place.id}">${goesOn ? t('打开这个版本，检查和批准', 'Open this version to check and approve it') : t('打开这个版本', 'Open this version')}</a></p>`
     const because = html`<p>${t(z`处理理由：${said(p['reason'])}`, e`Reason given: ${said(p['reason'])}`)}${p['by_agent'] && html`<br><small class="muted">${t('由智能体代为记录', 'recorded by an agent')}</small>`}</p>`, sentBack = v.own && p['status'] === 'returned'
@@ -504,9 +506,26 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${asks && html`${press('go_on', t('没有问题，让它继续使用', 'It is right: let it go on'), false)}${v.own && more(t('要改一下…', 'It needs a change…'), html`<p>${t('请对你的智能体说：', 'Tell your agent:')}</p>${copyable(res, t(z`修改 ${x['ref']}，改好后给我看`, e`Change ${x['ref']} and show it to me`), 'agent')}`)}`}${end}
       ${more(t('技术信息', 'Technical details'), shown(res, { ref: x['ref'], license: x['license']?.label, digest: x['digest'] }))}`))
   }
-  async function versionPage(res: Response, me: WebSession, ref: string, org: string | undefined, tried?: Tried, ahead = false, after = '', formal = false): Promise<void> {
+  const ROWS = 200
+  /** A table or long text that colleagues keep here. What stands in it is the page, and everything else is quiet. */
+  async function documentPage(res: Response, me: WebSession, ref: string, v: Extract<Awaited<ReturnType<typeof viewVersion>>, { place: unknown }>, whole: boolean, tried?: Tried): Promise<void> {
+    const t = inLang(res), tag = tagOf(res), x = v.version, d = x['document'] as Obj, table = d['form'] === 'table', gone = d['text'] === null, there = table && !gone ? storedTable(d['text'], []) : null, shownRows = there?.rows.slice(0, whole ? undefined : ROWS) ?? [], left = (there?.rows.length ?? 0) - shownRows.length
+    const last = d['last_change'] as { by: string | null; at: string }, changed = d['changed'] as { row: string | number; by: string | null; on: string }[], who = (by: string | null): Text => by ?? t('已离开的同事', 'somebody who left'), on = day(last.at, tag), size = many(d['rows'] ?? 0, e`1 row`, e`${d['rows'] ?? 0} rows`)
+    const press = (step: string, seen: string, text: string): Html => html`<form method="post" action="/do/version/${ref}/${v.place.id}">${csrf(me)}${once()}<input type="hidden" name="seen" value="${seen}"><div class="actions"><button class="plain" name="step" value="${step}">${text}</button></div></form>`
+    const erase = v.owner && !gone && await previewStep(env, me.userId, v.place.id, 'erase_document', { ref })
+    send(res, theirs(x['title'], tag), notice(res, tried, html`${!x['usable'] && html`<p class="warn">${x['notice'] ? told(res, x['notice']) : t('这一份目前不建议使用。', 'This one should not be used at the moment.')}</p>`}<p>${theirs(x['payload']?.scope, tag)}</p>
+      <p class="quiet">${apart([named(res, v.place), ...(there ? [t(z`表格，${d['rows']} 行`, e`Table, ${size}`)] : []), d['change'] === 1 ? t(z`${who(last.by)} 留下，${on}`, e`Kept by ${who(last.by)}, ${on}`) : t(z`最近由 ${who(last.by)} 改过，${on}`, e`Last changed by ${who(last.by)}, ${on}`)], tag)}</p>
+      ${there ? html`<div class="sheet" role="region" tabindex="0" aria-label="${t('表格内容', 'The table')}"><table><thead><tr>${there.head.map((h) => html`<th scope="col">${theirs(h, tag)}</th>`)}</tr></thead><tbody>${shownRows.map((r) => html`<tr>${r.map((c, n) => (n ? html`<td>${theirs(c, tag)}</td>` : html`<th scope="row">${theirs(c, tag)}</th>`))}</tr>`)}</tbody></table></div>${left > 0 && html`<p>${t(z`这里是前 ${ROWS} 行，还有 ${left} 行。`, e`These are the first ${ROWS} rows. There are ${left} more.`)} <a href="/do/version/${ref}/${v.place.id}?all=1">${t('全部显示', 'Show all')}</a></p>`}` : !gone && html`<div class="preview"><pre>${d['text']}</pre></div>`}
+      ${!!changed.length && more(t('最近 30 天谁改过什么', 'Who changed what in the last 30 days'), html`<ul class="quiet">${changed.map((c) => html`<li>${apart([typeof c.row === 'number' ? t(z`第 ${c.row} 行`, e`Row ${c.row}`) : theirs(c.row, tag), who(c.by), day(c.on, tag)], tag)}</li>`)}</ul>`)}
+      ${x['usable'] && env.keepDocuments && html`<p class="muted">${t('要改里面的内容，对你的智能体说就行，改错了可以退回。', 'To change something in it, just tell your agent. A change can be taken back.')}</p>`}
+      ${v.first?.submission && v.first.state !== 'ended' && more(t('不再用这一份，停用它…', 'It is no longer needed: stop it…'), html`<p>${t('停用以后，同事的智能体不再用它。内容还在，同事已经看过的收不回来。', 'Then colleagues’ agents no longer use it. What stands in it is kept, and what colleagues already read cannot be called back.')}</p>${press('take_back', '', t('确定停用', 'Yes, stop it'))}`)}
+      ${erase && more(t('彻底删掉里面的内容…', 'Erase what stands in it for good…'), html`<p>${ours(res, String(erase.preview['说明']))}</p>${press('erase', erase.digest, t('确认删掉', 'Yes, erase it'))}`)}
+      ${more(t('技术信息', 'Technical details'), shown(res, { ref: x['ref'], license: x['license']?.label }))}`))
+  }
+  async function versionPage(res: Response, me: WebSession, ref: string, org: string | undefined, tried?: Tried, ahead = false, after = '', formal = false, whole = false): Promise<void> {
     const v = await viewVersion(env, me.userId, ref, org, ahead), t = inLang(res), title = t('检查和批准', 'Check and approve')
     if ('choose' in v) return choose(res, title, v.choose, (id) => `/do/version/${ref}/${id}`)
+    if (v.version['document']) return documentPage(res, me, ref, v, whole, tried)
     if (v.first) return firstUsePage(res, me, ref, { ...v, first: v.first }, tried)
     if (v.start && !formal && !ahead && !after) return startPage(res, me, ref, v, tried)
     const x = v.version, waits = x['status'] === 'candidate', action = `/do/version/${ref}/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', opinions = (x['opinions'] ?? []) as Obj[]
@@ -544,7 +563,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   }
   // Some apps write the @ of an address as %40. Signing in only leads back to the plain form.
   r.use((req, res, next) => (req.method === 'GET' && /^\/do\/version\/[^/]*%40/i.test(req.path) ? res.redirect(303, req.path.replace(/%40/i, '@')) : next()))
-  r.get(['/do/version/:ref', '/do/version/:ref/:org'], signedIn(async (req, res, me) => versionPage(res, me, String(req.params['ref']), req.params['org'] as string | undefined)))
+  r.get(['/do/version/:ref', '/do/version/:ref/:org'], signedIn(async (req, res, me) => versionPage(res, me, String(req.params['ref']), req.params['org'] as string | undefined, undefined, false, '', false, req.query['all'] === '1')))
   // Where a step leads that was just taken. The page is the same one, with a line on top.
   r.get(['/do/version/:ref/:org/accepted', '/do/version/:ref/:org/checked', '/do/version/:ref/:org/recorded'], signedIn(async (req, res, me) => versionPage(res, me, String(req.params['ref']), String(req.params['org']), undefined, false, req.path.split('/').at(-1))))
   r.get('/do/version/:ref/:org/check', signedIn(async (req, res, me) => versionPage(res, me, String(req.params['ref']), String(req.params['org']), undefined, false, '', true)))
@@ -570,6 +589,10 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         const v = await viewVersion(env, me.userId, ref, org); if ('choose' in v || !v.first?.submission || !v.plan && v.first.state !== 'ended') return fail('CONFLICT', CHANGED)
         await takeStep(env, me.userId, org, 'withdraw_submission', { submission_id: v.first.submission }, taking(req))
         return send(res, t('已经取消', 'It is called off'), html`${v.plan?.old && html`<p>${told(res, '原来定好的改动取消，现在用的继续用。')}</p>`}${await following(res, me, org) || nothingMore(tagOf(res))}`)
+      }
+      if (step === 'erase') {
+        await takeStep(env, me.userId, org, 'erase_document', { ref }, taking(req))
+        return send(res, ...isErased(res))
       }
       if (step === 'take_back' || step === 'stop') {
         const v = await viewVersion(env, me.userId, ref, org), own = 'choose' in v ? null : v.first?.submission

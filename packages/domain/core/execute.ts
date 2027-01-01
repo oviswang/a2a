@@ -47,7 +47,7 @@ export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' |
   if (shut.access_paused && !org.permissions.has('owner')) fail('UNAVAILABLE', OWNERS_ONLY)
   // One that is being closed has its writes paused for as long as that lasts, so nobody else is asked for this.
   if (shut.writes_paused && op.name !== 'cancel_org_closure') await refuseWhenOver(tx, org.id, env.now())
-  if (!(op.allow ?? ['member']).some((x) => org.permissions.has(x))) fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
+  if (!(op.allow ?? ['member']).some((x) => org.permissions.has(x))) fail('FORBIDDEN', op.allow?.join() === 'owner' ? `这件事只有组织所有者可以做：${await ownersOf(tx, org.id)}。` : '你在当前组织没有执行此操作的权限。')
   refuseNewLearning(env, op, approved ? undefined : input)
   if (op.sensitive && !org.trusted) notByAgent(env, op, input)
   const writes = op.write && (approved || !op.reads?.((input ?? {}) as Record<string, unknown>))
@@ -56,6 +56,8 @@ export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' |
     throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
 }
 
+/** Whoever hears that only an owner may do something would ask next who that is, and every member can see it anyway. */
+const ownersOf = async (tx: Tx, org: string): Promise<string> => (await tx.rows(`SELECT alias FROM memberships WHERE org_id=$1 AND status='active' AND 'owner'=ANY(permissions) ORDER BY alias LIMIT 5`, [org])).map((m) => m['alias']).join('、')
 /** Resolves who is calling and which org this one session is bound to. Never guesses an org. `seen.org` is set as soon as that org is known, for the log. */
 async function authorize(env: Env, tx: Tx, p: Principal, op: Op, input: unknown, requestId: string, seen: { org: string | null }, approved: boolean): Promise<Ctx> {
   const now = env.now()

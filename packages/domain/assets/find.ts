@@ -15,6 +15,7 @@ import { HELD } from './first-use.ts'
 import { dayInWords, TEXT_IN } from './from-text.ts'
 import { HOW_NAMED, unnamed } from './past-work.ts'
 import { holdsNow, startsOn, stoppedHere, undoOf } from './stop.ts'
+import { ERASED } from './stop-words.ts'
 import { refReadable } from './checks.ts'
 import { opposedAgain } from './facts.ts'
 import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
@@ -320,7 +321,7 @@ const getVersion = defineOp<{ ref: string }, unknown>({
     const conflicts = await openConflicts(ctx, v['asset_id'], v['revision']), full: Row = { ...v, ...more, reason: v.access.reason }, keeper = isKeeper(ctx)
     await weigh(ctx, [full])
     const { usable, short, aside, why } = await fitness(ctx, full as Version), shared = await documentOf(ctx, v, usable)
-    const notices = [...(more['author_hidden'] ? ['这是待复验的候选版本，请先独立评审，提交后会显示作者。'] : usable ? [] : [why]), ...(later ? ['有些步骤要等前面的检查确认后才显示。请先登记采用并逐项登记检查，再用 check_workflow 查看。'] : []), ...seenOnly(v), ...(v['kind'] === 'outcome' && !keeper ? ['金额明细只对维护人开放。'] : [])]
+    const notices = [...(more['author_hidden'] ? ['这是待复验的候选版本，请先独立评审，提交后会显示作者。'] : usable ? [] : [shared?.['text'] === null ? ERASED : why]), ...(later ? ['有些步骤要等前面的检查确认后才显示。请先登记采用并逐项登记检查，再用 check_workflow 查看。'] : []), ...seenOnly(v), ...(v['kind'] === 'outcome' && !keeper ? ['金额明细只对维护人开放。'] : [])]
     const said = v.access.can_review ? await opinionsFor(ctx, { type: 'asset', ...idOf(v) }, [{ type: 'asset', ...idOf(v) }], v['status'] === 'candidate' || !keeper) : null
     // A decision also says who approved it and when: directly, or together with a recommendation. null: nobody has, or it is not on record.
     const approval = v['kind'] !== 'decision' ? undefined : (await ctx.tx.one(`SELECT m.alias AS by, x.at FROM (SELECT actor, at FROM audit_log WHERE org_id=app_org() AND action='version.approved' AND object_ref=$1

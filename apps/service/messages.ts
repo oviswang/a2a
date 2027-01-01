@@ -6,6 +6,7 @@ import { LATER, LATER_EN } from '#domain/assets/common.ts'
  * tests/unit/messages.test.ts fails for a text without English, and tests/harness.ts reads every answer of every operation in the tests.
  */
 export const MESSAGES: Record<string, string> = {
+  '这件事只有组织所有者可以做：{}。': 'Only an owner of the organization can do this: {}.',
   // whole tables and long texts that colleagues share
   '请只做一件事：留下新的（title、about、task_kinds 和 text 都要），或者改一份（ref 和 edits），或者退回一次改动（ref 和 undo）。什么都没有保存。': 'Do one thing only: keep a new one (title, about, task_kinds and text, all four), or change one (ref and edits), or take back a change (ref and undo). Nothing was kept.',
   '在这个组织，共用的表格和长文由维护人或所有者来留下和修改。什么都没有保存。': 'In this organization, maintainers and owners keep and change what colleagues share. Nothing was kept.',
@@ -33,7 +34,10 @@ export const MESSAGES: Record<string, string> = {
   '表头要单独改一条：改名、加一列或去掉一列。不能换顺序，也不能把两种合在一起。有两列同名的，先给其中一列另起名字。什么都没有改。': 'The header is changed by an edit of its own: a new name, a column more or a column less. Columns cannot change places, and two of these cannot be one edit. Where two columns have the same name, first give one of them another. Nothing was changed.',
   '没有找到这段原文，它可能已经改过了。请重新读一遍再改。什么都没有改。': 'This passage was not found. It may have been changed. Read it again before you change it. Nothing was changed.',
   '这段原文出现了不止一次。请把前后的字多写一些，让它只出现一次。什么都没有改。': 'This passage is there more than once. Take in more of the words around it, until it is there only once. Nothing was changed.',
-  '改完以后就什么都不剩了。整份都不要的话，请用 suspend_version 停用。什么都没有改。': 'That would leave nothing. If all of it is no longer wanted, stop it with suspend_version. Nothing was changed.',
+  '改完以后就什么都不剩了。整份都不要的话，请用 suspend_version 停用。要连内容一起彻底删除，由所有者来做：prepare_step，step 写 erase_document。什么都没有改。': 'That would leave nothing. If all of it is no longer wanted, stop it with suspend_version. To erase for good what stands in it, an owner uses prepare_step with the step erase_document. Nothing was changed.',
+  '只有共用的表格和长文可以连内容一起删除。别的内容请用 suspend_version 停用：停用以后谁也不会再用到，记录会保留。什么都没有删除。': 'Only tables and long texts that colleagues share can be erased with what stands in them. Stop anything else with suspend_version: then nobody uses it any more, and the record stays. Nothing was erased.',
+  '这一份的内容已经删除过了，不用再做。': 'What stood in this one was erased already. There is nothing left to do.',
+  '这一份的内容，所有者已经彻底删除，找不回来。': 'An owner erased all that stood in this one. It cannot be brought back.',
   '你要改的地方，{} 在 {} 改过了。现在的样子写在 row 里。请把两种说法都告诉本人，问他以哪个为准。什么都没有改。': '{} changed this very place on {}. row says how it stands now. Tell the person both and ask which one holds. Nothing was changed.',
   '你要改的地方，本人自己在 {} 已经改过。现在的样子写在 row 里。请告诉本人现在是什么，问他还要不要改。什么都没有改。': 'The person changed this very place themselves on {}. row says how it stands now. Tell them what it says and ask whether they still want the change. Nothing was changed.',
   '这一份的许可现在不允许修改。什么都没有改。': 'The license of this one does not allow changes now. Nothing was changed.',

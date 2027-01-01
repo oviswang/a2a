@@ -14,6 +14,7 @@ import { againNews } from './assets/again.ts'
 import { inChatNow } from './assets/in-chat.ts'
 import { byName, HOW_NAMED, inWords, stopsToTell, unnamed, type Named } from './assets/past-work.ts'
 import { mayStart } from './assets/start.ts'
+import { ERASED } from './assets/stop-words.ts'
 import { orphans } from './keepers.ts'
 import { lastDue, toldByLook } from './reminders.ts'
 import { requestsHere } from './requests.ts'
@@ -253,6 +254,8 @@ export async function stoppedSince(ctx: Ctx, n: Node): Promise<boolean> {
 /** Instead of NOT_FOUND for a version that this person worked with. */
 export async function sayStopped<T>(ctx: Ctx, n: Node, find: Promise<T>): Promise<T> {
   try { return await find } catch (e) {
+    // Everybody here could read one that colleagues shared, so nobody is told that there never was any.
+    if (e instanceof AppError && e.code === 'NOT_FOUND' && n.type === 'asset' && await ctx.tx.one('SELECT 1 FROM asset_texts WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND body IS NULL', [n.id, n.revision])) return fail('PRECONDITION', ERASED, { reason: 'version_erased' })
     if (e instanceof AppError && e.code === 'NOT_FOUND' && await stoppedSince(ctx, n)) return fail('PRECONDITION', (await stoppedFor(ctx, [n])).get(nodeRef(n)) ?? NO_LONGER, { reason: 'version_stopped' })
     throw e
   }

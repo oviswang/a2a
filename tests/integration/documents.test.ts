@@ -227,7 +227,7 @@ test('switched off it is neither listed nor found nor done, and what is kept can
   } finally { w.env.keepDocuments = true }
   const off = toolbox(allOps, 'https://a2a.test'), onNow = toolbox(allOps, 'https://a2a.test', true), names = (b: typeof off) => [b.list('short', false), b.list('full', false)].map((l) => l.some((t) => t.name === 'keep_document'))
   assert.deepEqual(names(off), [false, false]); assert.deepEqual(names(onNow), [true, true]); assert.doesNotMatch(JSON.stringify([off.list('short', false), off.list('full', false), off.find({ query: 'keep_document' }), off.find({ query: 'table' })]), /keep_document/); assert.match(JSON.stringify(onNow.find({ query: 'keep_document' })), /keep_document/)
-  const spoken = (b: typeof off) => [...b.list('short', false), ...b.list('full', false)].filter((t) => /whole table|long text|keep_document/i.test(JSON.stringify(t))).map((t) => t.name); assert.deepEqual(spoken(off), []); assert.deepEqual([...new Set(spoken(onNow))].sort(), ['get_version', 'keep_document', 'prepare_share', 'suggest_assets'])
+  const spoken = (b: typeof off) => [...b.list('short', false), ...b.list('full', false)].filter((t) => /whole table|long text|keep_document/i.test(JSON.stringify(t))).map((t) => t.name); assert.deepEqual(spoken(off), []); assert.deepEqual([...new Set(spoken(onNow))].sort(), ['erase_document', 'get_version', 'keep_document', 'prepare_share', 'suggest_assets'])
   assert.ok(onNow.list('short', false).find((t) => t.name === 'keep_document')!.description!.length <= 1000)
 })
 

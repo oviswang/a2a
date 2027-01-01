@@ -160,7 +160,7 @@ function writer(whose: Whose, parent: string, row: Record<string, unknown>, k: s
   return whose === 'record' || RECORDS.has(k) ? 'record' : 'ours'
 }
 /** Times that the service itself wrote down. Their thousandths of a second say nothing to anybody. */
-const STAMPS = new Set(['生效时间', '有效期至', '复验日期', '原复验日期', '邀请到期', '最晚答复'])
+const STAMPS = new Set(['生效时间', '有效期至', '复验日期', '原复验日期', '邀请到期', '最晚答复', '最近改动'])
 const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', ...STAMPS])
 /** Where the name of a license stands. The one that every organization starts with is ours. */
 const LICENSED = new Set(['label', 'license', 'rights', '名称', '许可名称'])
@@ -398,6 +398,8 @@ p.copy{white-space:pre-line}.copy{border:1px solid var(--edge);border-radius:12p
 /* On a page that runs from right to left, what somebody wrote runs its own way, line by line. All of it begins at the right, below its label. Codes and addresses always run from left to right. */
 [dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,pre,.said,.copy){text-align:-webkit-match-parent;text-align:match-parent}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
 @media (max-width:520px){header{column-gap:8px}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}td[data-head]::before{content:attr(data-head)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
+/* A table that colleagues keep stays one on a small screen too. What does not fit is pushed sideways inside its own frame, so that the page itself never moves. */
+.sheet{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin:0 0 18px}.sheet table{width:max-content;min-width:100%;margin:0}.sheet thead{display:table-header-group}.sheet tr{display:table-row}.sheet :is(th,td){display:table-cell;max-width:18em;padding:9px 14px;border-top:1px solid var(--line);color:inherit;white-space:pre-line;overflow-wrap:break-word}.sheet thead th{border:0;color:var(--soft)}
 /* What people told the team, and the buttons under a list of them: at the lower edge as soon as one is ticked. After the rules for small screens, which would make them wrap. */
 .report{border-inline-start:3px solid var(--edge);padding-inline-start:12px;margin:0 0 18px;-webkit-user-select:none;user-select:none}
 /* Answers of equal weight, each with what it leads to: none of them is green, see team.ts and platform.ts. */

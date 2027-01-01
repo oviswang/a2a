@@ -15,12 +15,14 @@ type Obj = Record<string, any>
 type Pieces = ReturnType<typeof pieces>
 interface Own { /** The preview of one or several invitations on one sheet. */ sheet: (res: Response, previews: Obj[], hours: number) => Obj; /** After inviting: the texts to pass on. */ invited: (res: Response, me: WebSession, org: string, done: Obj[]) => Promise<void>; /** What the highest of these rights allows, in words. */ means: (res: Response, permissions: string[]) => Html }
 
+/** After an owner erased what a table or long text holds, from a sheet or from its page. */
+export const isErased = (res: Response): [string, Html] => { const t = inLang(res); return [t('已删掉', 'Erased'), html`<p>${t('里面的内容已经删掉，找不回来。只留下名字、用途，还有谁在什么时候留过、改过。', 'What stood in it is gone for good. Only its name, what it was for, and who kept or changed it when are left.')}</p>${nothingMore(tagOf(res))}`] }
 export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inOrg, ours, shown, said, orAgain, go, more }: Pieces, own: Own) {
-  const REMOVES: Prepared[] = ['remove_member', 'request_org_closure', 'revoke_invite']
+  const REMOVES: Prepared[] = ['remove_member', 'request_org_closure', 'revoke_invite', 'erase_document']
   const yes = (res: Response, step: Prepared, n: number): string | Html => {
     const t = inLang(res)
     return { invite_member: n === 1 ? t('确认邀请', 'Yes, invite') : t(z`确认邀请这 ${n} 位`, e`Yes, invite these ${n}`), set_member_permissions: t('确认调整', 'Yes, change it'), remove_member: t('确认移除', 'Yes, remove'),
-      assign_maintainer: t('确认指定', 'Yes, hand over'), request_export: t('确认导出', 'Yes, export'), request_org_closure: t('确认注销', 'Yes, close it'), revoke_invite: t('确认撤回', 'Yes, take it back') }[step]
+      assign_maintainer: t('确认指定', 'Yes, hand over'), request_export: t('确认导出', 'Yes, export'), request_org_closure: t('确认注销', 'Yes, close it'), revoke_invite: t('确认撤回', 'Yes, take it back'), erase_document: t('确认删掉', 'Yes, erase it') }[step]
   }
   const asks = (res: Response, step: Prepared, previews: Obj[]): string | Html => {
     const t = inLang(res), p = previews[0]!, name = (x: unknown): Html => strong(String(x ?? ''), tagOf(res)), n = previews.length
@@ -31,6 +33,7 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
       case 'assign_maintainer': { const who = name(p['after']), what = name(p['title']); return t(z`以后由 ${who} 维护“${what}”吗？`, e`Shall ${who} look after “${what}” from now on?`) }
       case 'request_export': return t('导出组织的资料吗？', 'Export the content of the organization?')
       case 'revoke_invite': { const who = name(p['邀请对象']); return t(z`撤回给 ${who} 的邀请吗？`, e`Take back the invitation for ${who}?`) }
+      case 'erase_document': { const what = name(p['标题']); return t(z`彻底删掉“${what}”的内容吗？`, e`Erase what “${what}” holds for good?`) }
       case 'request_org_closure': return t('注销这个组织吗？', 'Close this organization?')
     }
   }
@@ -50,11 +53,13 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
       const n = Number(p['included']?.versions ?? 0), out = Object.values((p['excluded'] ?? {}) as Record<string, number>).reduce((x, y) => x + Number(y), 0), { 注意: warnings, ...rest } = p
       return html`<p><strong>${t(z`会导出 ${n} 个版本。`, many(n, e`1 version will be exported.`, e`${n} versions will be exported.`))}</strong> ${!!out && t(z`另有 ${out} 个不能导出，不在文件里。`, many(out, e`1 more may not be exported and is not in the file.`, e`${out} more may not be exported and are not in the file.`))}</p>${p['scope'] !== 'all' && shown(res, forPage(step, { scope: p['scope'] }, tagOf(res)) as Obj)}${!!warnings && shown(res, { 注意: warnings })}${more(t('看明细', 'See the details'), shown(res, forPage(step, rest, tagOf(res)) as Obj))}`
     }
+    const erased = (): Html => { const { 标题: _t, 说明: says, ...rest } = p; return html`<p>${ours(res, String(says))}</p>${shown(res, rest)}` }
     const body = step === 'invite_member' ? html`${shown(res, sheet())}<p class="note">${own.means(res, gives)}</p>`
       : step === 'set_member_permissions' ? html`${shown(res, p)}<p class="note">${own.means(res, gives)}</p>`
       : step === 'assign_maintainer' ? html`${shown(res, { 现在的维护人: p['before'] ?? null, 以后的维护人: p['after'] })}<p>${t('新的维护人以后批准新版本、处理修改建议。已有的版本和历史不变。新的维护人也能给自己和别人开通所接手内容的受限版本，包括你看不到的版本。', 'From then on the new maintainer approves new versions and decides on suggested changes. Versions and history stay as they are. The new maintainer can also give themselves and others access to the restricted versions of what they take over, including those you cannot see.')}</p>`
       : step === 'request_export' ? html`${exported()}<p>${t('文件离开这里以后，里面的内容谁也无法收回。请只交给应该看到的人。', 'Once the file has left this place, nobody can take back what is in it. Give it only to people who should see it.')}</p>`
       : step === 'revoke_invite' ? html`${shown(res, p)}<p>${t('撤回后，对方不能再用这份邀请加入。以后可以重新邀请。', 'After that they cannot join with this invitation any more. You can invite them again later.')}</p>`
+      : step === 'erase_document' ? erased()
       : shown(res, { ...(keeps ? { 由其维护: keeps } : {}), ...p })
     const removes = REMOVES.includes(step)
     send(res, asks(res, step, v.previews), notice(res, tried, html`${inOrg(res, place)}<p>${t('你的智能体按你说的填好了。请核对，没有要填的。', 'Your agent filled this in from what you said. Look it over. There is nothing to fill in.')}</p>${body}
@@ -72,6 +77,7 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
       if (step === 'set_member_permissions') return send(res, t('已调整', 'Changed'), html`<p>${t('新的权限已经生效，对方的智能体可以继续使用。如果对方用 A2A Companion，请新开会话重新选择组织。', 'The new permissions are in force, and their agents can go on. If they use the A2A Companion, they open a new session and choose the organization again.')}</p>${nothingMore(tagOf(res))}`)
       if (step === 'assign_maintainer') return send(res, t('已指定', 'Handed over'), html`<p>${t('这些内容现在由新的维护人维护。', 'The new maintainer looks after these now.')}</p>${nothingMore(tagOf(res))}`)
       if (step === 'revoke_invite') return send(res, t('已撤回', 'Taken back'), html`<p>${t('这份邀请已经不能使用。', 'This invitation cannot be used any more.')}</p>${nothingMore(tagOf(res))}`)
+      if (step === 'erase_document') return send(res, ...isErased(res))
       const people = await viewPeople(env, me.userId, place.id), left = 'needs' in people && !!people.needs.length
       send(res, t('已移除', 'Removed'), html`<p>${t('已移除。对方在这个组织的访问已经结束，其他组织不受影响。', 'Removed. Their access to this organization has ended. Their other organizations are not affected.')}</p>${left ? go(res, `/do/people/${place.id}#needs`, t('这些内容现在没有维护人', 'These have no maintainer now'), t('请选择以后由谁维护', 'Choose who looks after them')) : nothingMore(tagOf(res))}`)
     })

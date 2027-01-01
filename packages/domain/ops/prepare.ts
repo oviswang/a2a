@@ -8,20 +8,21 @@ import { admit, DAY, ENDED_NOW, validate } from '#core/execute.ts'
 import { goesOn, refuseWhenStopped } from '#core/stop.ts'
 import { fail } from '#core/errors.ts'
 import { canonical, FILLED_IN, PREPARED_STEP } from '#core/util.ts'
+import { documentOps } from '../assets/documents.ts'
 import { exportOps } from './exports.ts'
 import { identityOps, openFor, openInvitation } from './identity.ts'
 
 export type Prepared = typeof FILLED_IN[number]
-export interface PreparedStep { step: Prepared; emails?: string[]; user_id?: string; permissions?: Permission[]; expires_in_hours?: number; type?: 'asset' | 'capability'; id?: string; keep_days?: number; scope?: unknown; invitation_id?: string; replaces?: string }
+export interface PreparedStep { step: Prepared; emails?: string[]; user_id?: string; permissions?: Permission[]; expires_in_hours?: number; type?: 'asset' | 'capability'; id?: string; keep_days?: number; scope?: unknown; invitation_id?: string; ref?: string; replaces?: string }
 
-const opOf = new Map([...identityOps, ...exportOps].map((o) => [o.name, o])), HOUR = 60, MOST = 20
+const opOf = new Map([...identityOps, ...exportOps, ...documentOps].map((o) => [o.name, o])), HOUR = 60, MOST = 20
 /** The operation with its own input: once, or for each address. */
 export function stepsOf({ step, emails, replaces: _, ...rest }: PreparedStep): { step: Prepared; inputs: Record<string, any>[] } {
   if (step === 'revoke_invite') return { step, inputs: [rest] }
   return { step, inputs: step === 'invite_member' ? [...new Set((emails ?? []).map((x) => x.trim().toLowerCase()))].map((email) => ({ email, ...rest })) : [{ ...rest, ...(emails ? { emails } : {}) }] }
 }
 /** Whom or what it is about: a later one about the same takes the place of the earlier. */
-const about = (i: PreparedStep): string => canonical([i.step, i.step === 'invite_member' ? stepsOf(i).inputs.map((x) => x['email']).sort() : i.step === 'assign_maintainer' ? [i.type, i.id] : i.user_id ?? i.invitation_id ?? null] as never)
+const about = (i: PreparedStep): string => canonical([i.step, i.step === 'invite_member' ? stepsOf(i).inputs.map((x) => x['email']).sort() : i.step === 'assign_maintainer' ? [i.type, i.id] : i.user_id ?? i.invitation_id ?? i.ref ?? null] as never)
 
 const prepare = defineOp<PreparedStep, unknown>({
   name: PREPARED_STEP, title: '替所有者填好一件事', scope: 'org', allow: ['owner'], write: true, allowWhenPaused: true,
@@ -33,6 +34,7 @@ const prepare = defineOp<PreparedStep, unknown>({
     permissions: { type: 'array', items: { enum: ['member', 'maintainer', 'owner'] }, uniqueItems: true, maxItems: 3, description: 'invite_member: default member. set_member_permissions: the complete new set. maintainer looks after content; owner manages members and exports.' },
     expires_in_hours: { type: 'integer', minimum: 1, maximum: 720, description: 'For invite_member. Default 72.' },
     type: { enum: ['asset', 'capability'], description: 'For assign_maintainer.' }, id: { type: 'string', minLength: 1, maxLength: 200, description: 'For assign_maintainer: the id of the item, without a version.' },
+    ref: { type: 'string', minLength: 1, maxLength: 100, description: 'For erase_document: the kept one, such as doc@1.' },
     keep_days: { type: 'integer', minimum: 0, maximum: 3650, description: 'For request_org_closure: how many days the content is kept. No default; ask.' },
     scope: { ...((opOf.get('request_export')!.input as any).properties.scope as object), description: 'For request_export. Default "all".' },
     replaces: { type: 'string', maxLength: 100, description: 'The intent_id of an earlier one that was filled in wrongly. It can no longer be pressed then.' },
@@ -59,7 +61,7 @@ const prepare = defineOp<PreparedStep, unknown>({
     // What is wrong already is said now and not to the person later. What the preview would show stays here. An export is counted only on the page.
     if (i.step !== 'request_export') for (const input of inputs) await (op.confirm ? op.confirm(ctx, structuredClone(input)) : openInvitation(ctx, input['invitation_id']))
     await endEarlier(ctx, i)
-    return { preview: { step: i.step }, ttlMinutes: i.permissions?.includes('owner') || ['remove_member', 'request_export', 'request_org_closure'].includes(i.step) ? HOUR : DAY }
+    return { preview: { step: i.step }, ttlMinutes: i.permissions?.includes('owner') || ['remove_member', 'request_export', 'request_org_closure', 'erase_document'].includes(i.step) ? HOUR : DAY }
   },
   handler: async () => fail('CONFIRMATION_REQUIRED', '请本人打开 confirm_url，在页面上按一次。'),
 })

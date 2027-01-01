@@ -15,7 +15,7 @@ export const EFFECTS = {
     'record_review', 'link_assets', 'record_learning_event', 'record_outcome', 'record_eval_run', 'register_opportunity', 'handle_question', 'answer_request', 'send_reply', 'undo_return', 'retest_platform_feedback', 'keep_document'],
   /** Ends, stops or erases something. */
   removes: ['decline_invite', 'revoke_invite', 'remove_member', 'leave_org', 'request_org_closure', 'close_context', 'end_left_context', 'revoke_connection', 'cancel_share', 'withdraw_submission', 'revoke_access', 'suspend_version', 'mark_sample_leaked', 'mark_contamination',
-    'quarantine_default', 'set_connector_state', 'cancel_export', 'withdraw_question', 'withdraw_platform_feedback'],
+    'quarantine_default', 'set_connector_state', 'cancel_export', 'withdraw_question', 'withdraw_platform_feedback', 'erase_document'],
   /** A switch that concerns nobody but this person, who can turn it back. Not called destructive, so that no client puts a warning in front of stopping. */
   own_switch: ['stop_automatic_lookup', 'set_contribution_preferences'],
 } as const satisfies Record<string, readonly string[]>
