@@ -89,6 +89,7 @@ export const MESSAGES: Record<string, string> = {
   '组织里正在用的另一条和它说法不同，见 differs_from。先用一句话告诉本人那一条写的是什么。': 'Another one in force here says something else, see differs_from. First tell the person in one sentence what that one says.',
   '说的是同一件事，就改那一条：用它的 asset_id 和 base_revision 重新预览，写上 stops_base 和 replaces_intent_id，这样不会有两条互相矛盾的规定。确实是两件事，把 scope 写清楚再预览。': 'If it is about the same thing, change that one: preview again with its asset_id and base_revision, with stops_base and replaces_intent_id, so that there are not two rules against each other. If it really is another matter, make the scope clear and preview again.',
   '本人仍然要这样提交，才照下面继续，由负责人选一条。': 'Only if the person still wants to hand it in like this, go on as below; whoever looks after them then chooses one.',
+  '本人仍然要用新的这一条，才照下面继续：他同意以后，那一条同时停用。': 'Only if the person still wants the new one, go on as below: once they say yes, that other one ends.',
   '想看的话，本人说一声就行。': 'To see it, the person only has to say so.',
   '和你维护的“{}”说法不同，只能留一份': 'It does not agree with “{}”, which you look after. Only one of the two can stay',
   '提交的人写明了要先审批，例如它是合同，或者是对客户的承诺。请本人在网页上看过再决定。': 'Whoever submitted it wrote that it has to be approved first, for example because it is a contract or a promise to a customer. The person looks at it on the page and decides there.',

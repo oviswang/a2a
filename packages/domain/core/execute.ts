@@ -113,6 +113,8 @@ const live = (table: string, key: string) => `SELECT 1 FROM ${table} WHERE ${key
 export async function stillMember({ tx, user, org }: Ctx): Promise<void> {
   if (!await tx.one(live('memberships', 'org_id=$1 AND user_id=$2'), [org.id, user.id, org.membershipEpoch])) fail('ORG_NOT_SELECTED', ENDED)
 }
+/** Whether the person's yes in the conversation is still enough on this connection: for rules, or for ordinary methods. They may have taken that back while the operation waited. */
+export const stillAgreedTo = async (ctx: Ctx, rules: boolean): Promise<boolean> => !!(await ctx.tx.one('SELECT CASE WHEN $2 THEN chat_rules_at ELSE chat_yes_at END AS at FROM connections WHERE id=$1', [ctx.connection.id, rules]))?.['at']
 const ENDED = '你在该组织的访问已结束，请新开会话重新选择。如果这个连接固定使用一个组织，请在这个智能体里断开 A2A.FUN 后重新连接。'
 export const OWNERS_ONLY = '组织正在核对成员和授权，暂时只有所有者可以进入。'
 
