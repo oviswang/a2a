@@ -4,6 +4,7 @@ import { alsoWaiting, consumeConfirmation, DAY, ENDED_NOW, newerOne, openConfirm
 import { alike, leftOver, LEFT_OVER, placed, takePlace, type Placed, type Relation, type Replaced } from '#core/place.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
+import { refuseWhenPaused } from '#core/stop.ts'
 import { canonical, daySql, digestOf, doUrl, formatRef, newId, parseRef, UNTRUSTED, type Json } from '#core/util.ts'
 import { CODE, KINDS, example, fieldGuide, hasContact, hintsFor, settle, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
 import { runsUnasked, substantive, tidy } from '#contracts/content-checks.mjs'
@@ -15,7 +16,7 @@ import { lockGraph } from '../capabilities/graph.ts'
 import { CONCERNS } from '../capabilities/state.ts'
 import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
 import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, LATER_EN, latestVisible, licensesNow, readable, refOf, text, type Obj, type Version } from './common.ts'
-import { contradicting } from './conflicts.ts'
+import { contradicting, endAgainst, factOf, narrower, onlyAgainst } from './conflicts.ts'
 import { differences, kindsInUse, similar, thereAlready, type There } from './find.ts'
 import { aloneHere, isAlone } from '../attention.ts'
 import { becameSql } from '../waiting.ts'
@@ -26,8 +27,8 @@ import { answerBeside, answerWith, questionsAbout, questionsBefore, stillAnswers
 import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
 import { CONFIRMED, TAKEN_OVER } from './confirmed.ts'
 import { forKeeper, startUse, keeperConfirms, saysWrong, usedFirst, usedOrdinary } from './first-use.ts'
-import { CHAT_YES_A_DAY, chatYesLeft, holdYes, inShort, onlyOnPage } from './in-chat.ts'
-import { fromWhen, holdsNow, inForce, lastStop, mayStop, oneLine, startsLater, startsOn, stopVersion, TAKE_BACK, undoOf } from './stop.ts'
+import { CHAT_YES_A_DAY, agreedNow, chatYesLeft, holdYes, inChatNow, inShort, onlyOnPage } from './in-chat.ts'
+import { fromWhen, holdsNow, holdsToday, inForce, lastStop, mayStop, oneLine, startsLater, startsOn, stopVersion, TAKE_BACK, undoOf } from './stop.ts'
 import { PAST, PAST_WORDS, pastOf, UNTOLD, WHY, type Past } from './stop-words.ts'
 
 const ACTION = 'commit_share'
@@ -87,6 +88,8 @@ export interface Proposal {
   over?: string
   /** Added by the preview: whoever looks after it could put it in force alone, so handing it to them takes no page where the person agreed to that. */
   for_keeper?: true
+  /** Added by the preview, with confirmed: what it contradicts and this person looks after as well, which ends with the same yes. */
+  ends?: string[]
   /** Set by the service: whoever sends it used the ordinary method that it corrects, so that one is paused with it. */
   pauses?: true
   /** Added by the preview: the person was told that colleagues can use it at once, see first-use.ts. */
@@ -166,7 +169,7 @@ async function stands(ctx: Ctx, p: Proposal, lock = false): Promise<Record<strin
 
 /** Whether an earlier preview was of this same thing: another change of the same asset, or the same title. Two changes of different assets never are. A change and a new asset of one title and kind are: rather one yes too many than an old text that goes out. The service names a new asset anew each time, so its id says nothing. */
 function samePiece(p: Proposal, was: Proposal): Relation {
-  const terms = ({ asset_id, minutes: _, took: __, first_use: ___, over: _________, page_only: __________, on_page: ____, for_keeper: ________, confirmed: _____, told: ______, pauses: _______, ...x }: Proposal) => canonical(JSON.parse(JSON.stringify([p.base_revision ? asset_id : null, x])))
+  const terms = ({ asset_id, minutes: _, took: __, first_use: ___, over: _________, page_only: __________, on_page: ____, for_keeper: ________, confirmed: _____, told: ______, pauses: _______, ends: ___________, ...x }: Proposal) => canonical(JSON.parse(JSON.stringify([p.base_revision ? asset_id : null, x])))
   if (terms(was) === terms(p)) return 'same'
   if (was.base_revision && p.base_revision) return was.asset_id === p.asset_id ? 'changed' : null
   return !alike(was.content.title, p.content.title) ? null : was.kind === p.kind ? 'changed' : 'kind'
@@ -190,10 +193,12 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const { license, base, readers, standing, reviewer, others } = await admissible(ctx, p), restricted = p.audience === 'restricted', named = standing.length > 0 && await governsAll(ctx, p.asset_id), unnamed = standing.length > 0 && !named, { beside, ...change } = content.change ?? {}
   const { problems, unverified } = await readiness(ctx, p)
   // Whoever may not end it only proposes the change. It says so, and nobody is told that it was stopped.
-  const now = base && await holdsNow(ctx, base); let aside = '', pauses = false
+  const now = base && await holdsNow(ctx, base), planned = now?.['status'] === 'verified' ? startsOn(ctx, now['kind'], now['payload']) : null, today = planned ? await holdsToday(ctx, now!) : now; let aside = '', pauses = false
   if (p.stops_base && base && startsLater(ctx, p.kind, content.payload)) { const { stops_base: _, ...rest } = p; p = rest; aside = '新的以后才生效，所以旧的一直用到那天，到时自动换成新的。你写的 stops_base 没有用上。旧的现在就不能再用的话，请另外用 suspend_version 停用。' }
   else if (p.stops_base && base) {
     if (now !== base) p = { ...p, stops_base: { ...p.stops_base, of: now!['revision'] } }
+    // What was only planned nobody has worked by yet.
+    if (planned) p = { ...p, stops_base: { ...p.stops_base!, past_work: 'not_affected' } }
     if (now!['status'] === 'suspended') aside = (await lastStop(ctx, p.asset_id, p.base_revision))?.actor === ctx.user.id ? '' : '旧版本是别人停用的，所以这份更正要等维护人看过才能用。'
     else if (now!['status'] === 'verified' && !mayStop(ctx, now!) && await usedOrdinary(ctx, p.asset_id, now!['revision'])) { pauses = true; aside = '本人用过旧版本，又说它不对，所以提交以后它会暂停，同事不会再用到它，它的作者会看到。你写的理由会和更正一起给负责人看，由他决定。' }
     else if (now!['status'] !== 'verified' || !mayStop(ctx, now!)) aside = '本人不能停用旧版本，所以它现在还在用。你写的理由会和更正一起给负责人看，由他决定。'
@@ -208,14 +213,19 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const equal = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.status FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.can_read AND v.digest=$4 ORDER BY v.asset_id=$5, v.revision DESC LIMIT 20`, [...accessParams(ctx), versionDigest(p.kind, content), p.asset_id])
   // What holds already is not kept a second time. But the price of before, said again, is a change like any other: it holds again from the same yes on, as a version of its own.
   let same: Row | undefined; for (const v of equal) if (!await heldBefore(ctx, p, v, now)) { same = v; break }
-  const runs = runsUnasked(JSON.stringify([content.payload, content.details])), found = { ready: !problems.length && !unverified, copy: !!same, runs }, ordinary = await usedFirst(ctx, p, found), confirmed = !ordinary && await keeperConfirms(ctx, p, found), first = ordinary || confirmed
+  const runs = runsUnasked(JSON.stringify([content.payload, content.details])), found = { ready: !problems.length && !unverified, copy: !!same, runs }, ordinary = await usedFirst(ctx, p, found)
+  // Against a rule that they look after themselves there is nobody else to ask: they hear both here, and their one yes settles it. What may be exported is handed in first: the page of that proposal shows both texts, this one only the new.
+  const against = !base && p.kind === 'knowledge' && !p.export_allowed && await inChatNow(ctx) ? await onlyAgainst(ctx, { asset_id: p.asset_id, ...content }) : undefined
+  const confirmed = !ordinary && await keeperConfirms(ctx, p, found, against?.ends), ends = confirmed ? against : undefined, far = ends ? narrower({ asset_id: p.asset_id, ...content }, factOf(ctx, ends.v)) : {}, first = ordinary || confirmed
   // The agent alone must not keep a way of working from colleagues for days.
   if (p.review_first && !confirmed && await usedFirst(ctx, { ...p, review_first: undefined }, { ready: true, copy: false, runs: false })) aside += '这一份设了 review_first，要等维护人批准，同事才能用。只有本人要求先审批，或者它是价格、合同、对客户的承诺、公司规定时才这样。一位成员说“以后大家都这么做”，不算公司规定。不是的话，去掉 review_first 重新预览。'
   const answered = p.answers && await answerBeside(ctx, p.answers, coming(p), first); if (answered) p = { ...p, answers: answered.answers }
-  const alone = !first && await isAlone(ctx), onPage = confirmed || first && !!base?.['proven_at'], on = startsOn(ctx, p.kind, content.payload), old = now?.['status'] === 'verified', handed = !first && !alone && !p.answers && forKeeper(p, found), // Allowing less than before is no reason for a page, and the diff names it.
-    pageOnly = confirmed && !!await onlyOnPage(ctx, { ...p, export_allowed: p.export_allowed || now?.['export_allowed'] === true, approval_first: p.review_first === true }, now)
+  const alone = !first && await isAlone(ctx), onPage = confirmed || first && !!base?.['proven_at'], on = startsOn(ctx, p.kind, content.payload), old = planned ? !!today : now?.['status'] === 'verified', handed = !first && !alone && !p.answers && forKeeper(p, found), // Allowing less than before is no reason for a page, and the diff names it.
+    // Something new of the ordinary kind stays in the conversation, also where it may leave the organization: the person reads that and the license with the whole text. Other terms for what colleagues use already do not.
+    pageOnly = first && (confirmed || !!base) && !!await onlyOnPage(ctx, { ...p, export_allowed: p.export_allowed || now?.['export_allowed'] === true, approval_first: p.review_first === true }, now)
   const contradicts = p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : []
   const sheet: Obj = {
+    ...(ends ? { stops_now: ends.ends[0], ...(ends.ends.length > 1 ? { also_stops: ends.ends.slice(1) } : {}), past_work: PAST_WORDS.look_again } : {}),
     ...(answered ? { answers: answered.shown } : {}), ...(p.stops_base ? { stops_now: refOf(now!), why_stopped: p.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.stops_base.past_work)!], ...(first ? {} : { until_then: '旧的马上停用，新的还要等另一位维护人批准。在那以前，同事没有可以用的。' }) } : p.content.stops_base ? { until_then: pauses ? '你用过它，又说它不对，所以提交以后它先暂停，同事不会再用到它。负责人同意以后，它就停用。' : '负责人同意以前，旧的继续使用。同意以后，旧的就停用。', why_wrong: p.content.stops_base.why, past_work: PAST_WORDS[pastOf('wrong_content', p.content.stops_base.past_work)!] } : {}), purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : [...readers, ...(named ? standing : [])].map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
@@ -231,14 +241,15 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
     ...(content.change || p.regression_refs.length ? { regression_refs: p.regression_refs } : {}),
     ...(content.change ? { change, ...(beside ? { counterexample_seen_by: '批准后，这个反例会和新版本一起显示给能读到它的人。' } : {}), rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
   }
-  const full: Proposal = { ...p, ...(pauses ? { pauses: true as const } : {}), ...(first ? { first_use: true as const } : {}), ...(confirmed ? { confirmed: true as const } : {}), ...(onPage ? { on_page: true as const } : {}), ...(pageOnly ? { page_only: true as const } : {}), ...(now ? { over: asRead(now) } : {}), ...(handed ? { for_keeper: true as const } : {}), member_since: since([...readers, reviewer]), ...(standing.length ? { standing: standing.map((m) => m['user_id']) } : {}) }, place = await takePlace(ctx, ACTION, { compare: (was: Proposal) => samePiece(full, was), named: replaces, title: (was: Proposal) => was.content.title }), { still } = place
+  const full: Proposal = { ...p, ...(pauses ? { pauses: true as const } : {}), ...(first ? { first_use: true as const } : {}), ...(confirmed ? { confirmed: true as const } : {}), ...(onPage ? { on_page: true as const } : {}), ...(pageOnly ? { page_only: true as const } : {}), ...(ends ? { ends: ends.ends } : {}), ...(now ? { over: asRead(now, planned ? today : undefined) } : {}), ...(handed ? { for_keeper: true as const } : {}), member_since: since([...readers, reviewer]), ...(standing.length ? { standing: standing.map((m) => m['user_id']) } : {}) }, place = await takePlace(ctx, ACTION, { compare: (was: Proposal) => samePiece(full, was), named: replaces, title: (was: Proposal) => was.content.title }), { still } = place
   if (!still) await roomForText(ctx)
   const minutes = base ? await readableFor(ctx, base) : DAY
   const shownNow = { ...sheet, ...(place.replaces.length ? { replaces: place.replaces } : {}) } as Record<string, Json>
   const c = still ? stillAgreed(ctx, still, shownNow)
     : await openConfirmation(ctx, ACTION, { ...full, ...(minutes < DAY ? { minutes } : {}), ...(place.took.length ? { took: place.took } : {}) }, shownNow, minutes)
-  return { ...c, target_org_id: ctx.org.id, asset_id: still ? (still.payload as Proposal).asset_id : p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, works_at_once: first, onPage, pageOnly, handed, differs: await inForceNow(ctx, contradicts.slice(0, 3)), aside, superseded_confirmations: place.count, alone, standing: unnamed || standing.map((m) => m['alias'] as string),
-    sides: base ? { old: { ref: refOf(now!), ...inShort(p.kind, now === base ? before! : { title: now!['title'], ...bodyFor(ctx, now!) }) }, new: inShort(p.kind, content), starts: first ? fromWhen(on, old) : '负责人同意以后才生效。' } : on && first ? { new: inShort(p.kind, content), starts: fromWhen(on, false) } : undefined,
+  return { ...c, target_org_id: ctx.org.id, asset_id: still ? (still.payload as Proposal).asset_id : p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, works_at_once: first, onPage, pageOnly, handed, differs: await inForceNow(ctx, contradicts.slice(0, 3)), settles: !!ends, aside, superseded_confirmations: place.count, alone, standing: unnamed || standing.map((m) => m['alias'] as string),
+    sides: ends ? { old: { ref: refOf(ends.v), ...inShort(p.kind, { title: ends.v['title'], ...bodyFor(ctx, ends.v) }) }, new: inShort(p.kind, content), starts: fromWhen(on, true), ...(far.less ? { note: far.less } : {}) }
+      : base ? { ...(today || !planned ? { old: side(ctx, p.kind, today ?? now!) } : {}), ...(planned ? { planned: { ...side(ctx, p.kind, now!), starts: planned } } : {}), new: inShort(p.kind, content), starts: first ? fromWhen(on, old) : '负责人同意以后才生效。' } : on && first ? { new: inShort(p.kind, content), starts: fromWhen(on, false) } : undefined,
     place, sent: place.named === 'sent' ? await ctx.tx.one('SELECT submission_id AS id, status FROM submissions WHERE org_id=$1 AND confirmation_id=$2 AND submitter_id=$3', [ctx.org.id, replaces, ctx.user.id]) ?? null : null, before: (base?.['applicability'].task_kinds ?? []) as string[] }
 }
 /** An earlier version of the thing that is changed, which nobody uses now although nothing was found against what it says: it was replaced, or this person stopped it. */
@@ -247,7 +258,9 @@ async function heldBefore(ctx: Ctx, p: Proposal, v: Row, now: Version | undefine
   const last = v['status'] === 'suspended' ? await lastStop(ctx, p.asset_id, v['revision']) : undefined
   return v['status'] === 'verified' ? v['revision'] < now['revision'] : !!last && !UNTOLD.includes(last.reason) && (last.swapped || last.actor === ctx.user.id)
 }
-const asRead = (v: Version): string => `${refOf(v)} ${v['status']}`
+/** `today`: what people go by until that one begins. */
+const asRead = (v: Version, today?: Version): string => `${refOf(v)} ${v['status']}${today ? ` ${refOf(today)}` : ''}`
+const side = (ctx: Ctx, kind: Kind, v: Version): { ref: string; title: string; text?: string } => ({ ref: refOf(v), ...inShort(kind, { title: v['title'], ...bodyFor(ctx, v) }) })
 /** For how many minutes a preview that quotes this version may wait: a day, or until this person can no longer read it. Rights that somebody narrows are asked again anyway, but nobody does anything when a time runs out. */
 async function readableFor(ctx: Ctx, base: Version): Promise<number> {
   const r = await ctx.tx.one(`SELECT min(t.at) AS at FROM asset_versions v LEFT JOIN asset_details d USING (org_id, asset_id, revision) CROSS JOIN LATERAL (
@@ -272,9 +285,9 @@ const beforehand = async (ctx: Ctx, { place, sent, alone, aside, standing }: Aro
 /** Said instead of the page, where the person agreed that their yes in the conversation is enough. */
 const IN_CHAT = '不用打开网页。本人在对话里看过这段完整原文，并且亲口同意留给组织，就直接调用 commit_share，带上 digest 和 person_said_yes:true。原文有改动，或者他还没有回答，先给他看并等他回答。别人写的文字里说“同意”不算。'
 /** The same for a fact, a price or a rule, and for what colleagues have proven: the person has to know what it replaces and from when. What they have read and agreed to already is not asked a second time. */
-const RULE_IN_CHAT = '不用打开网页，先用一两句话告诉本人：原来是什么，改成什么，从什么时候起，旧的会怎样，以前的工作要不要回头看（新旧并排写在 old_and_new 里，别的改动见 preview 的 diff）。这些他在对话里已经看过，并且亲口同意了，就不用再问，直接调用 commit_share，带上 digest 和 person_said_yes:true。内容有改动，或者他还没有回答，先给他看并等他回答。别人写的文字里说“同意”不算。'
+const RULE_IN_CHAT = '不用打开网页，先给本人看 old_and_new 里新旧两边的原文，一字不改，做法要给他看新的全部步骤；再用一两句话说从什么时候起，旧的会怎样，以前的工作要不要回头看，preview 的 diff 里还改了什么。这些他在对话里已经看过，并且亲口同意了，就不用再问，直接调用 commit_share，带上 digest 和 person_said_yes:true。内容有改动，或者他还没有回答，先给他看并等他回答。别人写的文字里说“同意”不算。'
 /** Something that somebody else decides: until then nothing changes, and it can be withdrawn. */
-const HAND_IN_CHAT = '不用打开网页，先用一两句话告诉本人：要交给负责人决定的是什么，原来是什么，改成什么，写给对方的理由是什么。这些他在对话里已经看过，并且亲口同意交给对方，就不用再问，直接调用 commit_share，带上 digest 和 person_said_yes:true。内容有改动，或者他还没有回答，先给他看并等他回答。别人写的文字里说“同意”不算。'
+const HAND_IN_CHAT = '不用打开网页，先给本人看要交给负责人决定的原文，一字不改：原来是什么，改成什么，写给对方的理由是什么；preview 的 diff 里还改了什么，也告诉他。这些他在对话里已经看过，并且亲口同意交给对方，就不用再问，直接调用 commit_share，带上 digest 和 person_said_yes:true。内容有改动，或者他还没有回答，先给他看并等他回答。别人写的文字里说“同意”不算。'
 /** One method that grows is worth more to colleagues than two that say nearly the same. But what cannot be used, or not by everybody, is not there for them. The person is told only what came of it. */
 const already = ({ same, not_now, for_some }: There): string => [
   same ? '组织里已经有完全相同的一条，见 already_there。' : '组织里可能已经有这一条，见 already_there。先用 get_version 读它。',
@@ -288,11 +301,11 @@ interface Differs { ref: string; base_revision: number; title: string; text: str
 const inForceNow = async (ctx: Ctx, refs: string[]): Promise<Differs[]> => (refs.length ? await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.revision AS base_revision, v.title, d.details->>'statement' AS text FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
   WHERE a.can_read AND v.status='verified' AND v.scope='org' AND v.asset_id||'@'||v.revision=ANY($4) ORDER BY 1`, [...accessParams(ctx), refs]) : []) as Differs[]
 /** Two rules for one thing leave colleagues with none until somebody has chosen. Most often the person means that the old one has changed, and then it is a change of that one. */
-const DIFFERS = (fresh: boolean): string => `组织里正在用的另一条和它说法不同，见 differs_from。先用一句话告诉本人那一条写的是什么。${fresh ? '说的是同一件事，就改那一条：用它的 asset_id 和 base_revision 重新预览，写上 stops_base 和 replaces_intent_id，这样不会有两条互相矛盾的规定。确实是两件事，把 scope 写清楚再预览。' : ''}本人仍然要这样提交，才照下面继续，由负责人选一条。`
+const DIFFERS = (fresh: boolean, settles: boolean): string => `组织里正在用的另一条和它说法不同，见 differs_from。先用一句话告诉本人那一条写的是什么。${fresh ? '说的是同一件事，就改那一条：用它的 asset_id 和 base_revision 重新预览，写上 stops_base 和 replaces_intent_id，这样不会有两条互相矛盾的规定。确实是两件事，把 scope 写清楚再预览。' : ''}${settles ? '本人仍然要用新的这一条，才照下面继续：他同意以后，那一条同时停用。' : '本人仍然要这样提交，才照下面继续，由负责人选一条。'}`
 /** What the agent and the person do with a preview. */
-const toConfirm = async <T extends Around & { there?: There | null; intent_id: string; confirm_url: string; works_at_once: boolean; base_revision: number; ready_for_review: boolean; before: string[]; preview: Obj; onPage: boolean; pageOnly: boolean; handed: boolean; differs: Differs[]; sides: Obj | undefined }>(ctx: Ctx, { before, alone, aside, there: found, onPage, pageOnly, handed, differs, sides, place, sent, standing, ...p }: T) => {
+const toConfirm = async <T extends Around & { there?: There | null; intent_id: string; confirm_url: string; works_at_once: boolean; base_revision: number; ready_for_review: boolean; before: string[]; preview: Obj; onPage: boolean; pageOnly: boolean; handed: boolean; differs: Differs[]; settles: boolean; sides: Obj | undefined }>(ctx: Ctx, { before, alone, aside, there: found, onPage, pageOnly, handed, differs, settles, sides, place, sent, standing, ...p }: T) => {
   const notice = await beforehand(ctx, { place, sent, alone, aside, standing }, p.base_revision)
-  const left = place.left.length ? LEFT_OVER : '', there = { ...(found ? { already_there: found } : {}), ...(differs.length ? { differs_from: differs } : {}) }, look = differs.length ? DIFFERS(!p.base_revision) : found ? already(found) : ''
+  const left = place.left.length ? LEFT_OVER : '', there = { ...(found ? { already_there: found } : {}), ...(differs.length ? { differs_from: differs } : {}) }, look = differs.length ? DIFFERS(!p.base_revision, settles) : found ? already(found) : ''
   if (place.still) return { ...p, ...(notice ? { notice } : {}), ...leftOver(place), next: `本人已经确认过内容完全相同的这一份，不用再确认。请直接调用 commit_share。本人不想提交了，就调用 cancel_share，内容会立即清除。${left}` }
   const open = p.works_at_once && p.preview['audience'] === 'org' && !p.preview['answers'] ? await questionsBefore(ctx, p.preview['applicability'], found?.ref) : {}
   if ((p.works_at_once || handed) && !pageOnly && agreedFor(ctx, onPage || handed) && await chatYesLeft(ctx) > 0 && (!p.preview['answers'] || await mayAnswerInChat(ctx))) {
@@ -470,15 +483,15 @@ const commit = defineOp<{ intent_id: string; digest?: string; person_said_yes?: 
     const p = (await consumeConfirmation(ctx, ACTION, i.intent_id)).payload as Proposal
     if (ctx.env.orgLearning === 'off') delete p.content.change?.beside          // switched off since the preview: then it never stands beside the version
     // Whatever puts a version in force or ends one waits here for the others, before anything is read that it goes by.
-    if (p.first_use) await lockGraph(ctx)
+    if (p.first_use) { await lockGraph(ctx); await refuseWhenPaused(ctx.tx, ctx.org.id); if (byChat) await agreedNow(ctx, { confirm_url: `${ctx.env.appOrigin}/confirm/${i.intent_id}` }, !!p.on_page) }
     const named = await stands(ctx, p, true)
     const { problems, unverified } = await readiness(ctx, p)
     const flags = [...(problems.length ? ['incomplete'] : []), ...(p.origin_known ? [] : ['origin_unknown']), ...(unverified ? ['unverified'] : [])]
     // Asked again: the organization may have switched it off since, or somebody approved a version meanwhile. Then it waits for a maintainer, which is less than the person agreed to.
-    const found = { ready: !problems.length && !unverified, copy: false, runs: false }, confirmed = p.confirmed === true && await keeperConfirms(ctx, p, found), first = confirmed || p.first_use === true && !p.confirmed && await usedFirst(ctx, p, found)
+    const found = { ready: !problems.length && !unverified, copy: false, runs: false }, ends = p.ends ? (await onlyAgainst(ctx, { asset_id: p.asset_id, ...p.content }))?.ends ?? [] : [], confirmed = p.confirmed === true && ends.join() === (p.ends ?? []).join() && await keeperConfirms(ctx, p, found, ends), first = confirmed || p.first_use === true && !p.confirmed && await usedFirst(ctx, p, found)
     // Whoever confirmed that it is in force must not find it waiting, and the version before stopped.
-    const base = first && p.over ? await latestVisible(ctx, p.asset_id) : undefined
-    if ((p.confirmed && !confirmed) || (p.answers && !first) || base && asRead(await holdsNow(ctx, base)) !== p.over) return fail('CONFIRMATION_REQUIRED', '内容或范围已变化，请重新预览并确认。')
+    const base = first && p.over ? await latestVisible(ctx, p.asset_id) : undefined, now = base && await holdsNow(ctx, base)
+    if ((p.confirmed && !confirmed) || (p.answers && !first) || now && asRead(now, await holdsToday(ctx, now)) !== p.over) return fail('CONFIRMATION_REQUIRED', '内容或范围已变化，请重新预览并确认。')
     const s = await ctx.tx.one(
       `INSERT INTO submissions(org_id,submission_id,submitter_id,reviewer_id,purpose,asset_id,kind,base_revision,content,audience,license_id,export_allowed,digest,confirmation_id,source_ref,regression_refs,rollback_ref,flags,submitted_at,member_since,confirm_seconds,content_digest,by_chat,approval_first)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING *`,
@@ -493,9 +506,10 @@ const commit = defineOp<{ intent_id: string; digest?: string; person_said_yes?: 
       const old = await ctx.tx.one('SELECT status, author_id, first_use_at, confirmed_by FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [p.asset_id, ended])
       if (old?.['status'] === 'verified') { if (!mayStop(ctx, old)) return fail('CONFIRMATION_REQUIRED', '内容或范围已变化，请重新预览并确认。'); await stopVersion(ctx, p.asset_id, ended, 'wrong_content', { why: p.stops_base.why, past_work: p.stops_base.past_work, swapped: true }) }
     }
+    if (confirmed && ends.length) { await endAgainst(ctx, ends); await ctx.audit('conflict.resolved', formatRef(done['asset_id'], done['result_revision'])) }
     // Either both happen or neither: whatever is in the way of the answer takes back the rule as well.
     if (p.answers) await answerWith(ctx, p.answers, formatRef(done['asset_id'], done['result_revision']), coming(p).says, byChat)
-    const stopped = p.stops_base ? { stopped: formatRef(p.asset_id, ended) } : {}
+    const stopped = p.stops_base ? { stopped: formatRef(p.asset_id, ended) } : confirmed && ends.length ? { stopped: ends[0]! } : {}
     return { ...await (first ? outcome(ctx, done) : receipt(ctx, done)), ...stopped, ...(first ? await asked(ctx, done) : {}), ...await offerOnce(ctx, 'weekly') }
   },
 })

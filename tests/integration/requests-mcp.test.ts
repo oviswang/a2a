@@ -115,7 +115,7 @@ test('a method that came between the preview and the press: the page names it an
 })
 test('the consent after an answer is the one agreement: it names asking and answering a colleague, and from then on the next answer needs no page', async () => {
   const id = await mei.asks({ to: 'zhou', text: '样片 J 你能今天看完吗？' }), { request } = await zhou.call('send_reply', { to: 'request', id }), i = { to: 'request', id, version: request.version, outcome: 'agreed' }, p = await zhou.call('send_reply', i)
-  const page = await zhou.presses(p['confirm_url']); assert.match(main(page), /问同事、答复同事、/); assert.match(main(page), /value="agree_on"/); assert.doesNotMatch(main(page), /(?:replies|asks|chat)_on/)
+  const page = await zhou.presses(p['confirm_url']); assert.match(main(page), /问一位同事、答复同事、/); assert.match(main(page), /value="agree_on"/); assert.doesNotMatch(main(page), /(?:replies|asks|chat)_on/)
   await zhou.web.submit(page, { change: 'agree_on' }); const [c] = await w.sql(`SELECT chat_asks_at, chat_steps_at FROM connections WHERE user_id='user_zhou'`); assert.ok(c!['chat_asks_at']); assert.ok(c!['chat_steps_at'])
   assert.match(main(await zhou.open('/connections')), /<dt>小事<\/dt><dd>在对话里说“好”就行/); const q = await zhou.call('send_reply', { ...i, version: 2, outcome: 'declined' }); assert.equal(q['status'], 'yes_in_chat'); assert.equal((await zhou.call('send_reply', { ...i, version: 2, outcome: 'declined', digest: q['digest'], person_said_yes: true }))['status'], 'sent')
 })

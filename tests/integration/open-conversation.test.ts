@@ -36,7 +36,10 @@ const FIRST_USE = [...lines('commit_share', '.status may be "in_use"', '.status 
 const ASKS_FIRST = [...lines('suspend_version', '.status may be "confirmation_required"', '.ref may be missing'), ...lines('set_connector_state', '.status may be "confirmation_required"', '.connector_id may be missing'), ...lines('mark_contamination', '.arm may be missing', '.contaminated may be missing', '.opportunity_id may be missing')]
 /** With the one agreement the first call of these two asks for the yes in the conversation and changes nothing. That agreement is given on a page since the same release, and never by an older one, so an open conversation meets it only after that. */
 const RULES_IN_CHAT = [...lines('resolve_conflict', '.kept may be missing', '.suspended may be missing', '.usable may be missing'), ...lines('suspend_version', '.status may be "yes_in_chat"')]
+/** The first five come only after that agreement. The two of send_reply do not depend on it: a colleague asks this person for a decision, which an older release could not hand on. The answer was sent or waits for their yes as it says; only a strict client that keeps the full list from before takes it for an error. */
+const SINCE_ONE_PRESS = [...lines('resolve_conflict', '.kept may be missing'), ...['start_use', 'suspend_version'].flatMap((op) => lines(op, '.ref may be missing', '.status may be "yes_in_chat"')), ...lines('send_reply', '.status may be "to_answer"', '.status may be "sent"')]
 const REMAINS: Record<string, string[]> = {
+  '8d46f07.json': SINCE_ONE_PRESS,
   '9719cac.json': [
     // Everyday: words for people that were Chinese, and an approval that was not asked for before.
     ...['method', 'evidence', 'optional'].flatMap((k) => ['To be verified', 'To be reviewed', 'Reviewed'].map((s) => `get_capability .items[].${k}[].evidence_level may be "${s}"`)),

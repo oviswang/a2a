@@ -10,6 +10,9 @@ import { activeLicense, holdMembers } from './common.ts'
 import { contradicting, openConflictIssues } from './conflicts.ts'
 import { passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
 
+const MOVED_ON = '提交后基线已更新，请退回并基于新版本重新提交。'
+/** Said of a proposal that is a change of a version which another one has taken the place of since: nobody can take it in any more, it can only go back. Undefined: nothing of the kind. */
+export const movedOn = async (ctx: Ctx, submission: string): Promise<string | undefined> => (await ctx.tx.one(`SELECT 1 FROM submissions s WHERE s.org_id=app_org() AND s.submission_id=$1 AND s.status='submitted' AND s.base_revision>0 AND EXISTS (SELECT 1 FROM asset_versions v WHERE v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision>s.base_revision AND v.status IN ('verified','retired'))`, [submission]) ? MOVED_ON : undefined)
 export async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: { with: string; issue_ids: string[] }[]; skipped: string[] }> {
   const c = s['content'] as Content, kind = s['kind'] as Kind, id = s['asset_id'] as string
   const { problems, unverified } = await readiness(ctx, { kind, content: c })
@@ -20,7 +23,7 @@ export async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conf
   await ctx.tx.lock(`asset:${ctx.org.id}:${id}`)
   if (kind === 'knowledge') await ctx.tx.lock(`knowledge:${ctx.org.id}`)      // two contradicting facts must not miss each other
   const last = (await ctx.tx.one(`SELECT max(revision) AS revision, max(revision) FILTER (WHERE status IN ('verified','retired')) AS approved FROM asset_versions WHERE org_id=$1 AND asset_id=$2`, [ctx.org.id, id]))!
-  if (!last['revision'] !== (s['base_revision'] === 0) || (last['approved'] ?? 0) > s['base_revision']) return fail('BASELINE_CONFLICT', '提交后基线已更新，请退回并基于新版本重新提交。')
+  if (!last['revision'] !== (s['base_revision'] === 0) || (last['approved'] ?? 0) > s['base_revision']) return fail('BASELINE_CONFLICT', MOVED_ON)
   // Opening a restricted revision to everyone needs somebody who may decide that now, not only when it was proposed.
   if (s['audience'] !== 'restricted' && s['base_revision'] > 0 && !await maintains(ctx, 'asset', id) && s['audience'] !== (await ctx.tx.one('SELECT scope FROM asset_versions WHERE org_id=$1 AND asset_id=$2 AND revision=$3', [ctx.org.id, id, s['base_revision']]))?.['scope'] && await passOn(ctx, s['submitter_id'], id, s['base_revision'], [])) return fail('FORBIDDEN', '提交人已无权扩大原版本的可见范围，请由这项资产的维护人处理。')
   const revision: number = (last['revision'] ?? 0) + 1, access = s['audience'] === 'restricted' ? await audience(ctx, s, c.reader_ids) : { people: await judge(ctx, s), skipped: [] }

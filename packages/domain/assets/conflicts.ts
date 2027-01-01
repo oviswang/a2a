@@ -1,13 +1,14 @@
 /** Contradicting knowledge: same scope, overlapping conditions and dates, different statement. */
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
+import { refuseWhenPaused } from '#core/stop.ts'
 import { lockGraph } from '../capabilities/graph.ts'
-import { digestOf, doUrl, newId, type Json } from '#core/util.ts'
+import { beijing, digestOf, doUrl, newId, type Json } from '#core/util.ts'
 import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access.ts'
 import { plain } from '../lookup.ts'
 import { refuseUnsafe } from './checks.ts'
-import { REF, array, fixedRef, input, latestVisible, refOf, text, type Obj } from './common.ts'
-import { askOrGoOn, digestNow, holdYes, marked, noteYes, onlyOnPage, SAID, type Before, type Said } from './in-chat.ts'
+import { REF, array, bodyFor, fixedRef, input, latestVisible, refOf, text, type Obj, type Version } from './common.ts'
+import { askOrGoOn, digestNow, holdYes, marked, noteYes, onlyOnPage, SAID, talks, type Before, type Said } from './in-chat.ts'
 import { fromWhen, inForce, lostAgainst, noteStop, startsOn, TAKE_BACK } from './stop.ts'
 import { PAST_WORDS } from './stop-words.ts'
 import { confirmedAs } from './confirmed.ts'
@@ -20,6 +21,30 @@ const SAME: Record<string, (a: string, b: string) => boolean> = { task_kinds: (a
 const overlap = (a: string[] = [], b: string[] = [], same: (a: string, b: string) => boolean): boolean => !a.length || !b.length || a.includes('*') || b.includes('*') || a.some((x) => b.some((y) => same(x, y)))
 const at = (v: unknown, otherwise: number): number => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isNaN(t) ? otherwise : t }
 const span = (f: Pick<Fact, 'payload' | 'details'>): [number, number] => [at(f.payload['valid_from'], -Infinity), at(f.details?.['valid_until'], Infinity)]
+
+/** Whether `a` holds wherever and as long as `b` does. */
+const covers = (a: Fact, b: Fact): boolean => Object.entries(SAME).every(([k, same]) => { const [x, y] = [a, b].map((f) => (f.applicability[k] ?? []) as string[]) as [string[], string[]], all = (l: string[]) => !l.length || l.includes('*'); return all(x) || !all(y) && y.every((one) => x.some((other) => same(one, other))) }) && span(a)[1] >= span(b)[1]
+const LESS = '停用的那一份适用的范围更大，或者时间更长。留下的这一份没有写到的工作、语言、市场，或者它到期以后，就没有规定了。'
+/** Where one of two takes the place of the other and they do not hold for the same: for what each of them does, and that something is left without a rule. */
+export function narrower(stays: Fact, ends: Fact): { stays?: Record<string, Json>; ends?: Record<string, Json>; less?: string } {
+  const whole = covers(stays, ends); if (whole && covers(ends, stays)) return {}
+  const limits = (f: Fact): Record<string, Json> => ({ 适用范围: f.applicability as Json, ...(f.details?.['valid_until'] ? { 有效期至: beijing(f.details['valid_until']) } : {}) })
+  return { stays: limits(stays), ends: limits(ends), ...(whole ? {} : { less: LESS }) }
+}
+export const factOf = (ctx: Ctx, v: Version): Fact => { const { payload, details } = bodyFor(ctx, v) as unknown as Pick<Fact, 'payload' | 'details'>; return { asset_id: v['asset_id'], payload, details, applicability: v['applicability'] } }
+/** SQL: `v` is in force, and so is a later version of it that has begun: nobody goes by this one any more, although nothing stopped it. */
+const REPLACED = (v: string, now: string): string => `(${v}.status='verified' AND EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=${v}.org_id AND n.asset_id=${v}.asset_id AND n.revision>${v}.revision AND n.status='verified' AND NOT (n.kind='knowledge' AND as_start(n.payload->>'valid_from')>${now})))`
+export const replacedAmong = async (ctx: Ctx, refs: string[]): Promise<Set<string>> => new Set((refs.length ? await ctx.tx.rows(`SELECT v.asset_id, v.revision FROM asset_versions v WHERE v.org_id=app_org() AND v.asset_id||'@'||v.revision=ANY($1) AND ${REPLACED('v', '$2')}`, [refs, ctx.now]) : []).map(refOf))
+/** The one rule in force that a new one contradicts, where this person looks after it. `ends`: with it every earlier version of it that was replaced and never stopped, for that speaks against the new one just the same. */
+export interface Against { v: Version; ends: string[] }
+export async function onlyAgainst(ctx: Ctx, f: Fact): Promise<Against | undefined> {
+  // One that holds only from a later day would leave nobody with a rule until then.
+  if (startsOn(ctx, 'knowledge', f.payload) !== null) return undefined
+  const refs = (await contradicting(ctx, f)).map(fixedRef), at = refs.at(-1); if (!at || refs.some((r) => r.id !== at.id) || !await maintains(ctx, 'asset', at.id)) return undefined
+  const v = await assetVersion(ctx, at.id, at.revision, 'can_see'), before = await replacedAmong(ctx, refs.slice(0, -1).map((r) => `${r.id}@${r.revision}`))
+  if (v['status'] !== 'verified' || v['scope'] !== 'org' || !v.access.can_read || before.size !== refs.length - 1 || startsOn(ctx, 'knowledge', v['payload']) !== null || (await replacedAmong(ctx, [refOf(v)])).size || await marked(ctx, at.id)) return undefined
+  return { v, ends: [refOf(v), ...[...refs].reverse().slice(1).map((r) => `${r.id}@${r.revision}`)] }
+}
 
 /** `all` also covers org-wide versions the caller cannot see yet; use it for blocking, never for display. */
 export async function contradicting(ctx: Ctx, f: Fact, all = false): Promise<string[]> {
@@ -77,22 +102,23 @@ const pageOf = (i: Record<string, unknown>): string => { const id = Array.isArra
 const UNDO = '选错了，本人随时说一声就行：把对的内容用 prepare_share 留在留下的这一份上，带上 stops_base。'
 const ON_PAGE = '这一处矛盾要在网页上看过两份内容以后决定。'
 /** What the person decides here with a yes: both sides next to each other, and what becomes of the one that is not kept. Undefined: they cannot read both, may not keep this one, more than two are concerned, or one of them is for the page whatever was agreed to. */
-async function look(ctx: Ctx, i: Choice): Promise<Before & { loses: string } | undefined> {
-  const all: Side[][] = []
-  for (const id of i.issue_ids) { const s = await sidesOf(ctx, id); if (!s) return undefined; all.push(s) }
+async function look(ctx: Ctx, i: Choice): Promise<Before & { ends: string[] } | undefined> {
+  const all: Side[][] = [], { also } = await matter(ctx, i.issue_ids[0]!)
+  for (const id of i.issue_ids) { const s = await sidesOf(ctx, id, also); if (!s) return undefined; all.push(s) }
   const pairs = new Set(all.map((s) => s.map((x) => x.ref).sort().join()))
   const keep = all[0]?.find((s) => s.ref === i.keep_ref && s.mine), other = all[0]?.find((s) => s.ref !== i.keep_ref); if (pairs.size !== 1 || !keep || !other) return undefined
   const k = fixedRef(keep.ref), v = await assetVersion(ctx, k.id, k.revision, 'can_see'), starts = keep.starts && !i.approval_first, waits = v['status'] === 'candidate' && !starts
   const o = fixedRef(other.ref), against = await assetVersion(ctx, o.id, o.revision, 'can_see'); if (await marked(ctx, o.id) || await onlyOnPage(ctx, v as never, v['status'] === 'candidate' ? undefined : v)) return undefined
-  const side = (s: Side) => ({ 版本: s.ref, 标题: s.title, ...(s.says ? { 内容: s.says } : {}) }), digests = [v['digest'], against['digest']], told = inBrief(i.reason)
-  return { loses: other.ref, bound: [[...i.issue_ids].sort(), digests, v['status'], !!i.approval_first, i.reason ?? null], preview: {
-    留下: side(keep), 同时停用: side(other), ...(i.reason ? { 告诉同事: told, ...(told?.endsWith('…') ? { 全部理由: i.reason } : {}) } : {}), 什么时候能用: waits ? '留下的这一份还要先检查和批准。' : fromWhen(startsOn(ctx, v['kind'], v['payload']), false), 以前的工作: PAST_WORDS.look_again, ...(starts ? { 同事会看到: confirmedAs(v['author_id'] === ctx.user.id) } : {}),
+  const ends = [other.ref, ...othersOf(also, keep.ref)], far = v.access.can_read && against.access.can_read ? narrower(factOf(ctx, v), factOf(ctx, against)) : {}
+  const side = (s: Side, versions: string[], more: Record<string, Json> = {}) => ({ 版本: versions.length > 1 ? versions : s.ref, 标题: s.title, ...(s.says ? { 内容: s.says } : {}), ...more }), digests = [v['digest'], against['digest']], told = inBrief(i.reason)
+  return { ends, bound: [[...i.issue_ids].sort(), ends, digests, v['status'], !!i.approval_first, i.reason ?? null], preview: {
+    留下: side(keep, [keep.ref], far.stays), 同时停用: side(other, ends, far.ends), ...(far.less ? { 提醒: far.less } : {}), ...(i.reason ? { 告诉同事: told, ...(told?.endsWith('…') ? { 全部理由: i.reason } : {}) } : {}), 什么时候能用: waits ? '留下的这一份还要先检查和批准。' : fromWhen(startsOn(ctx, v['kind'], v['payload']), false), 以前的工作: PAST_WORDS.look_again, ...(starts ? { 同事会看到: confirmedAs(v['author_id'] === ctx.user.id) } : {}),
   } as Record<string, Json> }
 }
 /** For an agent that lists what waits: each side this person may keep, with what its yes would be for. */
 export async function settleInChat(ctx: Ctx, issue: string): Promise<{ input: Record<string, Json>; digest: string; preview: Before['preview'] }[]> {
-  const out = []
-  for (const s of await sidesOf(ctx, issue) ?? []) { const input = { issue_ids: [issue], keep_ref: s.ref }, x = s.mine ? await look(ctx, input) : undefined; if (x) out.push({ input, digest: digestNow(ctx, STEP, x), preview: x.preview }) }
+  const out = [], { about, also } = await matter(ctx, issue)
+  for (const s of await sidesOf(ctx, about, also) ?? []) { const input = { issue_ids: [about], keep_ref: s.ref }, x = s.mine ? await look(ctx, input) : undefined; if (x) out.push({ input, digest: digestNow(ctx, STEP, x), preview: x.preview }) }
   return out
 }
 const resolve = defineOp<Choice, unknown>({
@@ -101,10 +127,11 @@ const resolve = defineOp<Choice, unknown>({
   input: input({ issue_ids: { ...array(text(80)), minItems: 1 }, keep_ref: REF, reason: text(1000), approval_first: { type: 'boolean', description: 'true if the person wants it checked and approved before it takes effect.' }, ...SAID }, ['issue_ids', 'keep_ref']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
-    const inChat = !ctx.org.trusted      // only on a connection whose person agreed to that, see core/execute.ts
+    const inChat = talks(ctx, i)
     if (inChat) await holdYes(ctx)
     await lockGraph(ctx)      // before the other lock, as in accept.ts
     await ctx.tx.lock(`knowledge:${ctx.org.id}`)
+    await refuseWhenPaused(ctx.tx, ctx.org.id)      // an owner may have done that while this waited
     const keep = fixedRef(i.keep_ref)
     await assetVersion(ctx, keep.id, keep.revision, 'can_see')
     const sides = await ctx.tx.rows(
@@ -117,10 +144,11 @@ const resolve = defineOp<Choice, unknown>({
     if (!(await maintains(ctx, 'asset', keep.id))) return fail('FORBIDDEN', '只有要保留的那一份的维护人或组织所有者可以这样决定。')   // it makes that version usable again
     const losers = sides.filter((s) => refOf(s) !== i.keep_ref)
     for (const l of losers) await assetVersion(ctx, l['asset_id'], l['revision'], 'can_see')    // decide only on what you can read
-    const suspended = [...new Set(losers.map(refOf))]
+    let suspended = [...new Set(losers.map(refOf))]
     if (inChat) {
       // Nobody decides in a conversation on a side that they cannot be shown there.
       const url = doUrl(ctx.env, pageOf({ ...i })), x = await look(ctx, i) ?? fail('CONFIRMATION_REQUIRED', ON_PAGE, { page: url }), asks = await askOrGoOn(ctx, STEP, i, x, url); if (asks) return asks
+      suspended = x.ends
     }
     await endAgainst(ctx, suspended, i.reason)
     const own = (await assetVersion(ctx, keep.id, keep.revision, 'can_see'))['author_id'] === ctx.user.id, started = i.approval_first ? undefined : await startAccepted(ctx, keep.id, keep.revision, inChat)
@@ -133,13 +161,24 @@ const resolve = defineOp<Choice, unknown>({
 })
 /** Both sides of the open contradiction that this issue is about, for the page where it is decided. `mine`: this person may keep it. `starts`: it is not in force yet, and the same press puts it there. Undefined: it is over, or they cannot read both and so cannot decide. */
 export interface Side { ref: string; title: string; says: string | null; mine: boolean; starts: boolean }
-export async function sidesOf(ctx: Ctx, issue: string): Promise<Side[] | undefined> {
+/** One open contradiction between two things. `old`: of a version that was replaced since, although nothing stopped it. */
+interface Pair { issue: string; trait: string; a: string; b: string; old: boolean }
+const othersOf = (also: Pair[], ref: string): string[] => also.flatMap((p) => (p.a === ref ? [p.b] : p.b === ref ? [p.a] : []))
+/** What this contradiction comes to in a conversation, where a rule that was changed in between is a part of it: the version that people go by now is what is decided about, and its earlier ones go with it. */
+async function matter(ctx: Ctx, issue: string): Promise<{ about: string; also: Pair[] }> {
+  const open = (i: string) => `${i}.issue_type='conflict' AND ${i}.target_type='asset' AND ${i}.status<>'closed'`, pairs = (await ctx.tx.rows(`SELECT DISTINCT ON (i.trait) i.issue_id AS issue, i.trait, i.target_id||'@'||i.target_rev AS a, o.target_id||'@'||o.target_rev AS b, ${REPLACED('v', '$2')} OR ${REPLACED('w', '$2')} AS old
+    FROM issues x JOIN issues y ON y.org_id=x.org_id AND y.trait=x.trait AND y.target_id<>x.target_id AND ${open('y')} JOIN issues i ON i.org_id=x.org_id AND i.target_id=x.target_id AND ${open('i')} JOIN issues o ON o.org_id=i.org_id AND o.trait=i.trait AND o.target_id=y.target_id AND ${open('o')}
+      JOIN asset_versions v ON v.org_id=i.org_id AND v.asset_id=i.target_id AND v.revision=i.target_rev JOIN asset_versions w ON w.org_id=o.org_id AND w.asset_id=o.target_id AND w.revision=o.target_rev
+    WHERE x.org_id=app_org() AND x.issue_id=$1 AND ${open('x')} ORDER BY i.trait, i.issue_id=$1 DESC`, [issue, ctx.now])) as unknown as Pair[], now = pairs.filter((p) => !p.old), [one] = now
+  return now.length === 1 ? { about: one!.issue, also: pairs.filter((p) => p.old && (p.a === one!.a || p.b === one!.b)) } : { about: issue, also: [] }
+}
+export async function sidesOf(ctx: Ctx, issue: string, also: Pair[] = []): Promise<Side[] | undefined> {
   const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, o.trait, d.details->>'statement' AS says FROM issues i JOIN issues o ON o.org_id=i.org_id AND o.trait=i.trait AND o.issue_type='conflict' AND o.target_type='asset' AND o.status<>'closed'
       JOIN asset_access($1,$2,$3) a ON a.asset_id=o.target_id AND a.revision=o.target_rev AND a.can_see JOIN asset_versions v ON v.org_id=o.org_id AND v.asset_id=o.target_id AND v.revision=o.target_rev LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
     WHERE i.org_id=app_org() AND i.issue_id=$4 AND i.issue_type='conflict' AND i.status<>'closed' ORDER BY v.created_at, 1, 2`, [...accessParams(ctx), issue])
   if (rows.length !== 2) return undefined
   const out: Side[] = []
-  for (const [n, r] of rows.entries()) { const mine = await maintains(ctx, 'asset', r['asset_id']); out.push({ ref: refOf(r), title: r['title'], says: r['says'], mine, starts: mine && !!await mayStart(ctx, { id: r['asset_id'], revision: r['revision'], over: { trait: r['trait'], loses: refOf(rows[1 - n]!) } }) }) }
+  for (const [n, r] of rows.entries()) { const mine = await maintains(ctx, 'asset', r['asset_id']); out.push({ ref: refOf(r), title: r['title'], says: r['says'], mine, starts: mine && !!await mayStart(ctx, { id: r['asset_id'], revision: r['revision'], over: { traits: [r['trait'], ...also.flatMap((p) => ([p.a, p.b].includes(refOf(r)) ? [p.trait] : []))], loses: [refOf(rows[1 - n]!), ...othersOf(also, refOf(r))] } }) }) }
   return out
 }
 export const conflictOps: Op[] = [resolve]
