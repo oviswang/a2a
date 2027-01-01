@@ -12,7 +12,7 @@ import { runsUnasked } from '#contracts/content-checks.mjs'
 import { assetVersion, isKeeper, maintains } from '../access.ts'
 import { lockGraph } from '../capabilities/graph.ts'
 import { keeperConfirms, startUse, usedFirst } from './first-use.ts'
-import { input, REF, bodyFor, refOf, type Obj } from './common.ts'
+import { input, REF, bodyFor, refOf, refuseOver, type Obj } from './common.ts'
 import { movedOn } from './accept.ts'
 import { endAgainst, onlyAgainst, OVER, replacedAmong, takesPlaceOf, type Against } from './conflicts.ts'
 import { otherwise, standsNow } from './find.ts'
@@ -65,6 +65,7 @@ interface Look extends Before { /** The proposal, if it is one. */ s?: Row; conf
 async function look(ctx: Ctx, what: What, lock = false): Promise<Look | null> {
   const x = 'submission' in what ? await proposed(ctx, what.submission, lock) : await accepted(ctx, what.id, what.revision, lock); if (!x) return null
   const s = 's' in x ? x.s : undefined, against = 'against' in x ? x.against : undefined, v = 'v' in x ? x.v : undefined, { confirmed } = x, kind = (s ?? v!)['kind'] as Kind, c = s ? s['content'] : v!, own = (s ? s['submitter_id'] : v!['author_id']) === ctx.user.id
+  refuseOver(ctx, kind, c.details, 'return')
   const newest = s?.['base_revision'] ? await assetVersion(ctx, s['asset_id'], s['base_revision'], 'can_see') : undefined, old = newest && await holdsNow(ctx, newest), holds = old?.['status'] === 'verified', on = startsOn(ctx, kind, c.payload)
   // Where the newest is only planned, people go by the one before it until that day, and by none if there is none. The plan is what this takes the place of, and nobody has worked by it.
   const planned = old && holds ? startsOn(ctx, old['kind'], old['payload']) : null, today = planned ? await holdsToday(ctx, old!) : old, inUse = planned ? !!today : holds

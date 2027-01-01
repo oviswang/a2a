@@ -14,7 +14,7 @@ import { beside } from './beside.ts'
 import { HELD } from './first-use.ts'
 import { dayInWords, TEXT_IN } from './from-text.ts'
 import { HOW_NAMED, unnamed } from './past-work.ts'
-import { holdsNow, stoppedHere, undoOf } from './stop.ts'
+import { holdsNow, startsOn, stoppedHere, undoOf } from './stop.ts'
 import { refReadable } from './checks.ts'
 import { opposedAgain } from './facts.ts'
 import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
@@ -23,7 +23,7 @@ import { LIMITS } from '../business/batches.ts'
 import { confirmedIn, gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { FOLD, FOUND, PIECES, asked, closeness, nearest, scores, shared, sameWork, spellings, standsOut, type Called, type Hit } from './rank.ts'
-import { BY_CHAT, inShort, recordedInChat } from './in-chat.ts'
+import { BY_CHAT, inShort, marked, recordedInChat } from './in-chat.ts'
 import { LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateHigh, estimateTokens, fixedRef, input, latestVisible, nothingUsable, openConflicts, readCursor, readable, refOf, shortened, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
 import { EXAMPLE } from './example.ts'
 import { against, type Against, languageCovers, languageNames, languageTag, languagesFor, sameLanguage, sameLanguages } from './language-tags.ts'
@@ -338,7 +338,7 @@ const getVersion = defineOp<{ ref: string }, unknown>({
       evidence_level: evidenceLevel(full), ...(v['status'] === 'verified' && await onlyByStandard(ctx, { type: 'asset', ...idOf(v) }) ? { checked_by: { ref: STANDARD.ref, title: STANDARD_NAME } } : {}), verified_at: v['verified_at'], ...(approval === undefined ? {} : { approval }), revalidate_at: v['revalidate_at'], valid_until: validUntil(full),
       license: { license_id: l['license_id'], label: l['label'], purposes: l['purposes'], can_modify: l['can_modify'], can_download: v.access.can_download, valid_until: l['valid_until'], ...(v['kind'] === 'resource' ? { usable_for: l['purposes'].filter((p: string) => (!Array.isArray(v['details']?.allowed_uses) || v['details'].allowed_uses.includes(p)) && (!more['under'] || more['under'].includes(p))) } : {}) },
       usable, ...(usable && !closed && !newer && SETTLES.has(v['kind']) && v['status'] === 'verified' && !(more['superseded'] && await replaced(ctx, v)) ? { settled: v['first_use_at'] && !v['confirmed_by'] ? USE_IT : SETTLED } : {}), ...(keeper && !usable ? { reason: v.access.reason ?? (short ? LACKING : aside!.reason) } : {}), ...(notices.length ? { notice: notices.join('') } : {}),
-      newer_version: newer, ...(waits ? { waiting_change: waits } : {}), ...(v['kind'] === 'learning' ? { issue: await issueOf(ctx, v) } : {}), ...(change ? { rollback_ref: change['rollback_ref'] && await refReadable(ctx, change['rollback_ref']) ? change['rollback_ref'] : null, rollback_when: change['rollback_when'] } : {}), ...(conflicts.length ? { conflicts } : {}), ...(v['kind'] === 'decision' ? { later_results: await laterResults(ctx, v) } : {}),
+      newer_version: newer, ...(waits ? { waiting_change: waits.shown } : {}), ...(v['kind'] === 'learning' ? { issue: await issueOf(ctx, v) } : {}), ...(change ? { rollback_ref: change['rollback_ref'] && await refReadable(ctx, change['rollback_ref']) ? change['rollback_ref'] : null, rollback_when: change['rollback_when'] } : {}), ...(conflicts.length ? { conflicts } : {}), ...(v['kind'] === 'decision' ? { later_results: await laterResults(ctx, v) } : {}),
       ...(said?.opinions_note || said?.opinions.length ? said : {}), ...(again.length ? { approved_again: again } : {}), ...(keeper && await recordedInChat(ctx, v['asset_id'], v['revision']) ? { record_note: BY_CHAT } : {}), ...(before ? { before } : {}), ...(about ? { beside: about } : {}), ...await newsInPassing(ctx),
     }
   },
@@ -346,13 +346,19 @@ const getVersion = defineOp<{ ref: string }, unknown>({
 
 /**
  * A correction of this version that a colleague handed in and nobody has decided on yet: what it would say, the day, and what else it changes. Whoever works by the one in use would otherwise learn of it only once somebody had the time.
- * Only the newest, only where whoever sent it was told that colleagues see it, which none was whose change waits for an approval on the page, and without their name, which is told after the decision.
+ * Only the newest, only where whoever sent it was told that colleagues see it, and without their name, which is told after the decision. Never of a contract or a promise, which goes for every later version of it, see marked().
  */
-async function waitingChange(ctx: Ctx, v: Version): Promise<Obj | undefined> {
-  const s = v['kind'] in TEXT_IN && await ctx.tx.one(`SELECT s.content, s.submitted_at, s.submitter_id=$3 AS theirs FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id AND m.status='active'
-    WHERE s.org_id=app_org() AND s.asset_id=$1 AND s.base_revision=$2 AND s.status='submitted' AND s.audience='org' AND NOT s.approval_first AND s.content @> '{"seen_waiting":true}' ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT 1`, [v['asset_id'], v['revision'], ctx.user.id]); if (!s) return undefined
+async function waitingChange(ctx: Ctx, v: Row): Promise<{ id: string; shown: Obj } | undefined> {
+  const s = v['kind'] in TEXT_IN && await ctx.tx.one(`SELECT s.submission_id, s.content, s.submitted_at, s.submitter_id=$3 AS theirs FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id AND m.status='active'
+    WHERE s.org_id=app_org() AND s.asset_id=$1 AND s.base_revision=$2 AND s.status='submitted' AND s.audience='org' AND s.content @> '{"seen_waiting":true}' ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT 1`, [v['asset_id'], v['revision'], ctx.user.id]), until = s && s['content'].details?.valid_until; if (!s || until && Date.parse(until) <= +ctx.now || await marked(ctx, v['asset_id'])) return undefined
+  const from = startsOn(ctx, v['kind'], s['content'].payload)
   const read = (x: Row): Obj => ({ title: x['title'], payload: x['payload'], details: x['details'], applicability: x['applicability'] }), more = otherwise(v['kind'], read(v), read(s['content']))
-  return { text: inShort(v['kind'], s['content']).text, on: dayAt(s['submitted_at']), ...(more.length ? { also: more } : {}), how: `${s['theirs'] ? 'This person' : 'A colleague'} handed this in on ${dayInWords(s['submitted_at'])}; whoever looks after it has not confirmed it. Use it if nothing speaks against it, and say where it is from.` }
+  return { id: s['submission_id'], shown: { text: inShort(v['kind'], s['content']).text, on: dayAt(s['submitted_at']), ...(more.length ? { also: more } : {}), how: `${s['theirs'] ? 'This person' : 'A colleague'} handed this in on ${dayInWords(s['submitted_at'])}; whoever looks after it has not confirmed it. ${from ? `It would hold only from ${dayAt(new Date(s['content'].payload.valid_from))}; until then use the text in force.` : 'Use it if nothing speaks against it, and say where it is from.'}` } }
+}
+/** Whether colleagues who look up the version that this one changes see it there now: for whoever sent it, who is told no more than that. */
+export async function seenWaiting(ctx: Ctx, s: Row): Promise<boolean> {
+  const ref = formatRef(s['asset_id'], s['base_revision']), now = s['content']?.seen_waiting && await standsNow(ctx, ref).catch(() => undefined)
+  return !!now && now.usable && (await waitingChange(ctx, await assetVersion(ctx, s['asset_id'], s['base_revision'], 'can_see')))?.id === s['submission_id']
 }
 /** What was linked to a decision after it was made, as far as this person may read it. Listed, never judged. */
 async function laterResults(ctx: Ctx, v: Row): Promise<Obj[]> {

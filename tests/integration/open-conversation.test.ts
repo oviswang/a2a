@@ -43,7 +43,7 @@ const SINCE_ONE_PRESS = [...QUESTION_IN_CHAT, ...lines('resolve_conflict', '.kep
 /** Only where a share leaves something out that was refused before, so no call that an open conversation made until now meets it. propose_change shares the description and never fills anything in. */
 const LEFT_OUT = lines('prepare_share', '.preview.filled_in[] may be any word'), SAME_SHEET = lines('propose_change', '.preview.filled_in[] may be any word')
 /** The receipt that text and person_said_yes bring at once. No old list has either. */
-const AT_ONCE = ['.fields', '.example', '.next'].map((k) => `prepare_share ${k} may be missing`), RECEIPT = lines('prepare_share', ...['submitted', 'in_use', 'proven', 'accepted', 'approved', 'returned', 'rejected', 'withdrawn'].map((s) => `.status may be "${s}"`))
+const AT_ONCE = ['.fields', '.example', '.next'].map((k) => `prepare_share ${k} may be missing`), RECEIPT = lines('prepare_share', ...['submitted', 'in_use', 'proven', 'accepted', 'approved', 'returned', 'rejected', 'withdrawn', 'already_so'].map((s) => `.status may be "${s}"`))
 const REMAINS: Record<string, string[]> = {
   '8d46f07.json': [...SINCE_ONE_PRESS, ...LEFT_OUT, ...SAME_SHEET],
   '9719cac.json': [
