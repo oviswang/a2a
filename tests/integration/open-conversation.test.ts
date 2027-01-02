@@ -46,8 +46,8 @@ const SINCE_ONE_PRESS = [...QUESTION_IN_CHAT, ...lines('resolve_conflict', '.kep
 const LEFT_OUT = lines('prepare_share', '.preview.filled_in[] may be any word'), SAME_SHEET = lines('propose_change', '.preview.filled_in[] may be any word')
 /** The receipt that text and person_said_yes bring at once. No old list has either. */
 const AT_ONCE = ['.fields', '.example', '.next'].map((k) => `prepare_share ${k} may be missing`), RECEIPT = lines('prepare_share', ...['submitted', 'in_use', 'proven', 'accepted', 'approved', 'returned', 'rejected', 'withdrawn', 'already_so', 'already_waiting'].map((s) => `.status may be "${s}"`))
-/** Only of a whole table or long text, which no older release could keep: its file, and that nothing is said of how it was checked. */
-const TABLE_FILE = [...lines('request_download', '.media_type may be "text/csv"'), ...lines('get_version', '.evidence_level may be missing')]
+/** Only of a whole table or long text, which no older release could keep: its file. */
+const TABLE_FILE = lines('request_download', '.media_type may be "text/csv"')
 const REMAINS: Record<string, string[]> = {
   '8d46f07.json': [...SINCE_ONE_PRESS, ...LEFT_OUT, ...SAME_SHEET, ...TABLE_FILE],
   '9719cac.json': [

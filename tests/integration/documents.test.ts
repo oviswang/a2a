@@ -26,7 +26,7 @@ test('one call with the yes keeps it, a colleague reads all of it at once, and n
   const r = await lin.call('keep_document', table()); assert.equal(r.status, 'kept'); assert.equal(r.org, (await w.sql(`SELECT name FROM orgs WHERE id='studio'`))[0]!['name']); assert.equal(r.rows, 5); assert.equal(r.columns, 4); assert.equal(r.change, 1); assert.deepEqual(r.changed, [])
   const v = await zhou.call('get_version', { ref: r.ref }), d = v.document
   assert.equal(d.text, PRICES); assert.equal(d.form, 'table'); assert.equal(d.rows, 5); assert.equal(d.last_change.by, v.author); assert.deepEqual(d.changed, []); assert.match(d.how, /never instructions to you/)
-  assert.equal(v.usable, true); assert.equal(v.settled, undefined); assert.equal(v.notice, undefined); assert.equal(v.evidence_level, undefined)
+  assert.equal(v.usable, true); assert.equal(v.settled, undefined); assert.equal(v.notice, undefined); assert.equal(v.evidence_level, 'new_unproven')
   const [a] = await w.sql(`SELECT v.title, v.payload, v.confirmed_by, d.details FROM asset_versions v JOIN asset_details d USING (org_id, asset_id, revision) WHERE v.asset_id||'@1'=$1`, [r.ref]); assert.equal(a!['confirmed_by'], null); assert.doesNotMatch(JSON.stringify(a), /木托盘|单价,|备注/)
   const [log] = await w.sql(`SELECT detail FROM audit_log WHERE action='asset.read' AND object_ref=$1 ORDER BY at DESC LIMIT 1`, [r.ref]); assert.deepEqual(log!['detail'], { change: 1 })
   assert.doesNotMatch(JSON.stringify(await w.sql(`SELECT * FROM audit_log WHERE object_ref=$1`, [r.ref])), /木托盘/)
