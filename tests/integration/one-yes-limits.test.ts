@@ -5,6 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { newId } from '#core/util.ts'
+import { tell } from '#service/answers.ts'
 import { traces } from './assets-fixtures.ts'
 import { rejects, type Session } from '../harness.ts'
 import { ann, changed, fact, fresh, keep, kim, lin, mei, use, w, way, zhou, type Obj } from './yes.kit.ts'
@@ -41,7 +42,7 @@ test('a change is asked about where it widens anything that the words do not say
 })
 test('the receipt says the reason that colleagues read, and the words it is found by', async () => {
   await fresh(); const ref = await price(), a = await send(lin, change(ref, '加急费 65 元', { stops_base: { why: '财务改了价格' }, details: { search_words: ['加急', 'rush'] } }))
-  assert.equal(a['status'], 'submitted'); assert.equal(a['why'], '财务改了价格'); assert.deepEqual(a['search_words'], ['加急', 'rush']); assert.match(a['next'], /也告诉他。$/)
+  assert.equal(a['status'], 'submitted'); assert.equal(a['why'], '财务改了价格'); assert.deepEqual(a['search_words'], ['加急', 'rush']); assert.match(a['next'], /^不用再问。写给同事的理由在 why 里，也告诉他。/); assert.equal(a['org'], '工作室（演示）', 'who belongs to several hears which one has it')
   const b = await send(ann, change(ref, '加急费 66 元', { stops_base: { why: '涨价了' } })); assert.deepEqual([b['status'], b['why']], ['in_use', '涨价了']); assert.ok(b['past_work'])
   for (const words of ['财务改了价格', 'rush']) assert.ok(!JSON.stringify(await w.sql(`SELECT response FROM idempotency WHERE response->>'submission_id'=ANY($1)`, [[a['submission_id'], b['submission_id']]])).includes(words), 'the stored answer has no copy')
 })
@@ -91,6 +92,25 @@ test('a change that holds from a later day is not to be used before it, and one 
   await fresh(); const ref = await price(); await send(lin, change(ref, '从 2027 年 3 月 1 日起加急费 90 元', { payload: { valid_from: '2027-03-01' } }))
   const how = (await beside(ref))!['how'] as string; assert.match(how, /It would hold only from 2027-03-01; until then use the text in force\.$/); assert.doesNotMatch(how, /Use it/)
   const two = await keep(ann, fact()), day = new Date(+w.clock + 86_400_000).toISOString(), x = await send(lin, change(two['ref'], '加急费 91 元', { details: { valid_until: day } })); if (x['status'] === 'yes_in_chat') await finish(lin, x); assert.ok(await beside(two['ref'])); w.advance(2 * 24 * 60); assert.equal(await beside(two['ref']), undefined)
+})
+test('where the owners want everything approved first, a correction that waits is shown to nobody and nobody is told that it is', async () => {
+  await fresh(); const ref = await price(), early = await price(); await send(lin, change(early, '加急费 92 元')); assert.ok(await beside(early))
+  await w.sql(`UPDATE orgs SET use_first=false WHERE id='studio'`)
+  try {
+    const r = await send(lin, change(ref, '加急费 93 元')); assert.equal(r['status'], 'submitted'); assert.doesNotMatch(r['next'], /同事查到/)
+    for (const x of [ref, early]) assert.equal(await beside(x), undefined); assert.ok((await kim.call('get_version', { ref: early })).settled)
+  } finally { await w.sql(`UPDATE orgs SET use_first=true WHERE id='studio'`) }
+  assert.equal(await beside(ref), undefined, 'whoever sent it was not told that colleagues see it'); const v = await kim.call('get_version', { ref: early }); assert.ok(v.waiting_change); assert.equal(v.settled, undefined, 'one order, not two')
+})
+test('the same correction from two colleagues is decided once', async () => {
+  await fresh(); const ref = await price(), c = change(ref, '加急费 94 元', { stops_base: { why: '涨价了' } }), count = async (): Promise<number> => (await w.sql(`SELECT count(*)::int AS n FROM submissions WHERE asset_id=$1 AND status='submitted'`, [on(ref).asset_id]))[0]!['n']
+  assert.equal((await send(lin, c))['status'], 'submitted'); w.advance(60); const r = await send(zhou, { ...c, stops_base: { why: '财务说涨了' } }); assert.deepEqual([r['status'], r['ref'], r['text']], ['already_waiting', ref, '加急费 94 元']); assert.ok(!/lin|http/.test(JSON.stringify(r))); assert.equal(await count(), 1)
+  // Other words, or the same for more, are another thing.
+  assert.equal((await send(zhou, change(ref, '加急费 95 元')))['status'], 'submitted'); assert.equal(await count(), 2)
+})
+test('the receipt of a corrected price is whole in the language of agents', async () => {
+  await fresh(); const ref = await price(), r = await send(ann, change(ref, '加急费 6 元', { stops_base: { why: '涨价了' } })); assert.equal(r['status'], 'in_use')
+  const said = `${tell(r['notice'])} ${tell(r['next'])}`; assert.doesNotMatch(said, /\p{Script=Han}/u); assert.ok(said.includes(`use suspend_version with ${ref} as go_back_to.`), said)
 })
 test('whoever wants what is in force already is told so, and nothing is opened', async () => {
   await fresh(); const ref = await price(), a = await send(ann, change(ref, '加急费 60 元')), before = (await w.sql('SELECT count(*)::int AS n FROM confirmations'))[0]!['n']

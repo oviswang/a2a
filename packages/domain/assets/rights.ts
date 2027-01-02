@@ -3,7 +3,7 @@ import { defineOp, type Confirm, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused } from '#core/stop.ts'
-import { COPIES_REMAIN, doUrl, newId, pageOf, type Json } from '#core/util.ts'
+import { COPIES_REMAIN, doUrl, newId, pageOf, plainTitle, type Json } from '#core/util.ts'
 import { ifVisible, lockGraph } from '../capabilities/graph.ts'
 import { accessParams, assetVersion, isKeeper, maintainerOf, maintains, rightsNarrowed } from '../access.ts'
 import { refuseUnsafe } from './checks.ts'
@@ -214,6 +214,12 @@ const revoke = defineOp<{ grant_id?: string; asset_id?: string; user_id?: string
 const STOP_REASONS: Record<string, string> = { critical_failure: '严重问题', rights_problem: '权利有问题', wrong_content: '内容有错', leaked_content: '内容泄露', other: '其他' }
 const NOT_SAID = '没有说过以前的工作要不要回头看。'
 const NOT_YOURS = '只有维护人可以停用它，作者只能停用自己写的、没有经过批准的方法。发现它不对，请用 give_feedback 说明。'
+/** Who kept a table or long text hears who can stop it now that colleagues work on it, and that a wrong row is no reason to. */
+async function notYours(ctx: Ctx, v: Version): Promise<never> {
+  if (!v['details']?.document) return fail('FORBIDDEN', NOT_YOURS)
+  const who = await ctx.tx.rows(`SELECT alias FROM memberships WHERE org_id=app_org() AND status='active' AND permissions && '{maintainer,owner}' ORDER BY permissions && '{maintainer}' DESC, alias LIMIT 3`)
+  return fail('FORBIDDEN', '这一份大家一起在用和修改，由维护人或所有者来停用，见 who。只是哪一行不对，就直接改那一行。什么都没有停用。', { who: who.map((m) => plainTitle(m['alias'])) })
+}
 interface Suspend extends Said { ref: string; reason: string; why?: string; past_work?: Past; go_back_to?: string }
 /**
  * Whether this only corrects what was said about finished work made with a version that is stopped already, and whether the person's own word is enough for it: they stopped it themselves, and it was theirs to stop.
@@ -266,7 +272,7 @@ const suspend = defineOp<Suspend, unknown>({
   // It ends a version for everybody and for good, so a person sees that before it happens. One that has ended already needs no yes, and neither does one's own, unless a price or a rule comes back in force with it.
   confirm: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')
-    if (!mayStop(ctx, v)) return fail('FORBIDDEN', NOT_YOURS)
+    if (!mayStop(ctx, v)) return notYours(ctx, v)
     if (i.why !== undefined) i.why = oneLine(ctx, i.why)
     if (await isBack(ctx, v, i.go_back_to)) return null
     if (await inChatNow(ctx) && await inTalk(ctx, i, v)) return null
@@ -287,7 +293,7 @@ const suspend = defineOp<Suspend, unknown>({
     let v = await assetVersion(ctx, id, revision, 'can_see')
     // A colleague may be changing this table right now. Then it is no longer its keeper's alone, and that is read once they are done.
     if (v['details']?.document && !isKeeper(ctx)) { await ctx.tx.one('SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [id, revision]); v = await assetVersion(ctx, id, revision, 'can_see') }
-    if (!mayStop(ctx, v)) return fail('FORBIDDEN', NOT_YOURS)
+    if (!mayStop(ctx, v)) return notYours(ctx, v)
     const other = i.go_back_to !== undefined && fixedRef(i.go_back_to).id !== id, later = other ? v['status'] === 'candidate' : i.go_back_to !== undefined && !!startsOn(ctx, v['kind'], v['payload']), x = talked && !await isBack(ctx, v, i.go_back_to) ? await inTalk(ctx, i, v) : undefined, asks = x && await askOrGoOn(ctx, STEP, i, x, doUrl(ctx.env, `version/${i.ref}`)); if (asks) return asks
     /** With what is said about finished work now, whatever was asked for. `later`: nobody worked by it, so there is none. */
     const stopped = async () => { const past = later ? null : (await lastStop(ctx, id, revision))?.past; return { ref: i.ref, status: 'suspended', ...(past ? { past_work: PAST_WORDS[past] } : {}), note: COPIES_REMAIN } }

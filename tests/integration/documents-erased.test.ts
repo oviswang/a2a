@@ -37,7 +37,7 @@ test('no cell, heading, column, removed row or open confirmation is in any table
 })
 
 const GONE = /所有者已经彻底删除，找不回来/
-test('afterwards reading, changing and taking back say so in one sentence to everybody, a lookup names it as ended, and nobody brings it back', async () => {
+test('afterwards reading, changing and taking back say so in one sentence to everybody, no lookup speaks of it, and nobody brings it back', async () => {
   const { ref, title } = await keeps(lin); await change(zhou, ref, '漆盒,30,', '漆盒,31,'); await use(kim, ref); await erase(ref)
   for (const s of [ann, lin]) { const v = await s.call('get_version', { ref }); assert.equal(v.usable, false); assert.match(v.notice, GONE); assert.equal(v.document.text, null); assert.deepEqual(v.document.changed, []); assert.match(v.document.how, /erased all of it for good/); assert.equal(v.document.last_change.by, 'zhou') }
   // Kim used it, Zhou changed a row of it, and Pia, who came later, has only heard of it.
@@ -46,7 +46,7 @@ test('afterwards reading, changing and taking back say so in one sentence to eve
   for (const more of [{ edits: [{ old: '漆盒,31,', new: '漆盒,32,' }] }, { undo: 2 }]) { assert.match((await rejects(zhou.call('keep_document', { ref, ...more, ...YES }), 'PRECONDITION')).message, GONE); assert.match((await rejects(lin.call('keep_document', { ref, ...more, ...YES }), 'CONFLICT')).message, /已经删除/) }
   // Whoever kept it can put nothing right, so nothing waits for them.
   assert.deepEqual((await lin.call('list_waiting', {})).items.filter((x: Obj) => String(x['ref']).includes(ref)), [])
-  const seen = await zhou.call('search_assets', { query: title }); assert.deepEqual(seen.items, []); assert.match(seen.stopped.items.find((x: Obj) => x['ref'] === ref).why, GONE)
+  const seen = await zhou.call('search_assets', { query: title }); assert.deepEqual(seen.items, []); assert.ok(!JSON.stringify(seen).includes(ref), 'nothing was wrong with it, so nobody is told that it was stopped')
   await rejects(mei.call('suspend_version', { ref, reason: 'other', go_back_to: ref }), 'INVALID')
   // The name is free again, and that is a new one.
   await fresh(); const again = await lin.call('keep_document', table({ title })) as Obj; assert.equal(again['status'], 'kept'); assert.notEqual(again['ref'], ref)

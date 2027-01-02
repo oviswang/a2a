@@ -28,7 +28,7 @@ import { answerBeside, answerWith, questionsAbout, questionsBefore, stillAnswers
 import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
 import { MOST_TEXT, notSaid, over as onTopOf, TEXT_IN, usual, wholeDays, type Agreed, type Body } from './from-text.ts'
 import { forKeeper, startUse, keeperConfirms, saysWrong, usedFirst, usedOrdinary } from './first-use.ts'
-import { CHAT_YES_A_DAY, agreedNow, chatYesLeft, holdYes, inChatNow, inShort, marked, onlyOnPage, shownAs } from './in-chat.ts'
+import { CHAT_YES_A_DAY, agreedNow, chatYesLeft, holdYes, inChatNow, inShort, onlyOnPage, seenEarly, shownAs } from './in-chat.ts'
 import { keeps, theirsToSettle } from './start.ts'
 import { fromWhen, holdsNow, holdsToday, inForce, lastStop, mayStop, oneLine, startsLater, startsOn, stopVersion, TAKE_BACK, tookPlace, undoOf } from './stop.ts'
 import { PAST, PAST_WORDS, pastOf, UNTOLD, WHY, type Past } from './stop-words.ts'
@@ -187,7 +187,7 @@ function samePiece(p: Proposal, was: Proposal): Relation {
 /** What to do about a review_first that does not belong there: before it is handed in, and after. */
 const WITHOUT_IT = '不是的话，去掉 review_first 重新预览。', BACK_WITHOUT_IT = '不是的话，先用 withdraw_submission 撤回，再去掉 review_first 留一次，文字不变。'
 /** On the sheet of one that its own keeper puts in force. The page tells by it which of the two it shows. */
-const SEEN_BY = '同事会看到：由负责人本人确认，没有第二个人检查过。有人说不对，就自动暂停，等负责人看过。合同和对客户的承诺不要这样确认，请先交给另一位维护人批准。'
+const SEEN_BY = '有人说不对，就自动暂停，等负责人看过。合同和对客户的承诺不要这样确认，请先交给另一位维护人批准。'
 const confirms = (on: string | null, old: boolean): string => `${on === null ? '确认后马上生效。' : old ? `确认后，从 ${on} 起生效。在那以前，继续用旧的。` : `确认后，从 ${on} 起生效。在那以前，还不能用。`}${SEEN_BY}`
 /** Whether a sheet is of that kind, and the day from which it holds, where that is not at once. */
 export const keeperSheet = (preview: Obj): { from: string | null } | undefined => { const said = preview['works_at_once']; return typeof said === 'string' && said.endsWith(SEEN_BY) ? { from: /^确认后，从 (.+?) 起生效。/.exec(said)?.[1] ?? null } : undefined }
@@ -239,8 +239,8 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const alone = !first && !settles && await isAlone(ctx), onPage = confirmed || first && !!base?.['proven_at'], on = startsOn(ctx, p.kind, content.payload), old = planned ? !!today : now?.['status'] === 'verified', handed = !first && !alone && !p.answers && forKeeper(p, found), // Allowing less than before is no reason for a page, and the diff names it.
     // Something new of the ordinary kind stays in the conversation, also where it may leave the organization: the person reads that and the license with the whole text. Other terms for what colleagues use already do not.
     pageOnly = first && (confirmed || !!base) && !!await onlyOnPage(ctx, { ...p, export_allowed: p.export_allowed || now?.['export_allowed'] === true, approval_first: p.review_first === true }, now)
-  // Whoever reads the one in use meets the correction that waits, so the person hears that before their yes. Not where nobody is given that one any more, nor of a contract or a promise.
-  const seen = handed && !pauses && base?.['scope'] === 'org' && TEXT_IN[p.kind] !== undefined && !await marked(ctx, p.asset_id) && base.access.usable; if (seen) p = { ...p, content: { ...p.content, seen_waiting: true } }
+  // Whoever reads the one in use meets the correction that waits, so the person hears that before their yes. Not where nobody is given that one any more.
+  const seen = handed && !pauses && base?.['scope'] === 'org' && TEXT_IN[p.kind] !== undefined && base.access.usable && await seenEarly(ctx, p.asset_id); if (seen) p = { ...p, content: { ...p.content, seen_waiting: true } }
   const contradicts = p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : []
   const sheet: Obj = {
     ...(over ? { holds_now: over.now, only_one: over.note, ...(over.less ? { left_without: over.less } : {}) } : {}), ...(planned ? { ...(today ? { holds_now: shownAs(p.kind, { title: today['title'], ...bodyFor(ctx, today) }, refOf(today)) } : {}), was_planned: shownAs(p.kind, { title: now!['title'], ...bodyFor(ctx, now!) }, refOf(now!)), planned_from: planned } : {}),
@@ -337,8 +337,8 @@ const inChat = async (ctx: Ctx, p: Shown, even = false): Promise<boolean> => (p.
 async function keepNow(ctx: Ctx, p: Shown, sent: Prepare): Promise<Obj> {
   const name = await newName(ctx, p.preview['applicability'], p.before), done = await commit.handler(ctx, { intent_id: p.intent_id, digest: p.digest, person_said_yes: true }) as Obj, before = (await beforehand(ctx, p, p.base_revision)).replace(WITHOUT_IT, BACK_WITHOUT_IT)
   const { details, why_stopped, why_wrong, past_work, license, kind } = p.preview, why = why_stopped ?? why_wrong, until = details.valid_until, words = details.search_words
-  return { ...done, ...inShort(kind, p.preview), applicability: p.preview['applicability'], ...(until ? { valid_until: beijing(until) } : {}), ...(sent.details?.['search_words'] && words ? { search_words: words } : {}), ...(sent.license_id ? { license: license.label } : {}), ...(sent.source_ref ? { source_ref: sent.source_ref } : {}), ...(why ? { why, past_work } : {}), ...name,
-    notice: `${done['notice']}${before}`, next: `${DONE}${name.task_kinds_in_use ? done['ref'] ? RENAME : RENAME_WAITING : ''}${done['next'] ?? ''}${why ? '写给同事的理由在 why 里，也告诉他。' : ''}` }
+  return { ...done, org: ctx.org.name, ...inShort(kind, p.preview), applicability: p.preview['applicability'], ...(until ? { valid_until: beijing(until) } : {}), ...(sent.details?.['search_words'] && words ? { search_words: words } : {}), ...(sent.license_id ? { license: license.label } : {}), ...(sent.source_ref ? { source_ref: sent.source_ref } : {}), ...(why ? { why, past_work } : {}), ...name,
+    notice: `${done['notice']}${before}`, next: `${DONE}${why ? '写给同事的理由在 why 里，也告诉他。' : ''}${name.task_kinds_in_use ? done['ref'] ? RENAME : RENAME_WAITING : ''}${done['next'] ?? ''}` }
 }
 const DONE = '不用再问。'
 /** A name that nobody looks for is the agent's to put right: what the person agreed to stays as it is. */
@@ -478,6 +478,10 @@ const prepare: Op<Prepare, unknown> = defineOp<Prepare, unknown>({
       const names = (content.applicability.task_kinds ?? []).filter((k) => k !== '*' && !CODE.test(k.toLowerCase()) && !was?.applicability.task_kinds?.includes(k))
       if (names.length && !(await kindsInUse(ctx, names)).taken) return fail('INVALID', '还没有留下。请先把任务类型改成短代码，否则同事的智能体找不到。改好就再调用一次，不用再问本人。', { task_kinds_in_use: (await kindsInUse(ctx, names)).names })
     }
+    // A colleague handed in the same words, and whoever looks after it decides on them once.
+    const asOfNow = (c: Content): string => { const { valid_from, ...rest } = c.payload; return versionDigest(kind, startsOn(ctx, kind, c.payload) || valid_from === undefined ? c : { ...c, payload: rest }) }
+    if (base && audience === 'org' && (await ctx.tx.rows(`SELECT content FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND base_revision=$2 AND status='submitted' AND audience='org' AND submitter_id<>$3`, [i.asset_id, base, ctx.user.id])).some((s) => asOfNow(s['content']) === asOfNow(content)))
+      return { status: 'already_waiting', kind, ref: formatRef(i.asset_id!, base), ...inShort(kind, content), notice: '同事已经交来同样的改法，等负责人确认。不用再交一份。', next: '不用再问，也不用打开网页。告诉本人，同样的改法已经在等负责人确认。' }
     // Said once: whoever was told of this very thing with the preview that this one replaces has looked and decided. If that one could not tell, say because it named the work otherwise, it is said now.
     const there = base ? null : await thereAlready(ctx, kind, versionDigest(kind, content), content, audience), told = there ? [there.ref, there.base_revision, ...(['same', 'not_now', 'for_some'] as const).filter((k) => there[k])].join(' ') : undefined
     // An answer that is added since makes one of it that others are sent to, so then it is said again.

@@ -9,11 +9,12 @@ export const TITLE = `(SELECT v.title FROM asset_access($1,$2,$3) x JOIN asset_v
 export const CAP_TITLE = `(SELECT v.title FROM capability_versions v JOIN visible_targets($1,$2,$3) t ON t.node_type='capability' AND t.node_id=v.capability_id AND t.revision=v.revision WHERE v.org_id=app_org() AND v.capability_id=c.capability_id ORDER BY v.revision DESC LIMIT 1)`
 /**
  * What nobody looks after any more, or with `by` what this member looks after now. `title` is null for what the caller may not see, or may not
- * know to be that member's: it is counted for them and never named.
+ * know to be that member's: it is counted for them and never named. A whole table or long text has nothing to approve, and every member puts it right, so it lacks nobody.
  */
 export const unkept = async (c: Ctx, by: string | null = null): Promise<Unkept[]> => await c.tx.rows(
   `WITH who AS (SELECT user_id FROM memberships WHERE org_id=app_org() AND CASE WHEN $4::text IS NULL THEN status<>'active' OR NOT permissions && '{maintainer,owner}' ELSE user_id=$4 END)
    SELECT 'asset' AS type, s.asset_id AS id, 'maintainer' AS why, CASE WHEN $4::text IS NULL OR $4=$1 OR ${KEEPER_SHOWN} THEN ${TITLE} END AS title FROM assets s WHERE s.org_id=app_org() AND s.maintainer_id IN (SELECT user_id FROM who)
+     AND ($4::text IS NOT NULL OR NOT EXISTS (SELECT 1 FROM asset_texts t WHERE t.org_id=s.org_id AND t.asset_id=s.asset_id))
    UNION ALL SELECT 'capability', c.capability_id, 'maintainer', ${CAP_TITLE}
      FROM capabilities c WHERE c.org_id=app_org() AND c.maintainer_id IN (SELECT user_id FROM who)
    UNION ALL SELECT 'asset', s.asset_id, 'custodian', ${TITLE} FROM (SELECT DISTINCT ON (v.asset_id) v.asset_id, d.details->>'custodian' AS custodian FROM asset_versions v JOIN asset_details d USING (org_id,asset_id,revision)

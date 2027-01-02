@@ -26,6 +26,8 @@ export const noteYes = async (ctx: Ctx, what: Settled, ref: string, stopped: str
 /** Why this one is decided on a page, whoever looks at it and whatever was agreed to. Its sender marked it as a contract or a promise, which goes for every later version of it as well; or who may use it, and for what, would change. */
 export type OnPage = 'marked' | 'other_terms' | 'exports'
 export const marked = async (ctx: Ctx, asset: string): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND approval_first AND status='accepted' LIMIT 1`, [asset])
+/** Whether colleagues who look up a version are shown a correction of it that nobody has confirmed yet. Never of a contract or a promise, nor where the owners want everything approved first. */
+export const seenEarly = async (ctx: Ctx, asset: string): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 FROM orgs o WHERE o.id=app_org() AND o.use_first AND NOT EXISTS (SELECT 1 FROM submissions WHERE org_id=o.id AND asset_id=$1 AND approval_first AND status='accepted')`, [asset])
 /** `next`: a version, a proposal or what somebody is about to keep. `was`: what it takes the place of. Null: a yes in the conversation is enough. */
 export async function onlyOnPage(ctx: Ctx, next: { asset_id: string; license_id: string; export_allowed: boolean; approval_first?: boolean | null; scope?: string; audience?: string }, was?: Row | null): Promise<OnPage | null> {
   if (next.approval_first || await marked(ctx, next.asset_id)) return 'marked'

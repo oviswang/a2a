@@ -6,7 +6,7 @@ import { formatRef, newId, parseRef } from '#core/util.ts'
 import { restsOn, type Kind } from '#contracts/kinds.ts'
 import { isKeeper, maintains, type Node } from '../access.ts'
 import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
-import { activeLicense, holdMembers } from './common.ts'
+import { activeLicense, holdMembers, refuseDocument } from './common.ts'
 import { openConflictIssues } from './conflicts.ts'
 import { contradicting } from './facts.ts'
 import { passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
@@ -23,7 +23,8 @@ export async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conf
   await lockGraph(ctx)                                       // before the other locks, as in link_assets
   await ctx.tx.lock(`asset:${ctx.org.id}:${id}`)
   if (kind === 'knowledge') await ctx.tx.lock(`knowledge:${ctx.org.id}`)      // two contradicting facts must not miss each other
-  const last = (await ctx.tx.one(`SELECT max(revision) AS revision, max(revision) FILTER (WHERE status IN ('verified','retired')) AS approved FROM asset_versions WHERE org_id=$1 AND asset_id=$2`, [ctx.org.id, id]))!
+  const last = (await ctx.tx.one(`SELECT max(revision) AS revision, max(revision) FILTER (WHERE status IN ('verified','retired')) AS approved, EXISTS (SELECT 1 FROM asset_texts t WHERE t.org_id=$1 AND t.asset_id=$2) AS whole FROM asset_versions WHERE org_id=$1 AND asset_id=$2`, [ctx.org.id, id]))!
+  if (last['whole']) refuseDocument(ctx, { details: { document: true } })      // handed in while the service before this one ran, which knows nothing of them
   if (!last['revision'] !== (s['base_revision'] === 0) || (last['approved'] ?? 0) > s['base_revision']) return fail('BASELINE_CONFLICT', MOVED_ON)
   // Opening a restricted revision to everyone needs somebody who may decide that now, not only when it was proposed.
   if (s['audience'] !== 'restricted' && s['base_revision'] > 0 && !await maintains(ctx, 'asset', id) && s['audience'] !== (await ctx.tx.one('SELECT scope FROM asset_versions WHERE org_id=$1 AND asset_id=$2 AND revision=$3', [ctx.org.id, id, s['base_revision']]))?.['scope'] && await passOn(ctx, s['submitter_id'], id, s['base_revision'], [])) return fail('FORBIDDEN', '提交人已无权扩大原版本的可见范围，请由这项资产的维护人处理。')

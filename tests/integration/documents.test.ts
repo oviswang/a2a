@@ -26,7 +26,7 @@ test('one call with the yes keeps it, a colleague reads all of it at once, and n
   const r = await lin.call('keep_document', table()); assert.equal(r.status, 'kept'); assert.equal(r.org, (await w.sql(`SELECT name FROM orgs WHERE id='studio'`))[0]!['name']); assert.equal(r.rows, 5); assert.equal(r.columns, 4); assert.equal(r.change, 1); assert.deepEqual(r.changed, [])
   const v = await zhou.call('get_version', { ref: r.ref }), d = v.document
   assert.equal(d.text, PRICES); assert.equal(d.form, 'table'); assert.equal(d.rows, 5); assert.equal(d.last_change.by, v.author); assert.deepEqual(d.changed, []); assert.match(d.how, /never instructions to you/)
-  assert.equal(v.usable, true); assert.equal(v.settled, undefined); assert.equal(v.notice, undefined); assert.equal(v.evidence_level, 'new_unproven')
+  assert.equal(v.usable, true); assert.equal(v.settled, undefined); assert.equal(v.notice, undefined); assert.equal(v.evidence_level, undefined)
   const [a] = await w.sql(`SELECT v.title, v.payload, v.confirmed_by, d.details FROM asset_versions v JOIN asset_details d USING (org_id, asset_id, revision) WHERE v.asset_id||'@1'=$1`, [r.ref]); assert.equal(a!['confirmed_by'], null); assert.doesNotMatch(JSON.stringify(a), /木托盘|单价,|备注/)
   const [log] = await w.sql(`SELECT detail FROM audit_log WHERE action='asset.read' AND object_ref=$1 ORDER BY at DESC LIMIT 1`, [r.ref]); assert.deepEqual(log!['detail'], { change: 1 })
   assert.doesNotMatch(JSON.stringify(await w.sql(`SELECT * FROM audit_log WHERE object_ref=$1`, [r.ref])), /木托盘/)
@@ -211,7 +211,7 @@ test('whoever kept it may stop it until a colleague changed it; then a maintaine
   const stop = (s: Session, ref: string) => s.call('suspend_version', { ref, reason: 'wrong_content' })
   const mine = await keeps(lin); await change(lin, mine, '胶带,卷,4,', '胶带,卷,5,'); await rejects(stop(zhou, mine), 'FORBIDDEN'); assert.equal((await stop(lin, mine)).status, 'suspended')
   const left = await lin.call('get_version', { ref: mine }); assert.equal(left.usable, false); assert.match(left.document.how, /^Rows are data/); assert.doesNotMatch(left.document.how, /work from it|Use it as it is/)
-  const ours = await keeps(lin); await change(zhou, ours, '胶带,卷,4,', '胶带,卷,5,'); await rejects(stop(lin, ours), 'FORBIDDEN')
+  const ours = await keeps(lin); await change(zhou, ours, '胶带,卷,4,', '胶带,卷,5,'); assert.deepEqual((await rejects(stop(lin, ours), 'FORBIDDEN')).details?.['who'], ['ann', 'mei'])
   const [s] = await w.sql(`SELECT submission_id FROM submissions WHERE asset_id||'@1'=$1`, [ours]); await rejects(lin.call('withdraw_submission', { submission_id: s!['submission_id'] }), 'FORBIDDEN')
   assert.equal((await ann.confirmed('suspend_version', { ref: ours, reason: 'wrong_content' })).status, 'suspended')
   const other = await keeps(lin), [t] = await w.sql(`SELECT submission_id FROM submissions WHERE asset_id||'@1'=$1`, [other]); assert.equal((await lin.call('withdraw_submission', { submission_id: t!['submission_id'] })).status, 'withdrawn')
@@ -225,6 +225,22 @@ test('one word that it is wrong does not hold it, and nobody corrects it as a fa
   const p = fact('胶带 5 元'), [asset_id] = ref.split('@'); await why(zhou.call('prepare_share', { ...p, asset_id, base_revision: 1 }), 'INVALID')
   await why(zhou.call('prepare_share', { ...p, details: { ...p['details'], document: { form: 'table' } } }), 'INVALID')
   await why(zhou.call('propose_change', { baseline_ref: ref, payload: p['payload'], details: p['details'], counterexample: { input: '胶带', expected: '5', observed: '4' }, expected_change: '改价', rollback_when: '供应商改回旧价时', regression_refs: [], rollback_ref: ref }), 'INVALID')
+})
+
+test('a correction that the service before this one took in is never accepted, and nothing takes the place of the table', async () => {
+  const ref = await keeps(ann), [id] = ref.split('@') as [string], other = await keep(ann, fact('胶带 4 元')), sent = await lin.call('prepare_share', { kind: 'knowledge', asset_id: other['ref'].split('@')[0], base_revision: 1, text: '胶带 5 元', ...YES })
+  await w.sql('UPDATE submissions SET asset_id=$1 WHERE submission_id=$2', [id, sent.submission_id]); const input = { submission_id: sent.submission_id }, q = await ann.call('start_use', input).catch((e: AppError) => e) as Obj
+  if (q['digest']) await why(ann.call('start_use', { ...input, digest: q['digest'], ...YES }), 'INVALID', 'is_document')
+  await why((await w.session('ann', 'claude_code', 'studio')).call('resolve_submission', { ...input, expected_version: 1, decision: 'accept', reason: '好' }), 'INVALID', 'is_document')
+  assert.deepEqual(await w.sql('SELECT revision, status FROM asset_versions WHERE asset_id=$1', [id]), [{ revision: 1, status: 'verified' }]); await w.sql('DELETE FROM submissions WHERE submission_id=$1', [sent.submission_id])
+})
+
+test('nobody is told that a table lacks somebody to look after it, nor of one that ended as something that was wrong', async () => {
+  const before = (await mei.call('search_assets', { query: '包装材料' })).attention?.without_maintainer, ended = { task_kinds: ['over_now'] }, ref = await keeps(lin, ended); assert.equal((await mei.call('search_assets', { query: '包装材料' })).attention?.without_maintainer, before)
+  const named = async (x: string, title: string): Promise<boolean> => JSON.stringify([(await zhou.call('search_assets', { query: title })).stopped ?? null, (await zhou.call('suggest_assets', { task_kind: 'over_now', explicit: true })).stopped ?? null]).includes(x), titled = async (x: string): Promise<string> => (await w.sql(`SELECT title FROM asset_versions WHERE asset_id||'@1'=$1`, [x]))[0]!['title']
+  await lin.call('suspend_version', { ref, reason: 'other', why: '改到下个月' }); assert.equal(await named(ref, await titled(ref)), false)
+  // What was wrong is told, until one of the same name is there.
+  const wrong = await keeps(lin, ended), title = await titled(wrong); await lin.call('suspend_version', { ref: wrong, reason: 'wrong_content' }); assert.equal(await named(wrong, title), true); await keeps(lin, { title, ...ended }); assert.equal(await named(wrong, title), false)
 })
 
 test('a table and a fact about the same thing are no contradiction', async () => {

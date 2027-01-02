@@ -73,7 +73,7 @@ test('asked once more: somebody changed it since the person looked, and theirs i
 })
 test('what somebody else looks after is handed in at once, and whoever reads the one in use sees it waiting, without a name', async () => {
   await fresh(); const { ref } = await limited(), before = await kim.call('get_version', { ref }); assert.equal(before.waiting_change, undefined)
-  const r = await lin.call('prepare_share', { ...on(ref), kind: 'knowledge', text: '加急费 85 元', person_said_yes: true, stops_base: { why: '财务改了' } }); assert.equal(r.status, 'submitted'); assert.match(r.next, /^不用再问。同事查到原来那一条时，也会看到这条改法，标着还没确认。/)
+  const r = await lin.call('prepare_share', { ...on(ref), kind: 'knowledge', text: '加急费 85 元', person_said_yes: true, stops_base: { why: '财务改了' } }); assert.equal(r.status, 'submitted'); assert.match(r.next, /^不用再问。写给同事的理由在 why 里，也告诉他。同事查到原来那一条时，也会看到这条改法，标着还没确认。/)
   const v = await kim.call('get_version', { ref }); assert.equal(v.details.statement, '加急费 50 元'); assert.equal(v.usable, true); assert.equal(v.waiting_change.text, '加急费 85 元'); assert.match(v.waiting_change.how, /^A colleague handed this in on \d{1,2} [A-Z][a-z]+; whoever looks after it has not confirmed it\./); assert.ok(!JSON.stringify(v.waiting_change).includes('lin'))
   assert.match((await lin.call('get_version', { ref })).waiting_change.how, /^This person handed this in/)
   const seen = await ann.call('get_submission', { submission_id: r.submission_id }); assert.ok(!JSON.stringify(seen).includes('seen_waiting'))

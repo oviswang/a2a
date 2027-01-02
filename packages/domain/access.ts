@@ -58,7 +58,7 @@ export const KEEPER_SHOWN = `(EXISTS (SELECT 1 FROM asset_versions o WHERE o.org
 export const maintainerOf = async (ctx: Ctx, assetId: string): Promise<string | null> => (await ctx.tx.one(`SELECT m.alias FROM assets s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.maintainer_id AND m.status='active' WHERE s.org_id=app_org() AND s.asset_id=$4 AND ${KEEPER_SHOWN}`, [...accessParams(ctx), assetId]))?.['alias'] ?? null
 
 /** SQL on asset_versions `v` and its asset_details `d`: somebody else has changed this table or long text since it was kept, so it is not its author's alone to end. */
-export const OTHERS_CHANGED = `(d.details ? 'document' AND EXISTS (SELECT 1 FROM asset_text_changes h WHERE h.org_id=v.org_id AND h.asset_id=v.asset_id AND h.by_id<>v.author_id))`
+const OTHERS_CHANGED = `(d.details ? 'document' AND EXISTS (SELECT 1 FROM asset_text_changes h WHERE h.org_id=v.org_id AND h.asset_id=v.asset_id AND h.by_id<>v.author_id))`
 /** Loads one version the caller may see, or throws NOT_FOUND whether it is missing or hidden. */
 export async function assetVersion(ctx: Ctx, id: string, revision: number, need: 'can_see' | 'can_read' | 'can_download' | 'can_review' | 'usable' = 'can_read'): Promise<Row & { access: AssetAccess }> {
   const r = await ctx.tx.one(
