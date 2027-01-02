@@ -24,7 +24,7 @@ People get better with their agents every day, but what they learn stays in thei
 
 <img src="docs/media/loop-en.jpg" width="100%" alt="Four steps in a loop. Keep the method: tell your agent to keep it, see exactly what will be sent, and agree first. Use it right away: colleagues’ agents find it while they work, and nobody waits for an approval. Proven by use: when two colleagues say it worked, it is proven; when one says it is wrong, it is held. Make it better: a colleague proposes a change, a maintainer agrees, and the next person has it.">
 
-An example, with made-up people. Lin has a good way to write a product page for Japan and keeps it for the organization: only the method, no sales figures and nothing from the chat. When Zhou launches a new product in Japan, Zhou's own agent finds the method at once, marked as new, and writes a first draft with it. Chen tries it on another product, and it works there too: now that two colleagues have said so, the method is proven. This product has a battery, so the page needs a line about shipping. Zhou proposes that change, and a maintainer reads and approves it.
+An example, with made-up people. Lin has a good way to write a product page for Japan and keeps it for the organization: only the method, no sales figures and nothing from the chat. When Zhou launches a new product in Japan, Zhou's own agent finds the method at once and writes a first draft with it. Chen tries it on another product, and it works there too: now that two colleagues have said so, the method is proven. This product has a battery, so the page needs a line about shipping. Zhou proposes that change, and a maintainer reads and approves it.
 
 ## Connect your agent
 
@@ -68,7 +68,7 @@ Our example is a made-up online shop that sells camping lamps abroad. It works j
 
 These assets refer to each other by exact version. When a fact changes, the methods that depend on it are marked for another look.
 
-Where the operator has switched it on, colleagues also share whole tables and long texts, such as a price list or a handbook. Everybody works from the same one, changes single rows by telling their own agent, and sees who changed what. A change can be taken back, and an owner can erase all of it for good.
+Where the operator has switched it on, colleagues also share whole tables and long texts, such as a price list or a handbook. Everybody works from the same one, changes single rows by telling their own agent, and sees who changed what. Where an owner wants approval first, only maintainers and owners change them. A change can be taken back, and an owner can erase all of it for good.
 
 ## What it stands on
 

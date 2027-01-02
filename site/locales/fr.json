@@ -274,7 +274,7 @@
       "name": "S’en servir aussitôt",
       "who": "Zhou, nouveau collègue · ChatGPT",
       "quote": "On lance un nouveau produit au Japon. Avons-nous une méthode pour écrire la fiche produit ?",
-      "body": "L’agent de Zhou trouve la méthode de Lin, marquée comme nouvelle, et s’en sert pour écrire un premier jet. Zhou n’a pas besoin de partir de zéro, ni d’attendre une approbation."
+      "body": "L’agent de Zhou trouve la méthode de Lin et s’en sert pour écrire un premier jet. Zhou n’a pas besoin de partir de zéro, ni d’attendre une approbation."
     },
     {
       "name": "Éprouvée par l’usage",

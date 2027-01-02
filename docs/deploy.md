@@ -61,7 +61,7 @@ bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，�
 **决定客户端看到哪些工具。** `TOOL_LIST` 没有默认值，不填服务就不启动。它只管没有 A2A Companion 的客户端，也只改变列出什么，不改变能调用什么，权限不变：
 
 - `full`：列出全部工具，和以前一样。
-- `short`：只列 15 个日常工具，其余由 3 个查找和运行工具带路。每条消息要带的文字少很多。`render.yaml` 里现在是这个值：真实模型做同样 30 道虚构任务，两种列法都全部选对，见 `reports/v9.2.2/model-probe.json` 里的 `e-new` 和 `f-newfull`。没有真人试过。
+- `short`：只列十几个日常工具，其余由 3 个查找和运行工具带路。每条消息要带的文字少很多。`render.yaml` 里现在是这个值：真实模型做同样 30 道虚构任务，两种列法都全部选对，见 `reports/v9.2.2/model-probe.json` 里的 `e-new` 和 `f-newfull`。没有真人试过。
 
 要改回去，把它改成 `full` 并重新部署。改了以后，客户端重新连接或新开对话才会换成新的列表。只改这一项、不换服务版本时，旧列表里的工具照样能用；换成新版服务时，打开着的对话要重新开始，见第五节。服务已经在运行、又不是由 Blueprint 更新时，先在 Render 的 Environment 里加上这一项再部署，否则新版本不启动，旧的部署继续运行。
 
@@ -82,12 +82,29 @@ bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，�
 
 **决定能不能共用整张表和长文。** `KEEP_DOCUMENTS` 填 `on` 或 `off`。不填就是 `off`，填别的值服务不启动。`render.yaml` 里现在是 `off`，由运营者决定何时打开。
 
-- `on`：成员可以把整张表或长文留给同事，每位同事都能改其中的行，改动写着是谁改的，90 天内可以退回。
+- `on`：成员可以把整张表或长文留给同事，每位同事都能改其中的行，改动写着是谁改的，90 天内可以退回。所有者选了“先批准、后使用”的组织，只有维护人和所有者能留下和修改。
 - `off`：不能再留下或修改，智能体也不会听说有这项功能。已经留下的照常可以读、下载、停用，也会随组织导出；所有者仍然可以在它的网页上彻底删掉内容。什么都不会因此删除。
 
 打开的顺序：先执行迁移 `061_documents`，再部署这一版，开关保持 `off`；确认 `/readyz` 正常以后，把 Render 的 Environment 里和 `render.yaml` 里的都改成 `on`，重新部署。写在文件里要带引号。
 
 要退回：先把两处都改回 `off` 并重新部署，这通常就够了。确实要退代码时，部署上一版就行，不用退结构：上一版不认识这两张表，只列出名字和用途，读不到里面的内容，换回新版以后都还在。只要留过一份，包括已经删掉内容的，`061` 就不能连结构一起退，会直接报错。
+
+上一版把它们当成普通的一条知识。退回期间请告诉同事：编号以 `doc_` 开头的，不要更正，也不要说“不对”。否则会多出一个新版本盖住整张表，或者把它暂停。换回新版以后，用 `psql "$MIGRATE_DATABASE_URL"` 执行下面整段。它只列出，不改动，一行都没有就不用管：
+
+```sql
+-- shared tables and long texts that the earlier release corrected or held
+BEGIN;
+ALTER TABLE asset_versions NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE asset_texts NO FORCE ROW LEVEL SECURITY;
+SELECT v.org_id, v.asset_id||'@'||v.revision AS ref, v.held_at FROM asset_versions v JOIN asset_texts t USING (org_id, asset_id)
+WHERE v.status='verified' AND (v.revision>1 OR v.held_at IS NOT NULL) ORDER BY 1, 2;
+ROLLBACK;
+```
+
+- `ref` 以 `@2` 或更大的数结尾：请维护人对自己的智能体说，停用这个版本，用回 `@1`（`suspend_version`，`go_back_to` 填 `@1`）。整张表就回来了，改动记录也在。
+- `held_at` 有时间：请维护人处理那条“不对”，然后恢复使用（`resume_held_version`）。
+
+退回期间不要删除账号，等换回新版再做，或者在**新版**的代码目录运行 `delete-account`：旧版的命令不认识改动记录，会留下这个人的编号。
 
 **决定是否接受大家给 A2A.FUN 团队的反馈。** 成员可以让自己的智能体写一份给 A2A.FUN 团队的反馈，本人在网页上看过全文并确认才送出。每周怎样处理，见 [feedback-week.md](feedback-week.md)。两项设置：
 
@@ -180,6 +197,8 @@ bash scripts/check-limits.sh
 迁移 `060_chat_rules`：连接表（`connections`）加一列 `chat_rules_at`，可以为空；加一张表 `chat_decisions`，记下哪些决定是智能体按本人在对话里的同意办的。不改动已有内容。
 
 迁移 `061_documents`：加两张表，`asset_texts`（整张表和长文现在的样子）和 `asset_text_changes`（每次改动：谁、什么时候、几处、哪几行）；定时清理多一步，改动满 90 天以后忘掉其中的文字。不改动已有内容。还有留下的表或长文时不能退回，会直接报错。
+
+日常工具的列表短了：`get_capability`、`check_workflow` 和 `record_checkpoint` 不再列出，智能体用到时通过 `find_tools` 找到，用法不变。`KEEP_DOCUMENTS` 打开时多列一个 `keep_document`。
 
 - 以前分三次同意（留下普通方法；答复问题和退回提案；同事之间的请求），现在只同意一次，四样一起：加上事实、价格、规定，以及两条矛盾时选哪一条。关闭也是一起关闭。
 - 以前同意过的不会自动变多。当时的页面写明价格和公司规定仍要在网页上确认，所以这一列留空，等本人重新同意。“我的连接”会写明以前同意了哪几样。

@@ -119,7 +119,7 @@ the person's own pages (/do) ───────────── browser ses
     The Companion's rule and its skill for finding are written from the service's by `scripts/companion-texts.ts`; a test compares them.
 16. **Which tools a client is shown depends on the kind of client, never on a role or an organization** (`apps/service/tools.ts`),
     because clients keep the list. A Companion, known by its registered name or by `session` mode, gets every operation. All
-    others get 13 everyday ones without output schemas, and `find_tools`, `run_read_tool` and `run_change_tool` for the rest:
+    others get the everyday ones (`EVERYDAY`) without output schemas, and `find_tools`, `run_read_tool` and `run_change_tool` for the rest:
     many clients send the whole list to the model with every message. With `TOOL_LIST=full` the operator shows them every operation
     instead: the way back should agents choose worse from the short list. It changes what is listed, never what may be called. The helpers use the same pipeline, but without the session
     handle, so nothing sensitive runs through them; `discover_candidates` and the choice of an organization do not either. Every
