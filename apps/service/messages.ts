@@ -53,6 +53,7 @@ export const MESSAGES: Record<string, string> = {
   '已经改好。请说出改了什么、从什么改成什么。': 'It is changed. Say what changed, from what to what.', '要退回这一次，用 undo，编号是 {n}。': 'To take this back, use undo with {n}.',
   '第一列同名的行原来就有，写在 same_name 里。要改的其实是那一行，就先退回这一次，再把那一行写进 old。': 'A row with the same first cell was there before; same_name has it. If that was the row to change, take this back first and then put that row into old.',
   '第一列同名的另一行写在 same_name 里，现在两行都在。如果只该有一行，请问本人以哪一行为准。': 'Another row with the same first cell is in same_name, and both stand there now. If there should be only one, ask the person which of them holds.',
+  '删掉的这一行原来有一模一样的两行，另一行同事已经删掉了，现在一行也不剩。请告诉本人。只想去掉重复的，就退回这一次。': 'The row that was removed here stood there twice, and a colleague had removed the other one already, so now there is none. Tell the person. If they only wanted the double one gone, take this back.',
   '有一条和本人上一次的改动完全一样，当作重发，没有再做一遍。真的要再做一次，就把那一条写两遍再发。': 'One edit is exactly what this person changed last. It was taken for a repeat and not done again. If it is really meant once more, write that edit twice and send it.',
   '这次改动已经退回过了，什么都没有改。': 'This change was taken back already. Nothing was changed.',
   '现在已经是这样，什么都没有改。': 'It stands like this already. Nothing was changed.',

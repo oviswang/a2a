@@ -224,6 +224,18 @@ test('the same change sent again after a lost answer does nothing twice, though 
   const row = { ref, edits: [{ old: '', new: '木板,1' }], ...YES }; assert.equal((await kim.call('keep_document', row)).status, 'changed'); assert.equal((await kim.call('keep_document', row)).status, 'unchanged'); assert.equal((await rowsOf(ref)).length, 4)
 })
 
+test('what somebody did days ago and orders again is done, also after a colleague set it back', async () => {
+  const ref = await keeps(lin, { text: '品名,状态\n胶带,有货\n纸箱,有货\n', rows: 2 }); await change(kim, ref, '胶带,有货', '胶带,缺货'); await change(zhou, ref, '胶带,缺货', '胶带,有货')
+  assert.match((await change(kim, ref, '胶带,有货', '胶带,缺货'))['next'], /当作重发/, 'a moment later it may be a repeat'); w.advance(3 * 24 * 60); await fresh()
+  const r = await change(kim, ref, '胶带,有货', '胶带,缺货'); assert.deepEqual([r['status'], (await read(kim, ref))['text']], ['changed', '品名,状态\n胶带,缺货\n纸箱,有货\n'])
+})
+test('a list that moves on by one day stays in order, and a remark that a colleague wrote meanwhile moves along', async () => {
+  const ref = await keeps(lin, { text: '日期,人,备注\n周一,小明,\n周二,小明,\n周三,小明,\n', rows: 3 }); await change(mei, ref, '周二,小明,', '周二,小明,带钥匙')
+  const r = await kim.call('keep_document', { ref, edits: [['周一', '周二'], ['周二', '周三'], ['周三', '周四']].map(([a, b]) => ({ old: `${a},小明,`, new: `${b},小明,` })), ...YES }); assert.ok(!('same_name' in r), JSON.stringify(r)); assert.equal((await read(kim, ref))['text'], '日期,人,备注\n周二,小明,\n周三,小明,带钥匙\n周四,小明,\n')
+})
+test('two who take the double row away at the same moment leave none, and the second one hears it', async () => {
+  const ref = await keeps(lin, { text: '品名,价\n纸箱,6\n胶带,4\n胶带,4\n', rows: 3 }), both = await Promise.all([change(kim, ref, '胶带,4', ''), change(mei, ref, '胶带,4', '')]); assert.deepEqual(both.map((r) => r['removed']), [1, 1]); assert.equal(both.filter((r) => /现在一行也不剩/.test(r['next'])).length, 1)
+})
 test('a row that reads like one that was read long ago is changed as it stands, and the answer names the one that read so then', async () => {
   const ref = await keeps(lin, { text: SIZES, rows: 3 }); await change(kim, ref, '纸箱,大号,6', '纸箱,大号,7'); await change(zhou, ref, '', '纸箱,大号,6')
   const r = await change(mei, ref, '纸箱,大号,6', '纸箱,大号,8'); assert.deepEqual(r['same_name'], ['纸箱,大号,7']); assert.equal((await read(kim, ref))['text'], '品名,规格,单价\n纸箱,大号,7\n胶带,宽,4\n杯子,大,5\n纸箱,大号,8\n')

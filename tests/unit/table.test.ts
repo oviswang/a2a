@@ -66,10 +66,25 @@ test('which row an edit means: the one that reads so now, else the one that ever
   assert.equal(no(edit(one, [{ change: 2, rows: [{ id: big, was: ['纸箱', '大号', '7'], now: null, at: 0 }] }], '纸箱,大号,7', '纸箱,大号,8')).refused, 'row_not_there')
 })
 
+test('the edits of one call were read before it, so what one of them wrote is never taken for the row of another', () => {
+  const t = T(['日期', '人', '备注'], ['周一', '小明', ''], ['周二', '小明', ''], ['周三', '小明', '']), on: [string, string][] = [['周一,小明,', '周二,小明,'], ['周二,小明,', '周三,小明,'], ['周三,小明,', '周四,小明,']]
+  const r = good(go(t, ...on)); assert.deepEqual([r.rows.map((x) => x[0]), r.others], [['周二', '周三', '周四'], []], 'the order stays, and no other row is named')
+  const past = (e: [string, string]): [Table, Past[]] => { const x = good(go(t, e)); return [x, [{ change: 2, rows: x.done }]] }, by = ([x, log]: [Table, Past[]], ...e: [string, string][]) => applyRows(x, e.map(([old, now]) => ({ old, new: now })), 3, log)
+  assert.deepEqual(good(by(past(['周二,小明,', '周二,小明,带钥匙']), ...on)).rows, [['周二', '小明', ''], ['周三', '小明', '带钥匙'], ['周四', '小明', '']], 'the remark of a colleague moves along')
+  assert.equal((by(past(['周二,小明,', '休息,小明,']), ...on) as Refused).refused, 'cell_changed', 'a colleague gave that row another name'); assert.deepEqual(good(by(past(['周二,小明,', '']), ...on)).rows.map((x) => x[0]), ['周二', '周四'], 'what a colleague took away stays away')
+  assert.deepEqual(good(go(t, ['周一,小明,', '周日,小明,'], ['周日,小明,', '周日,小红,'])).rows[0], ['周日', '小红', ''], 'where nothing else reads so, it is the one just written')
+})
+test('whoever takes the last of two equal rows away hears that a colleague took the other one', () => {
+  const t = T(['品名', '价'], ['纸箱', '6'], ['胶带', '4'], ['胶带', '4']), one = good(go(t, ['胶带,4', ''])), less = (x: Table, past: Past[], change = 3) => good(applyRows(x, [{ old: '胶带,4', new: '' }], change, past)), log = (more: Partial<Past>): Past[] => [{ change: 2, rows: one.done, ...more }]
+  const r = less(one, log({})); assert.deepEqual([one.none, r.none, r.rows.length], [false, true, 1]); assert.equal(good(go(t, ['胶带,4', ''], ['胶带,4', ''])).none, false)
+  assert.equal(less(one, log({ mine: true, old: true })).none, false, 'their own doing')
+  const past = [...log({}), { change: 3, rows: r.done }], back = good(applyRows(r, [{ old: '', new: '胶带,4' }], 4, past)); assert.equal(back.done.length, 1); assert.equal(less(back, [...past, { change: 4, rows: back.done }], 5).none, false, 'written anew since')
+})
 test('the last change sent again does nothing, and written twice in one call it is meant', () => {
   const t = T(['品名', '数'], ['纸箱', '5'], ['纸箱', '5']), first = good(go(t, ['纸箱,5', '纸箱,6'])), mine: Past[] = [{ change: 2, rows: first.done, mine: true }], again = (edits: Edit[], past = mine) => good(applyRows(first, edits, 3, past)), e = { old: '纸箱,5', new: '纸箱,6' }
   const r = again([e]); assert.deepEqual([r.done, r.again, r.rows], [[], true, first.rows]); assert.deepEqual(again([e, e]).rows, [['纸箱', '6'], ['纸箱', '6']])
   assert.deepEqual(again([e], [{ ...mine[0]!, mine: false }]).rows, [['纸箱', '6'], ['纸箱', '6']], 'of a colleague it is a change of its own')
+  assert.deepEqual(again([e], [{ ...mine[0]!, old: true }]).rows, [['纸箱', '6'], ['纸箱', '6']], 'and days later it is an order like any other')
   assert.deepEqual(good(go(t, ['纸箱,5', '纸箱,6'], ['纸箱,5', '纸箱,7'])).rows, [['纸箱', '6'], ['纸箱', '7']])
 })
 

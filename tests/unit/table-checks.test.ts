@@ -88,7 +88,7 @@ test('sizes, prices and codes beside goods that have a password in their name ar
 })
 test('a formula is refused, and a list that only begins with its sign, or has a remark in brackets, is none', () => {
   const found = (cell: string) => checkTable({ head: ['品名', '备注'], rows: [['a', cell]] }, '').map((f) => [f.rule, f.row, f.column])
-  for (const x of ['=SUM(A2:A5)', '\t=HYPERLINK("x")', '=1+WEBSERVICE(A1)', '=LOG10(A1)', '-cmd|x!A0', "=cmd|' /C calc'!A0", "@SUM(1+9)*cmd|' /C calc'!A0", '=MSEXCEL|a!B1', '+SUM(A1:A5)', '-HYPERLINK("x","y")', '@IMPORTXML(A1,"//a")', '+CONCAT("a",A1)']) assert.deepEqual(found(x), [['formula', 1, 2]], x)
-  for (const x of ['=12', '+65 6123 4567', '-5', '@小满', '- 大号 | 现货 | 新款!', '+赠品|满99!', '-红色|蓝色!', '-XL(加大)', '+USB(C)', '-PVC(A4)', '-LED(暖光)', '@LISA(店长)', '@HR(Tan)', '+PRO(升级版)', '-SALE(50%)', '=3cm(宽)', '= 80cm(W) x 60cm(H)', '+49 (0)30 123']) assert.deepEqual(found(x), [], x)
+  for (const x of ['=SUM(A2:A5)', '\t=HYPERLINK("x")', '=1+WEBSERVICE(A1)', '=LOG10(A1)', '-cmd|x!A0', "=cmd|' /C calc'!A0", "@SUM(1+9)*cmd|' /C calc'!A0", '=MSEXCEL|a!B1', '+SUM(A1:A5)', '-HYPERLINK("x","y")', '@IMPORTXML(A1,"//a")', '+CONCAT("a",A1)', '+hyperlink("http://x")', '-Sum(A1:A5)', '@concat("a",A1)']) assert.deepEqual(found(x), [['formula', 1, 2]], x)
+  for (const x of ['=12', '+65 6123 4567', '-5', '@小满', '- 大号 | 现货 | 新款!', '+赠品|满99!', '-红色|蓝色!', '-XL(加大)', '+USB(C)', '-PVC(A4)', '-LED(暖光)', '@LISA(店长)', '@HR(Tan)', '+PRO(升级版)', '-SALE(50%)', '=3cm(宽)', '= 80cm(W) x 60cm(H)', '+49 (0)30 123', '- spare image(s)']) assert.deepEqual(found(x), [], x)
   const long = `=${'a'.repeat(14_000)}`, at = performance.now(); found(long); found(`-${long}|`); assert.ok(performance.now() - at < 1000, `${performance.now() - at} ms`)
 })

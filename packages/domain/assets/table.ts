@@ -5,6 +5,7 @@
  * Which row is meant. Each row has a number of its own, for good: it stays through every change, goes with the row, comes back with it, and stands at each step of the record. Taking back goes by this number alone.
  * Whoever changes a row sends it as they read it. That means the row that reads so now; or else the one row that ever did; or, where the record shows none, the one row that ever had its name, as far back as the record goes.
  * Rows that are gone count as well, so where two are possible, nobody guesses: it is refused, with the nearest one. What stands twice elsewhere has no say in it.
+ * All edits of one call were read before it: one of them means a row that another of them wrote only if it can mean no other. So a list that moves on by one day stays in order.
  */
 import { tidy } from '#contracts/content-checks.mjs'
 import { parseCsv } from '../business/imports.ts'
@@ -17,8 +18,8 @@ export interface Text { body: string; marks: number[] }
 /** What a change did, as it is kept for taking it back. `id`: to which row. `read`: how it was read, where something else stood there by then. `at`: where a row stood that went. `head`: to the row of headings; `from` says where each of the new ones stood, -1 for one that came, and `gone` what stood in a column that went, row by row. */
 type RowDone = { id: number; was: string[] | null; now: string[] | null; read?: string[]; at?: number }
 export type Done = RowDone | { head: true; was: string[]; now: string[]; from: number[]; gone?: { id: number; cells: string[] }[] }
-/** One change of the record. `mine`: by the person who asks now. `undoes`: the one that it took back. */
-export interface Past { change: number; rows: Done[]; mine?: boolean; undoes?: number | null }
+/** One change of the record. `mine`: by the person who asks now. `old`: too long ago for the same words to be a repeat after a lost answer. `undoes`: the one that it took back. */
+export interface Past { change: number; rows: Done[]; mine?: boolean; old?: boolean; undoes?: number | null }
 /** The number of the nth row that one change brings. There are never as many as a thousand. */
 export const rowId = (change: number, n: number): number => change * 1000 + n
 export interface Passage { was: string; now: string }
@@ -81,15 +82,18 @@ function within(some: string[], all: string[]): number[] | undefined {
 }
 
 /**
- * `change`: the number that this one gets. `past`: the record, the oldest first. What this person did last and sends again word for word is a repeat after a lost answer and does nothing; written twice in one call it is meant.
+ * `change`: the number that this one gets. `past`: the record, the oldest first. What this person did last, a short time ago, and sends again word for word is a repeat after a lost answer and does nothing; written twice in one call it is meant.
  * `again`: such a repeat would have done something. `others`: rows of the same name that read like one of those changed here before it did, so that whoever read long ago may have meant them.
+ * `none`: a row that stood twice was taken away by two people, one after the other, so that now there is none.
  */
-export function applyRows(t: Table, edits: Edit[], change: number, past: Past[] = []): (Table & { done: Done[]; again: boolean; others: number[] }) | Refused {
-  const added: number[] = [], others = new Set<number>(), spent = new Set<Done>(), latest = past.findLast((p) => p.mine), last = latest?.undoes ? undefined : latest, mine = new Set(past.filter((p) => p.mine).map((p) => p.change)); let unique = namesRows(t.rows), again = false, came = 0
+export function applyRows(t: Table, edits: Edit[], change: number, past: Past[] = []): (Table & { done: Done[]; again: boolean; others: number[]; none: boolean }) | Refused {
+  const added: number[] = [], others = new Set<number>(), spent = new Set<Done>(), latest = past.findLast((p) => p.mine), last = latest?.undoes || latest?.old ? undefined : latest, mine = new Set(past.filter((p) => p.mine).map((p) => p.change)); let unique = namesRows(t.rows), again = false, none = false, came = 0
   let head = [...t.head], rows = t.rows.map((r) => [...r]), marks = [...t.marks], ids = [...t.ids]
   const done: Done[] = [], no = (refused: Rule, edit: number, more: Partial<Refused> = {}, near?: number): Refused => ({ refused, edit, expected: head.length, ...(near === undefined ? {} : { row: rows[near]!, mark: marks[near]!, id: ids[near]! }), ...more })
   const look = (): Step[] => steps([...past, { change, rows: done }], head); let known = look()
   const repeat = (fits: (d: RowDone) => boolean): RowDone | undefined => { const d = last?.rows.find((x): x is RowDone => !('head' in x) && !spent.has(x) && fits(x)); if (d) spent.add(d); return d }
+  /** The steps of rows that ever read so. What this call wrote counts only where there is nothing from before it. */
+  const ever = (so: (r: string[]) => boolean): Step[] => { const all = known.filter((s) => s.was && so(s.was) || s.now && so(s.now)), before = all.filter((s) => s.change !== change || s.was && so(s.was)); return before.length ? before : all }
   /** As it was read before a column came in the same call, it is the same row with that column empty. */
   const read = (s: string): string[] | undefined => { const r = rowOf(s, (n) => n === head.length); if (r || !added.length) return r; const less = rowOf(s, (n) => n === head.length - added.length); if (less) for (const i of added) less.splice(i, 0, ''); return less }
   for (const [k, e] of edits.entries()) {
@@ -113,9 +117,9 @@ export function applyRows(t: Table, edits: Edit[], change: number, past: Past[] 
       if (repeat((d) => !d.was && same(d.now!, now!))) { again = true; continue }
       const id = rowId(change, came++); rows.push(now!); marks.push(change); ids.push(id); note({ id, was: null, now: now! }); continue
     }
-    const once = known.filter((s) => s.was && same(s.was, was) || s.now && same(s.now, was)), so = rows.findIndex((r) => same(r, was))
+    const once = ever((r) => same(r, was)), so = rows.findIndex((r, n) => same(r, was) && marks[n] !== change)
     const rep = repeat((d) => !!d.was && same(d.read ?? d.was, was) && (now ? !!d.now && was.every((c, j) => (c === now[j] ? d.was![j] === d.now![j] : d.now![j] === now[j])) : !d.now))
-    const i = rep ? ids.indexOf(rep.id) : so >= 0 ? so : ids.indexOf(only(once.length ? once.map((s) => s.id) : was[0] ? [...ids.filter((_, n) => rows[n]![0] === was[0]), ...known.filter((s) => s.was?.[0] === was[0] || s.now?.[0] === was[0]).map((s) => s.id)] : []))
+    const i = rep ? ids.indexOf(rep.id) : so >= 0 ? so : ids.indexOf(only(once.length ? once.map((s) => s.id) : was[0] ? [...ids.filter((_, n) => rows[n]![0] === was[0] && marks[n] !== change), ...ever((r) => r[0] === was[0]).map((s) => s.id)] : []))
     if (i < 0) { if (rep && !now) { again ||= so >= 0; continue } if (now && rows.some((r) => same(r, now))) continue; return no('row_not_there', k, {}, nearest(rows, was)) }
     const at = rows[i]!, id = ids[i]!, own = (j: number): boolean => { for (const s of pastOf(id, j, known)) { if (!mine.has(s.change)) return false; if (s.was === was[j]) return true } return false }
     const moved = at.flatMap((c, j) => ((now ? was[j] !== now[j] && c !== was[j] && c !== now[j] : c !== was[j]) && !own(j) ? [j] : []))
@@ -125,9 +129,10 @@ export function applyRows(t: Table, edits: Edit[], change: number, past: Past[] 
     if (next && !next.some(Boolean)) return no('cells', k, {}, i)
     if (rep) { again = true; continue }
     if (so >= 0 && at[0]) for (const s of once) if (s.id !== id && s.id < rowId(marks[i]!, 0) && rows[ids.indexOf(s.id)]?.[0] === at[0]) others.add(s.id)
+    if (!next && so >= 0 && rows.every((r, n) => n === i || !same(r, at)) && once.some((s) => !s.now && !mine.has(s.change) && s.change > marks[i]! && s.change < change)) none = true
     note({ id, was: [...at], now: next, ...(same(at, was) ? {} : { read: was }), ...(next ? {} : { at: i }) }); if (next) { rows[i] = next; marks[i] = change } else for (const x of [rows, marks, ids]) x.splice(i, 1)
   }
-  return !rows.length || rows.some((r) => !r.some(Boolean)) ? { refused: 'empty' } : { head, rows, marks, ids, done, again, others: ids.filter((i) => others.has(i)) }
+  return !rows.length || rows.some((r) => !r.some(Boolean)) ? { refused: 'empty' } : { head, rows, marks, ids, done, again, others: ids.filter((i) => others.has(i)), none }
 }
 /** The one of them, if all are the same. */
 const only = (ids: number[]): number => (ids.length && ids.every((i) => i === ids[0]) ? ids[0]! : -1)

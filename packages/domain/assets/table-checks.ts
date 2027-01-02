@@ -81,9 +81,9 @@ const within = (said: string): boolean => { const line = said.normalize('NFKC').
 export const namesPassword = (title: string, about: string): boolean => [title, about, `${title} ${about}`].some(within)
 /**
  * What a spreadsheet program would work out, and could send somewhere, when a colleague opens the file. =12, +65 6123 and -5 are none. A list often begins with one of these signs, with a remark in brackets behind the name:
- * so after + - @ it has to be a function that fetches or adds up, or one with a text in quotation marks, and what is called with a | is a program, which ends with the name of a cell.
+ * so after + - @ it has to be a function that fetches or adds up, or one with a text in quotation marks, in whatever letters, but not image(s), and what is called with a | is a program, which ends with the name of a cell.
  */
-const FORMULA = /^\s*(?:=.*(?<![\w.])[A-Za-z][\w.]*\(|[+@-].*\b(?:SUM|IMAGE|HYPERLINK|WEBSERVICE|IMPORT(?:XML|DATA|HTML|FEED|RANGE))\(|[+@-][A-Z]{2,}\(\s*"|[=+@-][^|]*\|(?<=[A-Za-z]\w*\|).*![\w'"$])/s
+const FORMULA = /^\s*(?:=.*(?<![\w.])[A-Za-z][\w.]*\(|[+@-].*\b(?:SUM|IMAGE|HYPERLINK|WEBSERVICE|IMPORT(?:XML|DATA|HTML|FEED|RANGE))\((?!s\))|[+@-][A-Z]{2,}\(\s*"|[=+@-][^|]*\|(?<=[A-Za-z]\w*\|).*![\w'"$])/is
 /** The whole as it will be, and each cell. */
 export function checkTable(t: Pick<Table, 'head' | 'rows'>, body: string): Found[] {
   const out: Found[] = [], seen = new Map<string, string[]>(), add = (rule: string, row: number, column?: number): void => { if (!out.some((f) => f.rule === rule && f.row === row && f.column === column)) out.push({ rule, row, ...(column ? { column } : {}) }) }

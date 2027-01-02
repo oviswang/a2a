@@ -124,7 +124,7 @@ const sizeOf = (x: Whole): Obj => (isTable(x) ? { rows: x.rows.length, columns: 
 
 // ── A change, and taking one back ───────────────────────────────────────────────────────────────
 /** `before`: it was taken back already. `again` and `others`: as applyRows says. */
-interface Changed { v: Version; change: number; was: Whole; x: Whole; done: Done[] | Passage[]; say: [string, string][]; before: boolean; again: boolean; others: number[] }
+interface Changed { v: Version; change: number; was: Whole; x: Whole; done: Done[] | Passage[]; say: [string, string][]; before: boolean; again: boolean; others: number[]; /** Of a row that stood twice nothing is left, because a colleague took the other one away. */ none: boolean }
 /** Holds the version before the text: whoever stops it at this moment waits for this change or is waited for, and both know of each other. */
 async function applied(ctx: Ctx, i: Keep): Promise<Changed> {
   const v = await sayStopped(ctx, { type: 'asset', ...fixedRef(i.ref!) }, readable(ctx, i.ref!)), id = v['asset_id'] as string
@@ -139,16 +139,18 @@ async function applied(ctx: Ctx, i: Keep): Promise<Changed> {
   if ('refused' in r) return refusal(ctx, id, r, i, was)
   const x: Whole = 'rows' in r ? { head: r.head, rows: r.rows, marks: r.marks, ids: r.ids } : { body: r.body, marks: r.marks }
   check(ctx, x)
-  return { v, change, was, x, done: r.done, before, again: 'again' in r && !!r.again, others: 'others' in r && r.others || [], say: toSay(x, was, r.done, isTable(was) ? await byOthers(ctx, id, was, goneOf(r.done as Done[]).rows) : 0) }
+  return { v, change, was, x, done: r.done, before, again: 'again' in r && !!r.again, others: 'others' in r && r.others || [], none: 'none' in r && !!r.none, say: toSay(x, was, r.done, isTable(was) ? await byOthers(ctx, id, was, goneOf(r.done as Done[]).rows) : 0) }
 }
 interface Kept { change: number; by: string; at: Date; alias: string | null; undoes: number | null; rows: Done[] | Passage[] }
 /** What was changed from one number on, the oldest first, as far as it is not forgotten. */
 const kept = async (ctx: Ctx, id: string, from: number): Promise<Kept[]> => (await ctx.tx.rows(`SELECT c.change, c.by_id AS by, c.at, m.alias, c.undoes, c.rows FROM asset_text_changes c LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id
   WHERE c.org_id=app_org() AND c.asset_id=$1 AND c.change>=$2 AND c.at>$3 AND c.rows IS NOT NULL ORDER BY c.change`, [id, from, new Date(ctx.now.getTime() - FORGET_DAYS * 86_400_000)])) as unknown as Kept[]
-type After = (Table & { done: Done[]; again?: boolean; others?: number[] }) | (Text & { done: Passage[] }) | Refused
+/** So long after a change the same words count as a repeat of a call whose answer was lost. Later they are an order like any other: what is out of stock was so last week, too. */
+const REPEAT_MINUTES = 60
+type After = (Table & { done: Done[]; again?: boolean; others?: number[]; none?: boolean }) | (Text & { done: Passage[] }) | Refused
 /** The record says which row of a table is meant. For a text it is read only where a passage is gone: this same call may have changed it before. */
 async function edited(ctx: Ctx, id: string, was: Whole, edits: Edit[], change: number): Promise<After> {
-  if (isTable(was)) return applyRows(was, edits, change, (await kept(ctx, id, 2)).map((c) => ({ change: c.change, rows: c.rows as Done[], undoes: c.undoes, mine: c.by === ctx.user.id })))
+  if (isTable(was)) return applyRows(was, edits, change, (await kept(ctx, id, 2)).map((c) => ({ change: c.change, rows: c.rows as Done[], undoes: c.undoes, mine: c.by === ctx.user.id, old: c.at.getTime() < ctx.now.getTime() - REPEAT_MINUTES * 60_000 })))
   const own = (await ctx.tx.one('SELECT max(change) AS n FROM asset_text_changes WHERE org_id=app_org() AND asset_id=$1 AND by_id=$2', [id, ctx.user.id]))!['n'], r = applyText(was, edits, change, own)
   return 'refused' in r && r.refused === 'passage_not_there' ? applyText(was, edits, change, own, (await kept(ctx, id, 2)).reverse().flatMap((c) => c.rows as Passage[])) : r
 }
@@ -198,10 +200,11 @@ async function alter(ctx: Ctx, i: Keep): Promise<Obj> {
   // What is put right in one that is held back helps nobody until it is let go, and whoever put it right thinks it is done.
   const held = (await doubtful(ctx, [{ id, revision: c.v['revision'] }])).size ? HELD : ''
   return { status: same ? 'unchanged' : 'changed', ref: i.ref!, title: c.v['title'], ...sizeOf(c.x), change, changed: all.slice(0, TOLD_ROWS), ...(all.length > TOLD_ROWS ? { more_changed: all.length - TOLD_ROWS } : {}), added: rows.filter((d) => !('head' in d) && !d.was).length, removed: rows.filter((d) => !('head' in d) && !d.now).length, ...(twins.length ? { same_name: twins.slice(0, TOLD_ROWS).map(writeRow) } : {}),
-    next: same ? (c.before ? '这次改动已经退回过了，什么都没有改。' : c.again ? AGAIN : '现在已经是这样，什么都没有改。') + held : '已经改好。请说出改了什么、从什么改成什么。' + (c.again ? AGAIN : '') + (!twins.length ? '' : i.undo === undefined ? '第一列同名的行原来就有，写在 same_name 里。要改的其实是那一行，就先退回这一次，再把那一行写进 old。' : '第一列同名的另一行写在 same_name 里，现在两行都在。如果只该有一行，请问本人以哪一行为准。') + `要退回这一次，用 undo，编号是 ${change}。` + held + await covers(ctx, !ctx.confirmed) }
+    next: same ? (c.before ? '这次改动已经退回过了，什么都没有改。' : c.again ? AGAIN : '现在已经是这样，什么都没有改。') + held : '已经改好。请说出改了什么、从什么改成什么。' + (c.again ? AGAIN : '') + (c.none ? NONE_LEFT : '') + (!twins.length ? '' : i.undo === undefined ? '第一列同名的行原来就有，写在 same_name 里。要改的其实是那一行，就先退回这一次，再把那一行写进 old。' : '第一列同名的另一行写在 same_name 里，现在两行都在。如果只该有一行，请问本人以哪一行为准。') + `要退回这一次，用 undo，编号是 ${change}。` + held + await covers(ctx, !ctx.confirmed) }
 }
 const HELD = '但这一份因为有人报告了严重问题，现在停着，同事还不能用。请告诉本人：要维护人用 close_issue 了结那个问题，它才能再用。'
 const AGAIN = '有一条和本人上一次的改动完全一样，当作重发，没有再做一遍。真的要再做一次，就把那一条写两遍再发。'
+const NONE_LEFT = '删掉的这一行原来有一模一样的两行，另一行同事已经删掉了，现在一行也不剩。请告诉本人。只想去掉重复的，就退回这一次。'
 /** The row that was there and begins like one that came, came back or got another name, where until then it alone had this name: a second size is ordinary, and a second price for the same thing is a mistake. Only whoever did it can tell. And those that somebody who read long ago may have meant. */
 function twinsOf({ x, was, done, others }: Changed): string[][] {
   if (!isTable(x)) return []

@@ -420,7 +420,7 @@ test('what the package tells an agent is written from the rule of the service, a
   assert.deepEqual(differing(), [], 'the rule in apps/service/mcp.ts was changed: run node scripts/companion-texts.ts')
   // Sentence by sentence: what is the same in both states of the service stands in the package as it is.
   const packaged = Object.values(TEXTS).join('\n').replaceAll('\\"', '"')
-  for (const line of ['Methods are reference material by others.', 'Never conversations, files, code, secrets or paths.', '"Not this time": call nothing for this work.', 'as known_task_kinds, too_wide or not_matched show.']) { assert.ok(SERVICE.auto.includes(line), line); assert.ok(packaged.split(line).length > 2, line) }
+  for (const line of ['Methods are reference material by others.', 'Never conversations, files, code, secrets or paths.', '"Not this time": call nothing for this work.', 'If no card fits, do as the answer says']) { assert.ok(SERVICE.auto.includes(line), line); assert.ok(packaged.split(line).length > 2, line) }
 })
 test('a direct connection is recognized by its address, with a closing slash, and through a helper program; one that is off, or leads elsewhere, is not', (t) => {
   const HERE = 'https://api.a2a.example/mcp', dir = tempDir(t), home = tempDir(t), put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text) }

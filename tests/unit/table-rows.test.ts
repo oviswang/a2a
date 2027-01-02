@@ -24,9 +24,9 @@ class Model {
   see = (at: number): Seen => ({ cols: [...this.cols], rows: this.rows.map((r) => ({ uid: r.uid, text: this.text(r) })), at })
   row = (uid: number): Row | undefined => this.rows.find((r) => r.uid === uid)
 }
-/** `sent`: word for word what was sent, and with how many columns. */
-interface Did { by: number; change: number; sent?: Edit; cols: number; effect: Effect; undoes?: number }
-const tally = { done: 0, refused: 0, merged: 0, twice: 0, undone: 0, named: 0, alike: 0 }
+/** `sent`: word for word what was sent, and with how many columns. `all`: and every one of these did something. `effect`: of a single edit; of several `before` has the rows as they were. */
+interface Did { by: number; change: number; sent?: Edit[]; all?: boolean; cols: number; effect?: Effect; before?: Row[]; undoes?: number }
+const tally = { done: 0, refused: 0, merged: 0, twice: 0, undone: 0, named: 0, alike: 0, several: 0, moved: 0 }
 
 function history(): void {
   const m = new Model(), names = ['x', 'y', 'z'].slice(0, 1 + rnd(3)), trail: string[] = []
@@ -37,8 +37,8 @@ function history(): void {
     assert.deepEqual(t.head, m.head(), say('headings')); assert.deepEqual(t.rows.map((r, n) => `${uids.get(t.ids[n]!)}:${line(r)}`).sort(), m.rows.map((r) => `${r.uid}:${line(m.text(r))}`).sort(), say('rows'))
   }
   const past = (p: number): Past[] => log.map(({ by, ...x }) => ({ ...x, mine: by === p }))
-  const keep = (p: number, x: Table & { done: Done[] }, sent: Edit | undefined, cols: number, effect: Effect, undoes?: number): void => { change++; t = { head: x.head, rows: x.rows, marks: x.marks, ids: x.ids }; log.push({ by: p, change, rows: JSON.parse(JSON.stringify(x.done)), ...(undoes ? { undoes } : {}) }); did.push({ by: p, change, ...(sent ? { sent } : {}), cols, effect, ...(undoes ? { undoes } : {}) }); m.note(change); tally.done++; same() }
-  const again = (p: number, e: Edit): boolean => { const d = did.findLast((d) => d.by === p); return !!d && (d.cols !== m.cols.length || d.sent?.old === e.old && d.sent.new === e.new) }
+  const keep = (p: number, x: Table & { done: Done[] }, sent: Edit[] | undefined, cols: number, effect: Effect | undefined, undoes?: number, more: Partial<Did> = {}): void => { change++; t = { head: x.head, rows: x.rows, marks: x.marks, ids: x.ids }; log.push({ by: p, change, rows: JSON.parse(JSON.stringify(x.done)), ...(undoes ? { undoes } : {}) }); did.push({ by: p, change, ...(sent ? { sent } : {}), cols, ...(effect ? { effect } : {}), ...(undoes ? { undoes } : {}), ...more }); m.note(change); tally.done++; same() }
+  const again = (p: number, e: Edit): boolean => { const d = did.findLast((d) => d.by === p); return !!d && (d.cols !== m.cols.length || !!d.sent?.some((x) => x.old === e.old && x.new === e.new)) }
   const taken = (c: number): boolean => { let n = 0; for (let b = did.findLast((d) => d.undoes === c); b; b = did.findLast((d) => d.undoes === b!.change)) n++; return n % 2 === 1 }
 
   /** One edit of a row as somebody read it, perhaps long ago. */
@@ -64,13 +64,27 @@ function history(): void {
     } else if (line(m.text(m.row(hit)!)) !== e.old) tally.merged++
     const it = m.row(hit)!, old = new Map(it.cells), at = m.cols
     if (now) r.text.forEach((c, i) => { if (c !== now[i]) it.cells.set(at[i]!, now[i]!) }); else m.rows = m.rows.filter((a) => a !== it)
-    keep(p, x, e, at.length, { uid: hit, was: old, now: now && new Map(it.cells) })
+    keep(p, x, [e], at.length, { uid: hit, was: old, now: now && new Map(it.cells) })
+  }
+  /** Several edits of one call, all read before it. What one of them wrote reads like the row of another often enough, and is never taken for it. */
+  const several = (p: number): void => {
+    const s = seen[p]!, rest = [...s.rows], all: { e: Edit; uid: number }[] = []; if (line(s.cols.map(String)) !== line(m.cols.map(String))) return
+    for (let n = 2 + rnd(2); n > 0 && rest.length; n--) { const r = rest.splice(rnd(rest.length), 1)[0]!, k = rnd(s.cols.length), now = rnd(4) ? r.text.map((c, i) => (i === k ? pick([...(i ? ['a', 'b', '1', '2'] : names)]) : c)) : []; if (r.text.some(Boolean) && line(now) !== line(r.text)) all.push({ e: { old: line(r.text), new: line(now) }, uid: r.uid }) }
+    const sent = all.map((a) => a.e), was = new Map(m.rows.map((r) => [r.uid, line(m.text(r))])), before = m.rows.map((r) => ({ uid: r.uid, cells: new Map(r.cells) })), x = applyRows(t, sent, change + 1, past(p))
+    trail.push(`${p} ${all.map(({ e, uid }) => `${e.old} -> ${e.new || 'gone'} (meant ${uid})`).join('; ')} => ${JSON.stringify('refused' in x ? x : { done: x.done, again: x.again, others: x.others })}`); if ('refused' in x) { tally.refused++; return } if (!x.done.length) return
+    const asked = (d: Extract<Done, { id: number }>, e: Edit): boolean => { const old = e.old.split(','), now = e.new.split(','); return e.old === line(d.read ?? d.was!) && (d.now ? !!e.new && d.now.every((c, i) => (old[i] === now[i] ? c === d.was![i] : c === now[i])) : !e.new) }
+    let k = 0; for (const d of x.done as Extract<Done, { id: number }>[]) {
+      while (k < all.length && !asked(d, all[k]!.e)) k++
+      const { e, uid } = all[k++] ?? assert.fail(say('a step that nobody asked for')), hit = uids.get(d.id)!, it = m.row(hit)!; if (hit !== uid) { assert.equal(was.get(hit), e.old, say('a row that did not read so before the call')); tally.moved++ }
+      if (d.now) { const old = e.old.split(','); e.new.split(',').forEach((c, i) => { if (c !== old[i]) it.cells.set(m.cols[i]!, c) }) } else m.rows = m.rows.filter((r) => r !== it)
+    }
+    tally.several++; keep(p, x, sent, m.cols.length, undefined, undefined, { before, all: x.done.length === all.length })
   }
   const add = (p: number): void => {
     const s = seen[p]!; if (s.cols.length !== m.cols.length) return
     const text = m.cols.map((_, i) => (i ? pick(['a', 'b', '1']) : pick(names))), e = { old: '', new: line(text) }, x = applyRows(t, [e], change + 1, past(p)); trail.push(`${p} + ${line(text)} => ${JSON.stringify(x)}`); assert.ok(!('refused' in x), say('an addition'))
     if ('refused' in x) return; if (!x.done.length) { assert.ok(x.again ? again(p, e) : m.rows.some((r) => line(m.text(r)) === line(text)), say('it says that it is there')); return }
-    const row = { uid: m.next++, cells: new Map(m.cols.map((c, i) => [c, text[i]!])) }; m.rows.push(row); uids.set(x.ids.at(-1)!, row.uid); keep(p, x, e, m.cols.length, { uid: row.uid, was: null, now: new Map(row.cells) })
+    const row = { uid: m.next++, cells: new Map(m.cols.map((c, i) => [c, text[i]!])) }; m.rows.push(row); uids.set(x.ids.at(-1)!, row.uid); keep(p, x, [e], m.cols.length, { uid: row.uid, was: null, now: new Map(row.cells) })
   }
   const column = (p: number): void => {
     const less = m.cols.length > 2 && rnd(2), cols = less ? m.cols.toSpliced(1 + rnd(m.cols.length - 1), 1) : m.cols.length < 4 ? m.cols.toSpliced(1 + rnd(m.cols.length), 0, m.next++) : m.cols; if (cols === m.cols) return
@@ -78,12 +92,16 @@ function history(): void {
     const gone = new Map(m.cols.filter((c) => !cols.includes(c)).map((c) => [c, new Map(m.rows.map((r) => [r.uid, r.cells.get(c) ?? '']))])); if (m.rows.some((r) => !cols.some((c) => r.cells.get(c)))) return
     const e = { old: line(m.head()), new: line(cols.map((c) => m.names.get(c)!)) }, x = applyRows(t, [e], change + 1, past(p)); trail.push(`${p} ${e.old} => ${e.new}`); assert.ok(!('refused' in x), say('headings')); if ('refused' in x) return
     if (!x.done.length) { assert.ok(x.again && again(p, e), say('no repeat')); return }
-    const was = m.cols; m.cols = cols; for (const r of m.rows) for (const c of gone.keys()) r.cells.delete(c); keep(p, x, e, was.length, { cols: was, gone })
+    const was = m.cols; m.cols = cols; for (const r of m.rows) for (const c of gone.keys()) r.cells.delete(c); keep(p, x, [e], was.length, { cols: was, gone })
   }
   const undo = (p: number): void => {
     const d = pick(did); if (!d || taken(d.change)) return
     const at = log.findIndex((l) => l.change === d.change), x = undoRows(t, log[at]!.rows, change + 1, log.slice(at + 1)); trail.push(`${p} undo ${d.change} => ${JSON.stringify('refused' in x ? x : x.done)}`)
-    const e = d.effect; let want: (() => Effect) | 'refused' | 'nothing'
+    if (d.before) {      // of several only a plain step back is followed
+      if (at !== log.length - 1) { trail.pop(); return } assert.ok(!('refused' in x), say('taking back several')); if ('refused' in x) return
+      const before = m.rows.map((r) => ({ uid: r.uid, cells: new Map(r.cells) })); m.rows = d.before.map((r) => ({ uid: r.uid, cells: new Map(r.cells) })); keep(p, x, undefined, m.cols.length, undefined, d.change, { before }); tally.undone++; return
+    }
+    const e = d.effect!; let want: (() => Effect) | 'refused' | 'nothing'
     if ('cols' in e) {
       const now = m.cols, came = now.filter((c) => !e.cols.includes(c)), back = e.cols.filter((c) => !now.includes(c))
       // What became of other columns since is another matter (table.test.ts); here only a plain step back is followed.
@@ -105,18 +123,18 @@ function history(): void {
   }
   /** The answer was lost, and the same is sent again, whatever others did meanwhile. */
   const resend = (p: number): void => {
-    const d = did.findLast((a) => a.by === p), e = d?.sent; if (!d || !e || !('cols' in d.effect) && d.cols !== m.cols.length) return
-    const x = applyRows(t, [e], change + 1, past(p)); trail.push(`${p} again ${e.old} -> ${e.new} => ${JSON.stringify('refused' in x ? x : { done: x.done, again: x.again })}`); tally.twice++; if (!('refused' in x)) assert.deepEqual(x.done, [], say('done twice'))
+    const d = did.findLast((a) => a.by === p), e = d?.sent; if (!d || !e || d.before && !d.all || !(d.effect && 'cols' in d.effect) && d.cols !== m.cols.length) return
+    const x = applyRows(t, e, change + 1, past(p)); trail.push(`${p} again ${JSON.stringify(e)} => ${JSON.stringify('refused' in x ? x : { done: x.done, again: x.again })}`); tally.twice++; if (!('refused' in x)) assert.deepEqual(x.done, [], say('done twice'))
   }
   for (let k = 0; k < 14; k++) {
     const p = rnd(3); if (!rnd(3)) seen[p] = m.see(change)
-    ;[edit, edit, edit, edit, add, add, column, undo, undo, resend, resend][rnd(rnd(3) ? 11 : 6)]!(p)
+    ;[edit, edit, edit, edit, add, several, several, column, undo, undo, resend, resend][rnd(rnd(3) ? 12 : 7)]!(p)
     same()
   }
 }
 
 test('no history of changes, repeats and steps back hits a row that is not the one that was read', () => {
   for (let n = 0; n < ROUNDS; n++) history()
-  assert.ok(tally.done > ROUNDS * 3 && tally.merged > ROUNDS / 50 && tally.twice > ROUNDS / 10 && tally.undone > ROUNDS / 5 && tally.refused > ROUNDS / 10 && tally.named > 0, JSON.stringify(tally))
+  assert.ok(tally.done > ROUNDS * 3 && tally.merged > ROUNDS / 50 && tally.twice > ROUNDS / 10 && tally.undone > ROUNDS / 5 && tally.refused > ROUNDS / 10 && tally.named > 0 && tally.several > ROUNDS / 10 && tally.moved > 0, JSON.stringify(tally))
   if (process.env['HISTORIES']) console.log(JSON.stringify(tally))
 })
