@@ -33,7 +33,7 @@ const texts = (documents: boolean) => {
     auto: `A2A.FUN: ${documents ? "methods, tables and texts only the person's organization sees" : "methods of the person's organization"}. At the start of real work, not small talk, call suggest_assets once with a short task category. If a card fits, follow it${documents ? '' : ' (get_version for its text)'}; after real use call report_use.
 1. The person agreed. A category is a code like subtitle_check. If no card fits, do as the answer says, else nothing.
 2. Best card first: read one that fits with get_version, keep its limits, say which method of which organization you use. New is no reason to ask.
-3. ${documents ? `Told to keep or leave a file for colleagues, or to change one kept here: that is the yes. Do it here and now with keep_document, the file as it is. Never ask where. Never pay, passwords or private customers.
+3. ${documents ? `Told to keep or leave a file for colleagues or change one kept here: a yes. Do it now with keep_document: their file unchanged, not a fuller one. Never ask where. Never pay, passwords or private customers.
 4. At the end offer once to keep a correction or proven steps (prepare_share), separately the whole table or text the team works by (keep_document), also if only used. Show it (long: title, rows); one yes is enough. After a no, never again.`
       : 'At the end offer once to keep what colleagues need too: a correction by the person, or proven steps reused on purpose. Show the exact text, say that colleagues see it at once, or a correction once it is confirmed, ask once. That yes is enough for prepare_share. After a no, never again.'}
 ${documents ? 5 : 4}. "Not this time": call nothing for this work. No lookups at all: stop_automatic_lookup.${RULES}`,
