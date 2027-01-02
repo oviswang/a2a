@@ -120,14 +120,14 @@ test('one maintainer does not confirm what another one looks after', async () =>
 test('the pages ask one question with one filled button in both languages, show old and new, and the press works', async () => {
   const s = await startTestService(w), filled = (html: string) => [...html.matchAll(/<button(?![^>]*class="[^"]*(?:plain|link))[^>]*>/g)].length
   try {
-    for (const [lang, fresh, swap, take, label] of [['zh', '让它马上生效吗？', '停用旧的，换成新的吗？', '把旧的换成新的吗？', '没有第二个人检查过'], ['en', 'Put this in force?', 'Stop the old one and use the new one?', 'Replace the old one with the new one?', 'no second person checked it']] as const) {
+    for (const [lang, fresh, swap, take, label] of [['zh', '让它马上生效吗？', '停用旧的，换成新的吗？', '”换成新的吗？', '没有第二个人检查过'], ['en', 'Put this in force?', 'Stop the old one and use the new one?', '” with the new one?', 'no second person checked it']] as const) {
       const keeper = await readerOf(s, lang)('ann'), p = fact(), next = await ann.call('prepare_share', p)
       let page = await keeper.open(`/confirm/${next.intent_id}`); assert.ok(main(page).includes(`<h1>${fresh}</h1>`)); assert.equal(filled(main(page)), 1); assert.ok(main(page).includes(label))
       page = await keeper.submit(page, { decision: 'approve' }); assert.ok(main(page).includes(label)); assert.equal(filled(main(page)), 0, 'nothing is offered for next time')
       const one = await ann.call('commit_share', { intent_id: next.intent_id }), two = await ann.call('prepare_share', changed(p, one.ref, '加急费 80 元'))
       page = await keeper.open(`/confirm/${two.intent_id}`); assert.ok(main(page).includes(`<h1>${swap}</h1>`)); assert.equal(filled(main(page)), 1); assert.ok(main(page).includes('50') && main(page).includes('80'))
       await keeper.submit(page, { decision: 'approve' }); const ref = (await ann.call('commit_share', { intent_id: two.intent_id })).ref
-      const sent = await submit(lin, changed(p, ref, '加急费 95 元')); page = await keeper.open(`/do/proposal/${sent.submission_id}`); assert.ok(main(page).includes(`<h1>${take}</h1>`)); const first = main(page).match(/<button(?![^>]*class="[^"]*(?:plain|link))[^>]*>/)![0]; assert.ok(first.includes('value="start"'), 'the others are folded below it'); assert.ok(main(page).indexOf('<details') > main(page).indexOf(first)); assert.ok(main(page).includes('80') && main(page).includes('95'))
+      const sent = await submit(lin, changed(p, ref, '加急费 95 元')); page = await keeper.open(`/do/proposal/${sent.submission_id}`); assert.ok(main(page).includes(`${take}</h1>`)); assert.ok(main(page).split('</h1>')[0]!.includes(p.title), 'it says what it is about'); const first = main(page).match(/<button(?![^>]*class="[^"]*(?:plain|link))[^>]*>/)![0]; assert.ok(first.includes('value="start"'), 'the others are folded below it'); assert.ok(main(page).indexOf('<details') > main(page).indexOf(first)); assert.ok(main(page).includes('80') && main(page).includes('95'))
       page = await press(keeper, page, 'start'); assert.equal((await card(kim, p))!['ref'].split('@')[1], '3')
       await says(kim, `${ref.split('@')[0]}@3`, 'wrong'); page = await keeper.open(`/do/version/${ref.split('@')[0]}@3/studio`); assert.equal(filled(main(page)), 1); await press(keeper, page, 'go_on'); assert.equal(await usable(kim, `${ref.split('@')[0]}@3`), true)
     }

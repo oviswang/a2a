@@ -76,7 +76,7 @@ export const OURS = new Set(['says', 'sent_to', 'becomes', 'starts', '什么时�
 export const SAYS: Record<string, string> = {
   // a whole table or long text that colleagues share
   '里面有 {} 行带电话或邮箱，同事都会看到。': 'It has phone numbers or mail addresses in {} rows, and colleagues see them all.', '这会删掉 {} 行，其中 {} 行最后是同事写的或改的。': 'This removes {} rows, {} of them last written or changed by colleagues.', '这会删掉 {} 行。': 'This removes {} rows.', '这会删掉“{}”这一列，里面有内容。': 'This removes the column “{}”, and something stands in it.', '这会删掉 {} 段。': 'This removes {} sections.',
-  '同事马上能看到，也看得到是你留下或改的。每位同事都可以改其中的内容，写上自己的名字，能退回去。': 'Colleagues see it at once, and that you kept or changed it. Every colleague may change what stands in it, under their own name, and changes can be taken back.', '同事马上能看到，也看得到是你留下或改的。以后由维护人和所有者来改，改错了能退回去。': 'Colleagues see it at once, and that you kept or changed it. From then on maintainers and owners change it, and changes can be taken back.',
+  '同事马上能看到，上面写着你的名字。每位同事都可以改里面的内容，也会写上名字，改错了能退回去。': 'Colleagues see it at once, with your name on it. Every colleague may change what stands in it, under their own name, and changes can be taken back.', '同事马上能看到，上面写着你的名字。以后由维护人和所有者来改，改错了能退回去。': 'Colleagues see it at once, with your name on it. From then on maintainers and owners change it, and changes can be taken back.',
   // a request to one colleague
   '只有你和这位同事，所有者和维护人也看不到': 'Only you and this colleague, no owner or maintainer',
   '对方会看到你的名字。对方可以同意、不同意、用自己的话答复或说应该找谁，也可以不答复。答复只对这件事有效。你可以随时撤回，文字会清除。': 'They see your name. They may agree or not, answer in their own words, say who should be asked instead, or not answer at all. The answer is for this matter only. You can take it back at any time, and the text is erased.',

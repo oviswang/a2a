@@ -320,7 +320,7 @@ export async function changesOf(ctx: Ctx, v: Version, most: number | null): Prom
   return all.map((c) => { const rows = (c['rows'] as (Done | Passage)[]).flatMap((d) => ('head' in d ? [] : [{ was: d.was?.length ? d.was : null, now: d.now?.length ? d.now : null }])), of = (some: typeof rows) => some.map((d) => named((d.now ?? d.was)!))
     return { by: c['alias'] ?? null, at: c['at'], altered: of(rows.filter((d) => d.was && d.now)), added: of(rows.filter((d) => !d.was)), removed: of(rows.filter((d) => !d.now)), head: rows.length < c['rows'].length } })
 }
-const SEEN = '同事马上能看到，也看得到是你留下或改的。每位同事都可以改其中的内容，写上自己的名字，能退回去。', SEEN_ONLY = '同事马上能看到，也看得到是你留下或改的。以后由维护人和所有者来改，改错了能退回去。'
+const SEEN = '同事马上能看到，上面写着你的名字。每位同事都可以改里面的内容，也会写上名字，改错了能退回去。', SEEN_ONLY = '同事马上能看到，上面写着你的名字。以后由维护人和所有者来改，改错了能退回去。'
 const seenBy = async (ctx: Ctx): Promise<string> => ((await ctx.tx.one('SELECT use_first FROM orgs WHERE id=$1', [ctx.org.id]))!['use_first'] ? SEEN : SEEN_ONLY)
 export const documentOps: Op[] = [keepDocument, eraseDocument]
 
