@@ -99,7 +99,7 @@ const lines = (page: string): string[] => (/<ul class="changes">([^]*?)<\/ul>/.e
 
 test('the page that asks for a yes names the table and shows it as one, and the list tells two of them apart', async () => {
   await fresh(); await not(); const one = await asks(lin, { title: '瓷器价目', about: '报价时查单价', task_kinds: ['price_quote'], text: '品名,单价\n"杯,大",1\n碟,2\n', rows: 2 }), two = await asks(lin, { title: '打烊说明', about: '打烊时照着做', task_kinds: ['closing'], text: '# 打烊说明\n\n## 关灯\n\n先关里间。\n' })
-  const page = await yesPage('lin', one.intent_id); assert.match(plain(page), /把“瓷器价目”留给大家吗？/); assert.match(page, /<div class="sheet"/); assert.match(page, /杯,大/); assert.doesNotMatch(page, /&#34;杯|留下整张表或长文/); assert.match(page, /留给大家<\/button>/); assert.match(plain(page), /每位同事都可以改其中的内容/)
+  const page = await yesPage('lin', one.intent_id); assert.match(plain(page), /把“瓷器价目”留给大家吗？/); assert.match(page, /<div class="sheet"/); assert.match(page, /杯,大/); assert.doesNotMatch(page, /&#34;杯|留下整张表或长文/); assert.match(page, /留给大家<\/button>/); assert.match(plain(page), /每位同事都可以改里面的内容/)
   const text = await yesPage('lin', two.intent_id, 'en'); assert.match(plain(text), /Keep “打烊说明” for everybody\?/); assert.match(text, /<pre><strong>关灯<\/strong>\n\n先关里间。<\/pre>/); assert.match(text, /Keep it for everybody<\/button>/)
   const b = await readerOf(s, 'zh')('lin'); for (const at of ['/confirm', '/do']) { const all = plain(main(await b.open(at))); assert.match(all, /瓷器价目/, at); assert.match(all, /打烊说明/, at) }
   // Where approval comes first, nobody is told that every colleague may change it.
