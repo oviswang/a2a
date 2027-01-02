@@ -148,6 +148,13 @@ test('without the agreement a code is set on a page too', async () => {
   await lin.approve(p.intent_id); assert.equal((await lin.call('keep_document', input, { intentId: p.intent_id })).status, 'changed'); await agreed()
 })
 
+test('a long text stays a text, also where rows was sent with it, and a table that begins with the same sign stays a table', async () => {
+  const text = '# 租车手册\n\n## 价格\n\n| 车型 | 一天 |\n|---|---|\n| 单车 | 40 |\n\n## 归还\n\n晚八点前。\n'
+  for (const rows of [0, 1, 7, undefined]) { await fresh(); const r = await read(lin, await keeps(lin, { text, rows })); assert.equal(r['text'], text, String(rows)); assert.equal(r['rows'], undefined) }
+  await fresh(); const t = await read(lin, await keeps(lin, { text: '# 编号,品名\n1,木托盘\n2,纸箱\n', rows: 2 })); assert.equal(t['rows'], 2)
+  await fresh(); await assert.rejects(() => lin.call('keep_document', table({ rows: 0 })), /这看起来是一张表/)
+})
+
 test('what is left over from a call at the end of a long text is not kept, and a real last line is', async () => {
   for (const [end, rest] of [['\n">', ''], ['\n">\n \n', ''], ['\n"', ''], ...['\n”》>', '\n"好"', '\n<br>', '\n>', '\n\n>', '\n<>', '\n>>>', '\n"\n>', '\n> 谢谢您\n>', '\n见">'].map((x) => [x, x] as const)] as const) { await fresh(); const r = await lin.call('keep_document', table({ text: `# 开门\n\n先开灯。${end}`, rows: undefined })) as Obj, ref = r['ref']; assert.equal(/最后一行只有一个引号，.*没有留下/.test(r['next']), rest === '', 'said where it was cut, and only there'); assert.equal((await read(lin, ref))['text'], `# 开门\n\n先开灯。${rest}\n`, JSON.stringify(end)) }
   assert.match((await read(lin, await keeps(lin, { text: '品名,单价\n木托盘,80\n>,1\n', rows: 2 })))['text'], />/, 'of a table nothing is cut')

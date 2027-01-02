@@ -75,8 +75,10 @@ function tellFirst(all: [string, string][], told: string[] = []): void {
 /** A last line `">` or `"` is left over from a call and no part of the text. Nothing else is cut: a `>` alone, `<>` or `>>>` may be meant. Whoever sent it hears so. */
 const LEFT_OVER = /\n">?\s*$/
 interface New { form: Form; title: string; x: Whole; /** A last line was left out. */ cut: boolean; content: { title: string; payload: Obj; details: Obj; applicability: Obj; reader_ids: string[] } }
+/** Begins with a heading and nothing in that line separates cells: a text, also where somebody counted the rows of a table inside it. */
+const HEADED = /^\s*#{1,6}[ \t]+[^\s,;|\t][^,;|\t\n]*(?:\n|$)/
 function readNew(ctx: Ctx, i: Keep): New {
-  const title = i.title!.trim(), about = i.about!.trim(), form: Form = i.rows === undefined ? 'text' : 'table', cut = form === 'text' && LEFT_OVER.test(i.text!); let x: Whole
+  const title = i.title!.trim(), about = i.about!.trim(), form: Form = !i.rows || HEADED.test(i.text!) ? 'text' : 'table', cut = form === 'text' && LEFT_OVER.test(i.text!); let x: Whole
   if (form === 'table') {
     const t = readTable(i.text!)
     if ('refused' in t) return t.refused === 'cells' ? fail('INVALID', `第 ${t.row} 行有 ${t.cells} 格，表头有 ${t.expected} 格。格子里有逗号、引号或换行的，整格要加引号。什么都没有保存。`, { rule: 'cells', row: t.row })
@@ -274,7 +276,7 @@ const keepDocument = defineOp<Keep, unknown>({
     title: s(200, 'For a new one: its usual name.'), about: s(300, 'For a new one: in one sentence what it is for.'),
     task_kinds: { type: 'array', items: s(80), maxItems: MOST_CODES, description: 'Short codes of the work that needs it, such as price_quote: agents of colleagues look by them. With ref alone: adds them to the kept one, and the yes to keeping it covers that. An empty list removes all.' },
     text: s(65_536, `For a new one, all of it: a table as CSV with its header row, a text as Markdown with its headings. At most ${MOST_ROWS} rows and ${MOST_CHARS} characters.`),
-    rows: { type: 'integer', minimum: 1, description: 'With a new table: how many rows it has, without the header.' },
+    rows: { type: 'integer', minimum: 0, description: 'With a new table, not a text: how many rows it has, without the header.' },
     ref: s(100, 'For a change: the kept one.'),
     edits: { type: 'array', maxItems: MOST_EDITS, items: { type: 'object', additionalProperties: false, required: ['old', 'new'], properties: { old: s(8000), new: s(8000) } }, description: 'old is the row as you read it, or a passage of a text; new takes its place. Empty old adds at the end, empty new removes.' },
     undo: { type: 'integer', minimum: 1, description: 'For a change: the number of the one that is taken back.' },

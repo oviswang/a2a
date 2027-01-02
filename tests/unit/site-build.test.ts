@@ -534,7 +534,7 @@ test('the privacy policy says in both languages what is kept about a reminder, w
 
 test('the privacy policy names the day it is published, the same in both languages', () => {
   const [en, zh] = readFileSync(join(ROOT, 'site/privacy/index.html'), 'utf8').split('<article id="zh"') as [string, string]
-  assert.match(en, /<p>Last changed on 28 December 2026\.<\/p>/); assert.match(zh, /<p>最近修改：2026 年 12 月 28 日。<\/p>/)
+  assert.match(en, /<p>Last changed on 2 January 2027\.<\/p>/); assert.match(zh, /<p>最近修改：2027 年 1 月 2 日。<\/p>/)
 })
 
 test('the privacy policy and the terms promise no more than the service does, the same in both languages', () => {
