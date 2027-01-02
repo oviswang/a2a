@@ -71,6 +71,20 @@ test('a stopped table, one of another organization and one whose license is over
   await stop(ref); const r = await ask(zhou, 'colour_match'); assert.deepEqual(refs(r), []); assert.ok(r['how'].endsWith(LINE)); assert.ok(!(await zhou.call('search_assets', { query: '木火车' })).items.some((x: Obj) => x['ref'] === ref))
 })
 
+test('one without a code of the work is found by its title and purpose, by words, and never hides what is filed', async () => {
+  await clear(); const ref = await keeps('海运纸箱尺寸', [], undefined, { about: '订纸箱时查尺寸' }), search = async (input: Obj): Promise<Obj> => answer(await zhou.call('search_assets', input)) as Obj, items = (r: Obj): string[] => r['items'].map((x: Obj) => x['ref'])
+  // Named beside the cards for the work its title or purpose speaks of, and by its title alone for any other.
+  const own = await ask(zhou, '海运纸箱尺寸'); assert.equal(own['documents'][0].ref, ref); assert.equal(own['documents'][0].for, '订纸箱时查尺寸'); assert.ok(!own['how'].endsWith(LINE)); assert.deepEqual((await ask(zhou, 'glue_drying'))['documents'], [{ ref, title: '海运纸箱尺寸' }]); assert.ok(!(own['known_task_kinds'] ?? []).includes('*'))
+  for (const query of ['海运纸箱', '纸箱尺寸', '木卡车']) assert.ok(items(await search({ query })).includes(ref), query); assert.ok(items(await search({ query: '海运纸箱', task_kind: 'box_sizes' })).includes(ref))
+  const filed = await search({ task_kind: 'subtitle_check' }); assert.notEqual(items(filed)[0], ref, 'what is filed under it comes first')
+  // Where nothing is filed under the name, the titles stand beside it, as if nothing had been found.
+  const none = await search({ task_kind: 'glue_drying' }); assert.deepEqual(items(none), [ref]); assert.ok(none['titles'], JSON.stringify(none)); assert.equal((await search({ kinds: ['knowledge'] }))['titles'], undefined)
+  // Among the others it goes before newer ones that are filed for other work, for it may be for this one.
+  w.advance(60); for (let i = 0; i < 5; i++) await keeps(`别的清单${i}`, [`other_work_${i}`]); assert.equal(refs(await ask(zhou, 'glue_drying'))[0], ref)
+  // With a code it is for that work.
+  await lin.call('keep_document', { ref, task_kinds: ['box_sizes'], ...YES }); assert.deepEqual(items(await search({ task_kind: 'glue_drying' })), []); assert.equal(items(await search({ task_kind: 'box_sizes' }))[0], ref); assert.ok((await ask(zhou, 'box_sizes'))['documents'][0].for)
+})
+
 test('a search finds a table by a word in a cell, and quotes none', async () => {
   await clear(); const ref = await keeps('配件对照', ['part_lookup'], '编号,配件名\nJ014,圆头木销\nJ015,铜铃铛\n'), text = (await lin.call('keep_document', { title: '打磨手册', about: '新人照着打磨', task_kinds: ['sanding'], text: '# 打磨\n\n先粗磨。\n\n## 晾干\n\n平放二十四小时，翻面一次。\n', ...YES })).ref
   for (const [query, want] of [['圆头木销', ref], ['J014', ref], ['翻面一次', text]] as const) { const r = await zhou.call('search_assets', { query }); assert.equal(r.items[0]?.ref, want, query); assert.equal(r.items[0].usable, true); assert.doesNotMatch(JSON.stringify(r.items), /圆头木销|翻面|J014/) }

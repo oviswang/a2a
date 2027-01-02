@@ -16,7 +16,7 @@ SELECT isolate('asset_texts');
 CREATE TABLE asset_text_changes (
   org_id text NOT NULL, asset_id text NOT NULL, change integer NOT NULL,
   by_id text NOT NULL, at timestamptz NOT NULL, count integer NOT NULL,
-  rows jsonb,                                    -- [{id, was, now}]
+  rows jsonb,                                    -- [{id, was, now}], or one object where only the codes of the work were set; then count is 0
   undoes integer,                                -- the change that this one took back, so that nobody takes it back a second time
   PRIMARY KEY (org_id, asset_id, change),
   FOREIGN KEY (org_id, asset_id) REFERENCES asset_texts(org_id, asset_id)
@@ -26,6 +26,15 @@ GRANT UPDATE (rows) ON asset_text_changes TO a2a_app;
 CREATE INDEX asset_text_changes_by ON asset_text_changes (org_id, by_id);
 CREATE INDEX asset_text_changes_age ON asset_text_changes (at) WHERE rows IS NOT NULL;
 SELECT allow_owner_lookup('asset_text_changes');
+-- For what work it is meant is the one thing of such a version that may be set anew: the short codes, and nothing beside them.
+CREATE OR REPLACE FUNCTION freeze_asset_body() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (OLD.org_id,OLD.asset_id,OLD.revision,OLD.kind,OLD.title,OLD.author_id,OLD.author_alias,OLD.scope,OLD.rights,OLD.license_id,OLD.payload,OLD.digest,OLD.applicability,OLD.created_at)
+     IS DISTINCT FROM (NEW.org_id,NEW.asset_id,NEW.revision,NEW.kind,NEW.title,NEW.author_id,NEW.author_alias,NEW.scope,NEW.rights,NEW.license_id,NEW.payload,NEW.digest,
+       CASE WHEN NEW.applicability-'task_kinds' = OLD.applicability-'task_kinds' AND EXISTS (SELECT 1 FROM asset_texts t WHERE t.org_id=OLD.org_id AND t.asset_id=OLD.asset_id) THEN OLD.applicability ELSE NEW.applicability END,NEW.created_at)
+  THEN RAISE EXCEPTION 'asset version body is immutable'; END IF;
+  RETURN NEW;
+END $$;
 
 CREATE OR REPLACE FUNCTION clean_up(p_now timestamptz, p_most integer) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE old timestamptz := p_now - interval '30 days'; n bigint; total bigint := 0;

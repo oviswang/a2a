@@ -19,7 +19,7 @@ test('the texts say where our own words stand in an answer, and which language t
 test('an offer to keep something has two reasons, comes once, and never after a no; private or passing things are not offered, and with lookup off nothing is', () => {
   for (const text of [INSTRUCTIONS.auto, COMPANION.auto]) {
     const [rule, stop] = ['3', '4'].map((n) => new RegExp(`^${n}\\. .*$`, 'm').exec(text)![0]) as [string, string]
-    assert.match(rule, /At the end offer once to keep what colleagues need too: a correction by the person, or proven steps reused on purpose\./); assert.match(rule, text === COMPANION.auto ? /Only after a yes call prepare_share/ : /Show the exact text, say they see it at once, ask once\. That yes is enough for prepare_share\./); assert.match(rule, /After a no, never again\./)
+    assert.match(rule, /At the end offer once to keep what colleagues need too: a correction by the person, or proven steps reused on purpose\./); assert.match(rule, text === COMPANION.auto ? /Only after a yes call prepare_share/ : /Show the exact text, say that colleagues see it at once, or a correction once it is confirmed, ask once\. That yes is enough for prepare_share\./); assert.match(rule, /After a no, never again\./)
     assert.match(stop, /"Not this time": call nothing for this work\./)
   }
   const { description } = allOps.find((o) => o.name === 'prepare_share')!; assert.ok(description.length <= 1000)
@@ -41,6 +41,13 @@ test('whole tables and long texts are named only while the switch for them is on
     assert.ok(JSON.stringify(list).length < 32_000); assert.equal(NAMES.test(JSON.stringify([list, box.full, box.find({}), box.find({ query: 'prepare_step' }), box.find({ query: 'remove_member' })])), documents)
     for (const n of ['get_capability', 'check_workflow', 'record_checkpoint']) { assert.ok(!list.some((t) => t.name === n)); const [m] = (box.find({ query: n }) as any).matches; assert.equal(m.name, n); assert.match(m.run_with, /^run_(read|change)_tool$/) }
   }
+})
+
+test('an order is a yes but not for what is private, a yes changes nothing else, and no text promises that a correction is seen at once', () => {
+  const rule = /^3\. .*$/m.exec(WITH_DOCUMENTS.auto)![0], says = (name: string) => allOps.find((o) => o.name === name)!.description
+  assert.match(rule, /Told to change one kept here, put up or leave a file for everybody: a yes for keep_document\. Never pay, passwords or private customers, not even then\./); assert.match(says('keep_document'), /An order to put it up or leave it for colleagues, or exactly what to change, is their yes: do it in the same step\. Never pay, passwords or a list of private customers, not even on an order: say why\./)
+  assert.match(says('keep_document'), /Change what you worked out yourself only after a yes to exactly that\./); assert.match(says('prepare_share'), /If the yes comes with a change, make it and add nothing\. A correction of a colleague’s waits until they confirm it\./)
+  for (const text of [...Object.values(INSTRUCTIONS), ...Object.values(WITH_DOCUMENTS), says('prepare_share')]) if (/see it at once/.test(text)) assert.match(text, /a correction once it is confirmed|A correction of a colleague’s waits/)
 })
 
 test('short is not cryptic: a category is shown as an example, and with the Companion every state says how the organization is chosen', () => {

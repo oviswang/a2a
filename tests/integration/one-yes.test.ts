@@ -82,9 +82,17 @@ test('what somebody else looks after is handed in at once, and whoever reads the
   await w.sql(`UPDATE submissions SET content=content||'{"seen_waiting":true}' WHERE submission_id=$1`, [r.submission_id]); assert.ok((await kim.call('get_version', { ref })).waiting_change)
   await ann.call('resolve_submission', { submission_id: r.submission_id, expected_version: 1, decision: 'return', reason: '还没有定' }).catch(async () => lin.call('withdraw_submission', { submission_id: r.submission_id })); assert.equal((await kim.call('get_version', { ref })).waiting_change, undefined)
 })
-test('a change for the page, for a few people, or of a version that is not the one in use is shown to nobody else', async () => {
+test('a correction of what a colleague looks after needs no mark: with it the agent hears so, and only a contract or a promise goes on to the page, shown to nobody else', async () => {
   await fresh(); const { ref } = await limited(), change = (more: Obj): Obj => ({ ...on(ref), kind: 'knowledge', text: '加急费 86 元', ...more })
-  const x = await lin.call('prepare_share', change({ review_first: true })); assert.equal(x.status, 'confirmation_required'); await lin.approve(x.intent_id); assert.equal((await lin.call('commit_share', { intent_id: x.intent_id })).status, 'submitted'); assert.equal((await kim.call('get_version', { ref })).waiting_change, undefined)
+  const e = await rejects(lin.call('prepare_share', { ...change({ review_first: true }), person_said_yes: true }), 'PRECONDITION'); assert.match(e.message, /^还没有交上去。.*对一位客户的承诺.*去掉 person_said_yes.*都不是，就去掉 review_first/); assert.equal((await w.sql(`SELECT count(*)::int AS n FROM submissions WHERE asset_id=$1 AND status='submitted'`, [on(ref).asset_id]))[0]!['n'], 0)
+  // A promise to one customer that was never marked: its sender sees the page, and nothing is handed in before.
+  const x = await lin.call('prepare_share', change({ review_first: true })); assert.equal(x.status, 'confirmation_required'); await lin.approve(x.intent_id); const done = await lin.call('commit_share', { intent_id: x.intent_id }); assert.equal(done.status, 'submitted'); assert.equal((await kim.call('get_version', { ref })).waiting_change, undefined)
+  assert.equal((await w.sql('SELECT approval_first FROM submissions WHERE submission_id=$1', [done.submission_id]))[0]!['approval_first'], true)
+  // What is new, or one's own, waits for a page with the mark, as before.
+  assert.equal((await lin.call('prepare_share', { ...said('skill', `${newId('a')} 先量再切`), review_first: true })).status, 'confirmation_required'); assert.equal((await ann.call('prepare_share', { ...change({ review_first: true }), person_said_yes: true })).status, 'confirmation_required')
+  // Without it, colleagues see the same correction beside the one in force, and hear whom to ask.
+  await lin.call('withdraw_submission', { submission_id: done.submission_id }); assert.equal((await lin.call('prepare_share', { ...change({}), person_said_yes: true })).status, 'submitted'); const how = (await kim.call('get_version', { ref })).waiting_change.how
+  assert.match(how, /The text in force still counts\. Tell the person both in one sentence and which one is not confirmed; if it matters, ask whoever looks after it\.$/)
 })
 test('the same key with and without the yes are two requests, and a repeat of the one with it does nothing twice', async () => {
   await fresh(); const key = newId('key'), { person_said_yes: _, ...plain } = said('skill', '先封口，再称重'), x = await lin.call('prepare_share', plain, { idempotencyKey: key }); assert.equal(x.status, 'yes_in_chat')

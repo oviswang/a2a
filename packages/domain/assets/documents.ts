@@ -28,7 +28,7 @@ import { stopVersion, tookPlace } from './stop.ts'
 import { applyRows, applyText, goneOf, MOST_CHARS, MOST_COLUMNS, MOST_EDITS, MOST_ROWS, named, partsOf, pastOf, readTable, readText, rowId, sections, steps, storedTable, undoRows, undoText, writeRow, writeTable, type Done, type Edit, type Passage, type Past, type Refused, type Table, type Text } from './table.ts'
 import { checkTable, checkText, contactsIn, contactsInText, namesPassword, type Found } from './table-checks.ts'
 
-const MOST_DOCUMENTS = 200, FORGET_DAYS = 90, TOLD_ROWS = 20, PRIVATE: ReadonlySet<string> = new Set(['id_number', 'bank_account', 'pay', 'home_address'])
+const MOST_DOCUMENTS = 200, MOST_CODES = 12, FORGET_DAYS = 90, TOLD_ROWS = 20, PRIVATE: ReadonlySet<string> = new Set(['id_number', 'bank_account', 'pay', 'home_address'])
 /** From so many rows on it is a list of contacts, and from so many on a loss, which the person hears of before their yes. */
 const CONTACTS = 3, REMOVED = 5
 
@@ -40,6 +40,8 @@ const bodyOf = (x: Whole): string => (isTable(x) ? writeTable(x) : x.body)
 /** A long text has no rows. */
 const idsOf = (x: Whole): number[] => (isTable(x) ? x.ids : [])
 const contacts = (x: Whole): number => (isTable(x) ? contactsIn(x) : contactsInText(x.body))
+/** Short codes of the work that needs it. Without one it is for any work, as far as anything filters by them, and found by its title and purpose. */
+const codesOf = (given: string[] = []): string[] => { const all = [...new Set(given.map((k) => k.trim()).filter((k) => k && k !== '*'))]; return all.length ? all : ['*'] }
 
 // ── What is refused, and what has to be said first ──────────────────────────────────────────────
 function check(ctx: Ctx, x: Whole): void {
@@ -70,9 +72,11 @@ function tellFirst(all: [string, string][], told: string[] = []): void {
 }
 
 // ── A new one ───────────────────────────────────────────────────────────────────────────────────
-interface New { form: Form; title: string; x: Whole; content: { title: string; payload: Obj; details: Obj; applicability: Obj; reader_ids: string[] } }
+/** A last line `">` is left over from a call and no part of the text. Nothing else is cut: a `>` alone, `<>` or `>>>` may be meant. Whoever sent it hears so. */
+const LEFT_OVER = /\n">\s*$/
+interface New { form: Form; title: string; x: Whole; /** A last line was left out. */ cut: boolean; content: { title: string; payload: Obj; details: Obj; applicability: Obj; reader_ids: string[] } }
 function readNew(ctx: Ctx, i: Keep): New {
-  const title = i.title!.trim(), about = i.about!.trim(), form: Form = i.rows === undefined ? 'text' : 'table'; let x: Whole
+  const title = i.title!.trim(), about = i.about!.trim(), form: Form = i.rows === undefined ? 'text' : 'table', cut = form === 'text' && LEFT_OVER.test(i.text!); let x: Whole
   if (form === 'table') {
     const t = readTable(i.text!)
     if ('refused' in t) return t.refused === 'cells' ? fail('INVALID', `第 ${t.row} 行有 ${t.cells} 格，表头有 ${t.expected} 格。格子里有逗号、引号或换行的，整格要加引号。什么都没有保存。`, { rule: 'cells', row: t.row })
@@ -80,23 +84,23 @@ function readNew(ctx: Ctx, i: Keep): New {
     if (t.rows.length !== i.rows) return fail('CONFLICT', `收到 ${t.rows.length} 行，不是 ${i.rows} 行。请对照原来的表，看缺了哪几行，再把整张表发一次。什么都没有保存。`, { rule: 'rows_differ', arrived: t.rows.length, rows: i.rows, first: t.rows[0]!.find(Boolean)!, last: t.rows.at(-1)!.findLast(Boolean)! })
     x = { ...t, marks: t.rows.map(() => 1), ids: t.rows.map((_, n) => rowId(1, n)) }
   } else {
-    const body = readText(i.text!), t = /^#{1,6}\s/m.test(body) ? undefined : readTable(body)
+    const body = readText(i.text!.replace(LEFT_OVER, '')), t = /^#{1,6}\s/m.test(body) ? undefined : readTable(body)
     if (!body.trim()) return fail('INVALID', '这里没有可以留下的内容：表要有表头和至少一行。什么都没有保存。', { rule: 'empty' })
     if (t && 'head' in t && t.head.length > 1 && t.rows.length > 1) return fail('INVALID', '这看起来是一张表。请写上 rows：不算表头，一共多少行。什么都没有保存。', { rule: 'rows_differ', arrived: t.rows.length })
     x = { body, marks: sections(body).map(() => 1) }
   }
   // What can never be erased names no column and no heading.
   const content = { title, payload: { source: 'Kept here by colleagues. Each change is noted with its author.', valid_from: ctx.now.toISOString(), scope: about }, details: { statement: `${title}: ${about.replace(/[.。]$/u, '')}. The ${form === 'table' ? 'rows come' : 'text comes'} with get_version.`, source_basis: OWN_WORD, document: { form } },
-    applicability: { task_kinds: [...new Set(i.task_kinds!.map((k) => k.trim()))], languages: ['*'], markets: ['*'] }, reader_ids: [] }
+    applicability: { task_kinds: codesOf(i.task_kinds), languages: ['*'], markets: ['*'] }, reader_ids: [] }
   refuseUnsafe(ctx, content); check(ctx, x)
   if (namesPassword(content.title, content.payload['scope'] as string)) fail('SENSITIVE_CONTENT', '标题或用途里有密码。请去掉它再发。什么都没有保存。', { rule: 'credential_assignment' })
-  return { form, title, x, content }
+  return { form, title, x, cut, content }
 }
 const alike = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 const MAY_CHANGE = "status='active' AND can_read AND can_modify AND valid_from<=$1 AND (valid_until IS NULL OR valid_until>$1)"
 async function roomFor(ctx: Ctx, title: string): Promise<{ license: Row; several: boolean }> {
   const all = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, d.details->'document'->>'form' AS form, cardinality(t.row_changes) AS rows, c.at FROM asset_texts t JOIN asset_versions v ON v.org_id=t.org_id AND v.asset_id=t.asset_id AND v.revision=t.revision AND v.status='verified' JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
-    JOIN asset_text_changes c ON c.org_id=t.org_id AND c.asset_id=t.asset_id AND c.change=t.change WHERE t.org_id=app_org() AND t.body IS NOT NULL ORDER BY c.at DESC`), there = all.find((v) => alike(v['title']) === alike(title))
+    ${LAST} WHERE t.org_id=app_org() AND t.body IS NOT NULL ORDER BY c.at DESC`), there = all.find((v) => alike(v['title']) === alike(title))
   if (there) fail('CONFLICT', `已经有一份同名的在用，最近一次改动是 ${beijing(there['at'])}。请问本人：是改那一份，还是给这一份另起名字。改那一份用它的 ref 和 edits。什么都没有保存。`, { rule: 'exists', ref: refOf(there), title: there['title'], ...(there['form'] === 'table' ? { rows: there['rows'] } : {}) })
   if (all.length >= MOST_DOCUMENTS) fail('PRECONDITION', `这个组织已经有 ${MOST_DOCUMENTS} 份在用，先停用不要的才能再留。什么都没有保存。`)
   const [license, second] = await ctx.tx.rows(`SELECT license_id, label FROM licenses WHERE org_id=app_org() AND ${MAY_CHANGE} ORDER BY valid_from, license_id LIMIT 2`, [ctx.now])
@@ -117,24 +121,30 @@ async function keep(ctx: Ctx, i: Keep): Promise<Obj> {
   await tookPlace(ctx, id, revision)
   await ctx.tx.run('INSERT INTO asset_texts(org_id,asset_id,revision,body,row_changes,row_ids) VALUES (app_org(),$1,$2,$3,$4,$5)', [id, revision, bodyOf(n.x), n.x.marks, idsOf(n.x)])
   await noteChange(ctx, id, 1, n.x.marks.length, null)
-  return { status: 'kept', ref: formatRef(id, revision), title: n.title, org: ctx.org.name, ...sizeOf(n.x), change: 1, changed: [], added: 0, removed: 0, ...(several ? { license: license['label'] } : {}), next: `已经留下，同事现在就能用。不用再问。${await covers(ctx, chat)}` }
+  return { status: 'kept', ref: formatRef(id, revision), title: n.title, org: ctx.org.name, ...sizeOf(n.x), change: 1, changed: [], added: 0, removed: 0, ...(several ? { license: license['label'] } : {}), next: `已经留下，同事现在就能用。不用再问。${n.cut ? CUT : ''}${n.content.applicability['task_kinds'][0] === '*' ? WITHOUT_CODE : ''}${SIGNED}${await covers(ctx, chat)}` }
 }
+const CUT = '最后一行只有 ">，像是调用时多出来的，没有留下。确实是内容，就用 keep_document 的 edits 加回去，old 写空。', WITHOUT_CODE = '它还没有工作的短代码，同事的智能体按类别查时可能找不到。知道是哪类工作，就再用 keep_document 加上，只写 ref 和 task_kinds，不用重发内容，本人刚才的同意也包括这一步。', SIGNED = '以后每次用 keep_document 改动，都写着改的人的名字，不会通知任何人。'
+/** SQL on asset_texts `t`: the last change of what stands in it, as `c`. Codes of the work that were set since (count 0) are none. */
+const LAST = 'JOIN LATERAL (SELECT h.change, h.by_id, h.at FROM asset_text_changes h WHERE h.org_id=t.org_id AND h.asset_id=t.asset_id AND h.count>0 ORDER BY h.change DESC LIMIT 1) c ON true'
 const noteChange = (ctx: Ctx, id: string, change: number, count: number, rows: unknown, undoes: number | null = null): Promise<number> => ctx.tx.run('INSERT INTO asset_text_changes(org_id,asset_id,change,by_id,at,count,rows,undoes) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7)', [id, change, ctx.user.id, ctx.now, count, rows && JSON.stringify(rows), undoes])
 const sizeOf = (x: Whole): Obj => (isTable(x) ? { rows: x.rows.length, columns: x.head.length } : { sections: partsOf(x.body) })
 
 // ── A change, and taking one back ───────────────────────────────────────────────────────────────
 /** `before`: it was taken back already. `again` and `others`: as applyRows says. */
 interface Changed { v: Version; change: number; was: Whole; x: Whole; done: Done[] | Passage[]; say: [string, string][]; before: boolean; again: boolean; others: number[]; /** Of a row that stood twice nothing is left, because a colleague took the other one away. */ none: boolean }
-/** Holds the version before the text: whoever stops it at this moment waits for this change or is waited for, and both know of each other. */
-async function applied(ctx: Ctx, i: Keep): Promise<Changed> {
-  const v = await sayStopped(ctx, { type: 'asset', ...fixedRef(i.ref!) }, readable(ctx, i.ref!)), id = v['asset_id'] as string
+/** One that this person may change now. Holds the version before the text: whoever stops it at this moment waits for this change or is waited for, and both know of each other. `hold`: FOR UPDATE where the version itself is written, because two that both share it would wait for each other for good. */
+async function changeable(ctx: Ctx, ref: string, hold: 'FOR SHARE' | 'FOR UPDATE' = 'FOR SHARE'): Promise<{ v: Version; id: string; t: Row; was: Whole }> {
+  const v = await sayStopped(ctx, { type: 'asset', ...fixedRef(ref) }, readable(ctx, ref)), id = v['asset_id'] as string
   if (!isDocument(v)) return fail('INVALID', '这不是整张表或长文，不能这样修改。请用 prepare_share，写上它的 asset_id 和 base_revision。什么都没有改。')
-  const held = await ctx.tx.one('SELECT status, held_at FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR SHARE', [id, v['revision']]), t = (await ctx.tx.one('SELECT * FROM asset_texts WHERE org_id=app_org() AND asset_id=$1 FOR UPDATE', [id]))!
+  const held = await ctx.tx.one(`SELECT status, held_at, applicability FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 ${hold}`, [id, v['revision']]), t = (await ctx.tx.one('SELECT * FROM asset_texts WHERE org_id=app_org() AND asset_id=$1 FOR UPDATE', [id]))!
   if (t['body'] === null) return fail('CONFLICT', '这一份的内容已经删除，不能再改。什么都没有改。')
   if (held?.['status'] !== 'verified' || held['held_at']) return fail('CONFLICT', '这一份已经停用，不能再改。什么都没有改。')
   if (!await ctx.tx.one(`SELECT 1 FROM licenses WHERE org_id=app_org() AND license_id=$2 AND ${MAY_CHANGE}`, [ctx.now, v['license_id']])) return fail('FORBIDDEN', '这一份的许可现在不允许修改。什么都没有改。')
   await refuseWhenPaused(ctx.tx, ctx.org.id)
-  const change = t['change'] + 1, was: Whole = v['details'].document.form === 'table' ? storedTable(t['body'], t['row_changes'], t['row_ids']) : { body: t['body'], marks: t['row_changes'] }
+  return { v: { ...v, applicability: held['applicability'] }, id, t, was: v['details'].document.form === 'table' ? storedTable(t['body'], t['row_changes'], t['row_ids']) : { body: t['body'], marks: t['row_changes'] } }
+}
+async function applied(ctx: Ctx, i: Keep): Promise<Changed> {
+  const { v, id, t, was } = await changeable(ctx, i.ref!), change = t['change'] + 1
   const before = i.undo !== undefined && await takenBack(ctx, id, i.undo), r = before ? { ...was, done: [] } : i.undo === undefined ? await edited(ctx, id, was, i.edits!, change) : await undone(ctx, id, was, i.undo, change)
   if ('refused' in r) return refusal(ctx, id, r, i, was)
   const x: Whole = 'rows' in r ? { head: r.head, rows: r.rows, marks: r.marks, ids: r.ids } : { body: r.body, marks: r.marks }
@@ -144,14 +154,14 @@ async function applied(ctx: Ctx, i: Keep): Promise<Changed> {
 interface Kept { change: number; by: string; at: Date; alias: string | null; undoes: number | null; rows: Done[] | Passage[] }
 /** What was changed from one number on, the oldest first, as far as it is not forgotten. */
 const kept = async (ctx: Ctx, id: string, from: number): Promise<Kept[]> => (await ctx.tx.rows(`SELECT c.change, c.by_id AS by, c.at, m.alias, c.undoes, c.rows FROM asset_text_changes c LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id
-  WHERE c.org_id=app_org() AND c.asset_id=$1 AND c.change>=$2 AND c.at>$3 AND c.rows IS NOT NULL ORDER BY c.change`, [id, from, new Date(ctx.now.getTime() - FORGET_DAYS * 86_400_000)])) as unknown as Kept[]
+  WHERE c.org_id=app_org() AND c.asset_id=$1 AND c.change>=$2 AND c.at>$3 AND c.rows IS NOT NULL AND c.count>0 ORDER BY c.change`, [id, from, new Date(ctx.now.getTime() - FORGET_DAYS * 86_400_000)])) as unknown as Kept[]
 /** So long after a change the same words count as a repeat of a call whose answer was lost. Later they are an order like any other: what is out of stock was so last week, too. */
 const REPEAT_MINUTES = 60
 type After = (Table & { done: Done[]; again?: boolean; others?: number[]; none?: boolean }) | (Text & { done: Passage[] }) | Refused
 /** The record says which row of a table is meant. For a text it is read only where a passage is gone: this same call may have changed it before. */
 async function edited(ctx: Ctx, id: string, was: Whole, edits: Edit[], change: number): Promise<After> {
   if (isTable(was)) return applyRows(was, edits, change, (await kept(ctx, id, 2)).map((c) => ({ change: c.change, rows: c.rows as Done[], undoes: c.undoes, mine: c.by === ctx.user.id, old: c.at.getTime() < ctx.now.getTime() - REPEAT_MINUTES * 60_000 })))
-  const own = (await ctx.tx.one('SELECT max(change) AS n FROM asset_text_changes WHERE org_id=app_org() AND asset_id=$1 AND by_id=$2', [id, ctx.user.id]))!['n'], r = applyText(was, edits, change, own)
+  const own = (await ctx.tx.one('SELECT max(change) AS n FROM asset_text_changes WHERE org_id=app_org() AND asset_id=$1 AND by_id=$2 AND count>0', [id, ctx.user.id]))!['n'], r = applyText(was, edits, change, own)
   return 'refused' in r && r.refused === 'passage_not_there' ? applyText(was, edits, change, own, (await kept(ctx, id, 2)).reverse().flatMap((c) => c.rows as Passage[])) : r
 }
 /** Whether this change was taken back already, and that not taken back itself: by a colleague at the same moment, or by a call whose answer was lost. */
@@ -161,7 +171,7 @@ async function takenBack(ctx: Ctx, id: string, change: number): Promise<boolean>
 }
 async function undone(ctx: Ctx, id: string, was: Whole, undo: number, change: number): Promise<After> {
   const [its, ...since] = await kept(ctx, id, undo), rows = its?.change === undo ? its.rows : undefined
-  if (!rows) return fail('PRECONDITION', `没有这次改动，或者它已经超过 ${FORGET_DAYS} 天，当时的内容不再保留，不能退回。最初留下的那一次也不能这样退回。什么都没有改。`, { rule: 'undo' })
+  if (!rows) return fail('PRECONDITION', `没有这次改动，或者它已经超过 ${FORGET_DAYS} 天，当时的内容不再保留，不能退回。最初留下的那一次和工作短代码的改动也不能这样退回。什么都没有改。`, { rule: 'undo' })
   return isTable(was) ? undoRows(was, rows as Done[], change, since as Past[]) : undoText(was, rows as Passage[], change)
 }
 /** How many of the rows that go were last written by somebody else. */
@@ -187,7 +197,27 @@ async function refusal(ctx: Ctx, id: string, r: Refused, i: Keep, was: Whole): P
   if (by?.by === ctx.user.id) return fail('CONFLICT', `你要改的地方，本人自己在 ${beijing(by.at)} 已经改过。现在的样子写在 row 里。请告诉本人现在是什么，问他还要不要改。什么都没有改。`, details)
   return fail('CONFLICT', by?.alias ? `你要改的地方，${by.alias} 在 ${beijing(by.at)} 改过了。现在的样子写在 row 里。请把两种说法都告诉本人，问他以哪个为准。什么都没有改。` : i.undo === undefined ? '你要改的地方已经有人改过了。请重新读一遍，把两种说法都告诉本人，问他以哪个为准。什么都没有改。' : '这次改动之后，同一个地方又有人改过，所以不能直接退回。请重新读一遍，问本人以哪个为准。什么都没有改。', details)
 }
+/** More codes of the work beside those that colleagues gave it, or none at all. The version stays and the text is not touched, so undo is for the text alone. */
+async function refiled(ctx: Ctx, i: Keep): Promise<{ v: Version; t: Row; x: Whole; before: string[]; kinds: string[]; told: Obj }> {
+  const { v, t, was: x } = await changeable(ctx, i.ref!, 'FOR UPDATE'), before = codesOf(v['applicability'].task_kinds), kinds = codesOf(i.task_kinds!.length ? [...before, ...i.task_kinds!] : []), said = (all: string[]): string | null => (all[0] === '*' ? null : all.join(', '))
+  refuseUnsafe(ctx, { task_kinds: kinds })
+  if (kinds.length > MOST_CODES) fail('INVALID', `短代码最多 ${MOST_CODES} 个，它已经有 ${before.length} 个。什么都没有改。`, { task_kinds: before })
+  return { v, t, x, before, kinds, told: { row: null, column: 'task_kinds', was: said(before), now: said(kinds) } }
+}
+async function refile(ctx: Ctx, i: Keep): Promise<Obj> {
+  const { v, t, x, kinds, told } = await refiled(ctx, i), same = told['was'] === told['now'], change = t['change'] + Number(!same)
+  if (!same) {
+    if (!ctx.confirmed) await agreedNow(ctx, { page: doUrl(ctx.env) })
+    await ctx.tx.run(`UPDATE asset_versions SET applicability=jsonb_set(applicability,'{task_kinds}',$3) WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [v['asset_id'], v['revision'], JSON.stringify(kinds)])
+    await ctx.tx.run('UPDATE asset_texts SET change=$2 WHERE org_id=app_org() AND asset_id=$1', [v['asset_id'], change])
+    await noteChange(ctx, v['asset_id'], change, 0, told)      // no row: see LAST
+    await ctx.audit('document.changed', i.ref!, { change, count: 0 })
+  }
+  return { status: same ? 'unchanged' : 'changed', ref: i.ref!, title: v['title'], ...sizeOf(x), change, changed: same ? [] : [told], added: 0, removed: 0, next: same ? '现在已经是这样，什么都没有改。' : `已经改好。请说出改了什么、从什么改成什么。${OUT_AGAIN}${await covers(ctx, !ctx.confirmed)}` }
+}
+const OUT_AGAIN = '要去掉短代码，再用 keep_document，把 task_kinds 写成空列表，会去掉全部，然后加上要留的。'
 async function alter(ctx: Ctx, i: Keep): Promise<Obj> {
+  if (i.task_kinds) return refile(ctx, i)
   const c = await applied(ctx, i), id = c.v['asset_id'] as string, same = !c.done.length, change = same ? c.change - 1 : c.change
   if (!same) {
     if (!ctx.confirmed) await agreedNow(ctx, { page: doUrl(ctx.env) })
@@ -231,17 +261,18 @@ async function covers(ctx: Ctx, chat: boolean): Promise<string> {
 
 const open = async (ctx: Ctx, i: Keep): Promise<void> => {
   if (!ctx.env.keepDocuments) throw new AppError('UNAVAILABLE', '这项功能目前关闭，这次没有执行。', { retryable: false, details: { reason: 'documents_off' } })
-  const fresh = ['title', 'about', 'task_kinds', 'text'].filter((k) => i[k as keyof Keep] !== undefined).length, change = Number(i.edits !== undefined) + Number(i.undo !== undefined)
-  if (i.ref === undefined ? fresh !== 4 || change || !i.task_kinds!.length || !i.title!.trim() || !i.about!.trim() : fresh || i.rows !== undefined || change !== 1 || i.edits?.length === 0) fail('INVALID', '请只做一件事：留下新的（title、about、task_kinds 和 text 都要），或者改一份（ref 和 edits），或者退回一次改动（ref 和 undo）。什么都没有保存。')
+  const missing = (['title', 'about', 'text'] as const).filter((k) => k === 'text' ? i.text === undefined : !i[k]?.trim()), sent = (...keys: (keyof Keep)[]): number => keys.filter((k) => i[k] !== undefined).length
+  if (i.ref === undefined && missing.length && !sent('edits', 'undo') && sent('title', 'about', 'text', 'task_kinds', 'rows')) fail('INVALID', missing.length === 1 ? `缺少 ${missing[0]!}。什么都没有保存。` : `还缺少 ${missing.join('、')}。什么都没有保存。`, { missing })
+  if (i.ref === undefined ? missing.length || sent('edits', 'undo') : sent('title', 'about', 'text', 'rows') || sent('edits', 'undo', 'task_kinds') !== 1 || i.edits?.length === 0) fail('INVALID', '请只做一件事：留下新的（title、about 和 text），或者改一份（ref 和 edits），或者加上工作的短代码（只有 ref 和 task_kinds），或者退回一次改动（ref 和 undo）。什么都没有保存。')
   if (!isKeeper(ctx) && !(await ctx.tx.one('SELECT use_first FROM orgs WHERE id=$1', [ctx.org.id]))!['use_first']) fail('FORBIDDEN', '在这个组织，共用的表格和长文由维护人或所有者来留下和修改。什么都没有保存。')
 }
 const s = (maxLength: number, description?: string): Obj => ({ type: 'string', maxLength, ...(description ? { description } : {}) })
 const keepDocument = defineOp<Keep, unknown>({
   name: 'keep_document', title: '留下整张表或长文', scope: 'org', write: true, confirmSometimes: true, notKept: ['changed'],
-  description: 'Keep one whole table or long text that colleagues work by, or change one kept here. Offer it once when the person gave you or finished such a list, schedule, price list, handbook or template; never a folder, a conversation, code, secrets or a list of private persons. New: show title, number of rows, columns or headings, the first three rows and the last, all of it if short or put together by you; say that colleagues see it at once with the person’s name and may correct rows; ask once; a yes given before you read this is enough. Copy every row unchanged into text. Change: if the person told you exactly what to change, that is their yes, do it in the same step; what you worked out yourself, show first. Send ref and one edit for each row, all of one order in one call. Then tell them which cells, from what to what. cell_changed: a colleague changed that very cell; ask which holds. A contract or promise to one customer: prepare_share. Refused: nothing was kept.',
+  description: 'Keep one whole table or long text that colleagues work by, or change one kept here. Offer it once when the person gave you or finished such a list, schedule, price list, handbook or template; never a folder, a conversation, code, secrets or a list of private persons. An order to put it up or leave it for colleagues, or exactly what to change, is their yes: do it in the same step. Never pay, passwords or a list of private customers, not even on an order: say why. Without an order show title, number of rows, columns or headings, the first three rows and the last, all of it if short or put together by you; say that colleagues see it at once with the person’s name and may correct rows; ask once; an earlier yes is enough. Copy every row unchanged into text. Change what you worked out yourself only after a yes to exactly that. Send ref and one edit for each row, all of one order in one call. A contract or promise to one customer: prepare_share.',
   input: { type: 'object', additionalProperties: false, required: ['person_said_yes'], properties: {
     title: s(200, 'For a new one: its usual name.'), about: s(300, 'For a new one: in one sentence what it is for.'),
-    task_kinds: { type: 'array', items: s(80), maxItems: 12, description: 'For a new one: short codes of the work that needs it, such as price_quote.' },
+    task_kinds: { type: 'array', items: s(80), maxItems: MOST_CODES, description: 'Short codes of the work that needs it, such as price_quote: agents of colleagues look by them. With ref alone: adds them to the kept one, and the yes to keeping it covers that. An empty list removes all.' },
     text: s(65_536, `For a new one, all of it: a table as CSV with its header row, a text as Markdown with its headings. At most ${MOST_ROWS} rows and ${MOST_CHARS} characters.`),
     rows: { type: 'integer', minimum: 1, description: 'With a new table: how many rows it has, without the header.' },
     ref: s(100, 'For a change: the kept one.'),
@@ -258,6 +289,7 @@ const keepDocument = defineOp<Keep, unknown>({
       const n = readNew(ctx, i), say = toSay(n.x, undefined, [], 0); i.told = say.map(([, x]) => x); await roomFor(ctx, n.title)
       return { preview: { 标题: n.title, '作什么用（原文）': i.about!.trim(), ...(isTable(n.x) ? { 行数: n.x.rows.length } : {}), '整张表或长文（原文）': bodyOf(n.x), ...(say.length ? { 注意: say.map(([, x]) => x) } : {}), 说明: await seenBy(ctx) } }
     }
+    if (i.task_kinds) { const { v, before, kinds, told } = await refiled(ctx, i); return told['was'] === told['now'] ? null : { preview: { 标题: v['title'], 任务类型: [{ field: 'task_kinds', before, after: kinds }] } as Obj } }
     const c = await applied(ctx, i); if (!c.done.length) return null
     i.told = c.say.map(([, x]) => x)
     return { preview: { 标题: c.v['title'], '改动（原文）': told(c, (r) => r), ...(c.say.length ? { 注意: c.say.map(([, x]) => x) } : {}), 说明: await seenBy(ctx) } }
@@ -283,7 +315,7 @@ const eraseDocument = defineOp<{ ref: string }, unknown>({
   description: `Use only when an owner clearly asks to delete for good what a table or text that colleagues keep here holds. They press once on the trusted page; nothing brings it back. Every cell goes, also from the record of changes and from what members have open about it. Title, purpose and who kept or changed it when stay. Backups run out after at most ${BACKUP_DAYS} days. To end its use and keep the text, use suspend_version.`,
   input: input({ ref: REF }, ['ref']),
   confirm: async (ctx, i) => {
-    const { v, t, form } = await erasable(ctx, i.ref), last = (await ctx.tx.one('SELECT at FROM asset_text_changes WHERE org_id=app_org() AND asset_id=$1 AND change=$2', [v['asset_id'], t['change']]))!
+    const { v, t, form } = await erasable(ctx, i.ref), last = (await ctx.tx.one(`SELECT c.at FROM asset_texts t ${LAST} WHERE t.org_id=app_org() AND t.asset_id=$1`, [v['asset_id']]))!
     return { preview: { 标题: v['title'], '作什么用（原文）': v['payload'].scope, ...(form === 'table' ? { 行数: t['row_changes'].length } : {}), 最近改动: last['at'].toISOString(), 说明: `删掉就找不回来了。里面的内容和改动记录里的内容都会清掉，只留下名字、用途，还有谁在什么时候留过、改过。备份里的最多 ${BACKUP_DAYS} 天后也会没有。已经读到或下载的收不回来。` } }
   },
   handler: async (ctx, i) => {
@@ -291,6 +323,8 @@ const eraseDocument = defineOp<{ ref: string }, unknown>({
     const { v, form } = await erasable(ctx, i.ref, 'FOR UPDATE'), id = v['asset_id'] as string
     await ctx.tx.run('UPDATE asset_texts SET body=NULL, row_changes=\'{}\', row_ids=\'{}\', erased_at=$2, erased_by=$3 WHERE org_id=app_org() AND asset_id=$1', [id, ctx.now, ctx.user.id])
     await ctx.tx.run('UPDATE asset_text_changes SET rows=NULL WHERE org_id=app_org() AND asset_id=$1 AND rows IS NOT NULL', [id])
+    // A code may be somebody's own words. Only title, purpose and names are promised to stay.
+    await ctx.tx.run(`UPDATE asset_versions SET applicability=jsonb_set(applicability,'{task_kinds}','["*"]') WHERE org_id=app_org() AND asset_id=$1`, [id])
     const used = v['status'] === 'verified'; if (used) await stopVersion(ctx, id, v['revision'], 'other', { why: ERASED })
     await ctx.audit('document.erased', i.ref)
     await endExportsWith(ctx, i.ref)
@@ -311,13 +345,14 @@ export async function wholeOf(ctx: Ctx, v: Version): Promise<{ form: Form; text:
 export const mayChange = async (ctx: Ctx, v: Version): Promise<boolean> => !!ctx.env.keepDocuments && v['status'] === 'verified' && !v['held_at'] && !await writesStopped(ctx.tx)
   && !!await ctx.tx.one(`SELECT 1 FROM orgs o WHERE o.id=app_org() AND NOT o.writes_paused AND (o.use_first OR $3) AND EXISTS (SELECT 1 FROM licenses WHERE org_id=o.id AND license_id=$2 AND ${MAY_CHANGE})`, [ctx.now, v['license_id'], isKeeper(ctx)])
 /** One change for the page: the names of the rows, or of the passages of a text, that it altered, added and took away. Null where one has no name. `head`: it changed the headings of the table. */
-export interface Change { by: string | null; at: Date; altered: (string | null)[]; added: (string | null)[]; removed: (string | null)[]; head: boolean }
+export interface Change { by: string | null; at: Date; altered: (string | null)[]; added: (string | null)[]; removed: (string | null)[]; head: boolean; /** Only where it set the codes of the work and nothing in the text: the new ones, null for none. */ kinds?: string | null }
 /** Every change of the last 30 days, the latest first, also of rows that are gone again. */
 export async function changesOf(ctx: Ctx, v: Version, most: number | null): Promise<Change[]> {
   const all = await ctx.tx.rows(`SELECT c.at, m.alias, c.rows, t.body FROM asset_text_changes c JOIN asset_texts t USING (org_id, asset_id) LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id
     WHERE c.org_id=app_org() AND c.asset_id=$1 AND c.at>$2 AND c.rows IS NOT NULL ORDER BY c.change DESC LIMIT $3`, [v['asset_id'], new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), most]), now = v['details'].document.form === 'text' && all.length ? sections(all[0]!['body']) : []
   const named = (x: string | string[]): string | null => (typeof x !== 'string' ? x[0] : now.find((s) => s.text.includes(x.trim()))?.title ?? sections(x)[0]?.title) || null
-  return all.map((c) => { const rows = (c['rows'] as (Done | Passage)[]).flatMap((d) => ('head' in d ? [] : [{ was: d.was?.length ? d.was : null, now: d.now?.length ? d.now : null }])), of = (some: typeof rows) => some.map((d) => named((d.now ?? d.was)!))
+  return all.map((c) => { if (!Array.isArray(c['rows'])) return { by: c['alias'] ?? null, at: c['at'], altered: [], added: [], removed: [], head: false, kinds: c['rows'].now }
+    const rows = (c['rows'] as (Done | Passage)[]).flatMap((d) => ('head' in d ? [] : [{ was: d.was?.length ? d.was : null, now: d.now?.length ? d.now : null }])), of = (some: typeof rows) => some.map((d) => named((d.now ?? d.was)!))
     return { by: c['alias'] ?? null, at: c['at'], altered: of(rows.filter((d) => d.was && d.now)), added: of(rows.filter((d) => !d.was)), removed: of(rows.filter((d) => !d.now)), head: rows.length < c['rows'].length } })
 }
 const SEEN = '同事马上能看到，上面写着你的名字。每位同事都可以改里面的内容，也会写上名字，改错了能退回去。', SEEN_ONLY = '同事马上能看到，上面写着你的名字。以后由维护人和所有者来改，改错了能退回去。'
@@ -333,7 +368,8 @@ const RECENT_DAYS = 30
 export async function documentOf(ctx: Ctx, v: Version, usable: boolean): Promise<Obj | undefined> {
   if (!isDocument(v)) return undefined
   const t = (await ctx.tx.one('SELECT * FROM asset_texts WHERE org_id=app_org() AND asset_id=$1', [v['asset_id']]))!, form = v['details'].document.form as Form
-  const all = await ctx.tx.rows('SELECT c.change, c.at, m.alias FROM asset_text_changes c LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id WHERE c.org_id=app_org() AND c.asset_id=$1 AND (c.change=$2 OR c.change=ANY($3))', [v['asset_id'], t['change'], t['row_changes']]), of = new Map(all.map((c) => [c['change'] as number, c])), last = of.get(t['change'])!
+  const last = (await ctx.tx.one(`SELECT c.change, c.at, m.alias FROM asset_texts t ${LAST} LEFT JOIN memberships m ON m.org_id=t.org_id AND m.user_id=c.by_id WHERE t.org_id=app_org() AND t.asset_id=$1`, [v['asset_id']]))!
+  const all = await ctx.tx.rows('SELECT c.change, c.at, m.alias FROM asset_text_changes c LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id WHERE c.org_id=app_org() AND c.asset_id=$1 AND c.change=ANY($2)', [v['asset_id'], t['row_changes']]), of = new Map(all.map((c) => [c['change'] as number, c]))
   const common = { form, change: t['change'] as number, last_change: { by: last['alias'] ?? null, at: last['at'] }, how: (usable ? HOW : '') + DATA[form] }
   if (t['body'] === null) return { ...common, text: null, changed: [], how: GONE }
   const x: Whole = form === 'table' ? storedTable(t['body'], t['row_changes'], t['row_ids']) : { body: t['body'], marks: t['row_changes'] }, names = isTable(x) ? x.rows.map((r, n) => (named(x.rows, r[0]!) === 1 ? r[0]! : n + 1)) : sections(x.body).map((p) => p.title), since = ctx.now.getTime() - RECENT_DAYS * 86_400_000
@@ -361,10 +397,10 @@ async function mayKeep(ctx: Ctx): Promise<boolean> {
  */
 export async function documentsFor(ctx: Ctx, { said, tasks, used, purpose, starts, cards }: { said: string; tasks: string[]; used: string[]; purpose: string | undefined; starts: boolean; cards: boolean }, room: number): Promise<{ out: Obj; here: boolean; reduced: boolean; shown: Set<string> }> {
   const ids = (await ctx.tx.rows('SELECT asset_id FROM asset_texts WHERE org_id=app_org() AND body IS NOT NULL')).map((r) => r['asset_id']), there = !ids.length ? [] : await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.payload->>'scope' AS about, v.applicability->'task_kinds' AS kinds, d.details->'document'->>'form' AS form, cardinality(t.row_changes) AS rows, c.at, m.alias, ($5::text IS NULL OR $5=ANY(l.purposes)) AS allowed
-      FROM ${READABLE} JOIN asset_texts t ON t.org_id=v.org_id AND t.asset_id=v.asset_id AND t.revision=v.revision JOIN asset_text_changes c ON c.org_id=t.org_id AND c.asset_id=t.asset_id AND c.change=t.change LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id
+      FROM ${READABLE} JOIN asset_texts t ON t.org_id=v.org_id AND t.asset_id=v.asset_id AND t.revision=v.revision ${LAST} LEFT JOIN memberships m ON m.org_id=t.org_id AND m.user_id=c.by_id
     WHERE a.asset_id=ANY($4) AND a.usable ORDER BY c.at DESC, v.asset_id`, [...accessParams(ctx), ids, purpose ?? null])
   const asks = new Set(tasks.map((t) => t.toLowerCase())), kindsOf = (r: Row): string[] => (r['kinds'] as string[]).filter((k) => k !== '*'), near = sameWork(said, [...there.map((r) => ({ kinds: kindsOf(r), title: r['title'], words: [r['about']] })), ...(there.length ? used : []).map((k) => ({ kinds: [k], title: '', words: [] }))]), worth = closeness([said], there.map((r) => ({ name: kindsOf(r).join(' '), called: `${r['title']} | ${r['about']}` })))
-  const all = there.map((r, n) => ({ r, worth: worth[n]!, fits: kindsOf(r).some((k) => asks.has(k.toLowerCase())) || near[n] === 'own' || near[n] === 'same' ? 2 : near[n] ? 1 : 0 })).sort((a, b) => b.fits - a.fits || b.worth - a.worth), kept = all.some((x) => x.fits)
+  const all = there.map((r, n) => ({ r, worth: worth[n]!, fits: kindsOf(r).some((k) => asks.has(k.toLowerCase())) || near[n] === 'own' || near[n] === 'same' ? 2 : near[n] ? 1 : 0 })).sort((a, b) => b.fits - a.fits || b.worth - a.worth || Number(!kindsOf(b.r).length) - Number(!kindsOf(a.r).length)), kept = all.some((x) => x.fits)
   // One that is held back, or not licensed for this purpose, is not named, but it is kept: nobody is asked for it again.
   const doubted = await doubtful(ctx, there.map((r) => ({ id: r['asset_id'], revision: r['revision'] }))), open = all.filter(({ r }) => r['allowed'] && !doubted.has(refOf(r))), own = open.filter((x) => x.fits).map((x) => x.r), here = own.length > 0
   const bare = (r: Row): Obj => ({ ref: refOf(r), title: shortened(plainTitle(r['title']), LONGEST_TITLE) }), items: Obj[] = own.slice(0, SHOWN).map((r) => ({ ...bare(r), for: shortened(plainTitle(r['about']), LONGEST_FOR), ...(r['form'] === 'table' ? { rows: r['rows'] as number } : {}), last_change: [`${dayInWords(r['at'])}${dayAt(r['at']).slice(0, 4) === dayAt(ctx.now).slice(0, 4) ? '' : ` ${dayAt(r['at']).slice(0, 4)}`}`, ...(r['alias'] ? [plainTitle(r['alias'])] : [])].join(', ') })), mine = items.length

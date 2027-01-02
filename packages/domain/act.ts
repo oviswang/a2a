@@ -531,7 +531,7 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
 })
 
 /** What the page of a shared table or long text says besides. `changes`: the latest `most`, and one more where there are more. `stop`: for whoever may stop it now, what doing so would show. `may`: they could change it now. */
-export const viewDocument = (env: Env, userId: string, orgId: string, ref: string, most: number | null): Promise<{ changes: TextChange[]; stop: string | null; may: boolean }> => person(env, userId, (ctx) => within(ctx, orgId, async (c) => {
+export const viewDocument = (env: Env, userId: string, orgId: string, ref: string, most: number | null): Promise<{ changes: TextChange[]; /** Nothing in it was changed since it was kept. */ asKept: boolean; stop: string | null; may: boolean }> => person(env, userId, (ctx) => within(ctx, orgId, async (c) => {
   const { id, revision } = parseRef(ref) ?? notFound(), v = await assetVersion(c, id, revision, 'can_see') as Version
-  return { changes: await changesOf(c, v, most && most + 1), may: await mayChange(c, v), stop: v['status'] === 'verified' && mayStop(c, v) ? (await shownFor(c, 'suspend_version', { ref, reason: 'other' }))?.digest ?? '' : null }
+  return { changes: await changesOf(c, v, most && most + 1), asKept: !await c.tx.one('SELECT 1 FROM asset_text_changes WHERE org_id=app_org() AND asset_id=$1 AND change>1 AND count>0', [id]), may: await mayChange(c, v), stop: v['status'] === 'verified' && mayStop(c, v) ? (await shownFor(c, 'suspend_version', { ref, reason: 'other' }))?.digest ?? '' : null }
 }))

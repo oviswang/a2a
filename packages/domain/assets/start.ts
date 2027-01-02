@@ -99,7 +99,7 @@ export async function theirsToSettle(ctx: Ctx, submission: string): Promise<stri
   const x = await proposed(ctx, submission, false, true); return x?.against && await keeps(ctx, x.against) ? plainTitle(x.against.v['title']) : undefined
 }
 /** Whether they look after it themselves. An owner may decide on it too, but then somebody else is asked as well. */
-export const keeps = async (ctx: Ctx, { v }: Against): Promise<boolean> => !!await ctx.tx.one('SELECT 1 FROM assets WHERE org_id=app_org() AND asset_id=$1 AND maintainer_id=$2', [v['asset_id'], ctx.user.id])
+export const keeps = async (ctx: Ctx, { v }: { v: Row }): Promise<boolean> => !!await ctx.tx.one('SELECT 1 FROM assets WHERE org_id=app_org() AND asset_id=$1 AND maintainer_id=$2', [v['asset_id'], ctx.user.id])
 /** The other answer, where it goes back to a colleague. */
 const backWith = (s: Row): IfNo => ({ run: 'send_reply', input: { to: 'proposal', id: s['submission_id'], version: s['version'] as number, ...(s['purpose'] === 'change' ? { reason_code: 'other' } : {}) } })
 /** The same for one that can only go back. Undefined: it is their own, or not for them to decide. */

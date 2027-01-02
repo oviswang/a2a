@@ -278,7 +278,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   const shared = (res: Response, c: Confirmation): Html => {
     const lang = tagOf(res), t = inLang(res), p = c.preview ?? {}, body = p['整张表或长文（原文）'] as string | undefined
     return html`<p>${body === undefined ? strong(c.org ?? '', lang) : t(z`留给：${strong(c.org ?? '', lang)}`, e`Kept for: ${strong(c.org ?? '', lang)}`)}${!!p['作什么用（原文）'] && html`<br>${theirs(p['作什么用（原文）'], lang)}`}</p>${((p['注意'] ?? []) as string[]).map((x) => html`<p class="warn">${describe(x, '说明', lang)}</p>`)}
-      ${body === undefined ? changes(res, p['改动（原文）'] as Row[]) : allOf(res, body, String(p['标题']), p['行数'] !== undefined)}<p class="note">${describe(p['说明'], '说明', lang)}</p>
+      ${p['任务类型'] ? html`<div class="facts">${describe(p['任务类型'], '任务类型', lang)}</div>` : body === undefined ? changes(res, p['改动（原文）'] as Row[]) : allOf(res, body, String(p['标题']), p['行数'] !== undefined)}${!!p['说明'] && html`<p class="note">${describe(p['说明'], '说明', lang)}</p>`}
       <details><summary>${t('技术信息', 'Technical details')}</summary><div class="preview"><dl><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${client(res, { kind: c.client, called: c.called, agent: c.agent }, true)}</dd><dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd><dt>${t('核对码', 'Check code')}</dt><dd><code>${c.digest}</code></dd></dl></div></details>`
   }
   const until = (res: Response, c: Confirmation): Html => { const at = when(c.expiresAt, tagOf(res)); return inLang(res)(z`${at}前有效`, e`valid until ${at}`) }

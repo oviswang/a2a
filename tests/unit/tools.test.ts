@@ -1,10 +1,12 @@
 /** What clients see of the operations: texts, titles, and what the word search of find_tools answers. No database. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { allOps } from '#domain/registry.ts'
 import { toolbox, toolFor } from '#service/tools.ts'
 
-const box = toolbox(allOps, 'https://api.example.test'), every = [...box.full, ...box.short]
+const ROOT = fileURLToPath(new URL('../..', import.meta.url)), box = toolbox(allOps, 'https://api.example.test'), every = [...box.full, ...box.short]
 const find = (query?: string) => box.find(query === undefined ? {} : { query }) as any
 
 test('every tool has a title in both languages and a description that no client cuts', () => {
@@ -50,6 +52,11 @@ test('the everyday list shows the same inputs, shorter: only what tells a model 
     const { origin, ...properties } = full.inputSchema.properties as any; assert.equal(!!origin, t.name === 'prepare_share', t.name)
     assert.deepEqual([t.description, t.inputSchema], [full.description, noise({ ...full.inputSchema, properties })], t.name)
   }
+})
+test('only a trial loads keep_document at once, switched by its own variable, and nothing does so by default', () => {
+  const at = (more: Record<string, string>) => { const { A2A_TRIAL_KEEP_AT_ONCE: _, ...env } = process.env, code = `import { allOps } from '#domain/registry.ts'; import { toolbox } from '#service/tools.ts'; const b = toolbox(allOps, 'https://a.test', true), on = (looks) => b.list('short', looks).filter((t) => t._meta?.['anthropic/alwaysLoad']).map((t) => t.name); console.log(JSON.stringify([on(true), on(false)]))`
+    return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: ROOT, encoding: 'utf8', env: { ...env, ...more } })) }
+  const usual = ['suggest_assets', 'get_version', 'report_use']; assert.deepEqual([at({}), at({ A2A_TRIAL_KEEP_AT_ONCE: 'off' })], [[usual, []], [usual, []]]); const [looks, not] = at({ A2A_TRIAL_KEEP_AT_ONCE: 'on' }); assert.deepEqual([[...looks].sort(), not], [[...usual, 'keep_document'].sort(), []])
 })
 test('find_tools: plain words in English or Chinese lead to the operation, its input and how to run it', () => {
   for (const [query, want] of [['which clients can act for me', 'list_connections'], ['accept invitation', 'accept_invite'], ['退出组织', 'leave_org'], ['withdraw my proposal', 'withdraw_submission'], ['stop a version at once', 'suspend_version'], ['查看试点结果', 'pilot_summary'], ['reviews that are due', 'list_due_reviews'],

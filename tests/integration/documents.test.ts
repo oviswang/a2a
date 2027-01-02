@@ -5,6 +5,7 @@ import pg from 'pg'
 import { newId } from '#core/util.ts'
 import { changeConnection, changeUseFirst } from '#domain/connect.ts'
 import { AppError } from '#core/errors.ts'
+import { answer } from '#service/answers.ts'
 import { toolbox } from '#service/tools.ts'
 import { allOps } from '#domain/registry.ts'
 import { migrate } from '../../scripts/migrate.ts'
@@ -88,6 +89,68 @@ test('what cannot be kept is refused, and nothing of it stays', async () => {
   const again = await why(zhou.call('keep_document', table({ title: `  ${input['title']} ` })), 'CONFLICT', 'exists'); assert.equal(again.details?.['ref'], r.ref); assert.equal(again.details?.['rows'], 3)
   // Names of goods with ONLY in them are no sign of another organization.
   assert.equal((await lin.call('keep_document', table({ text: '品名,单价\nEXPORT-ONLY,3\n', rows: 1 }))).status, 'kept')
+})
+
+test('what is missing for a new one is named, and nothing else', async () => {
+  await fresh(); const no = async (more: Obj): Promise<AppError> => why(lin.call('keep_document', table(more)), 'INVALID')
+  for (const [more, missing, zh, en] of [[{ title: undefined }, ['title'], '缺少 title。什么都没有保存。', 'title is missing. Nothing was kept.'], [{ about: '  ' }, ['about'], '缺少 about。什么都没有保存。', 'about is missing. Nothing was kept.'], [{ text: undefined, task_kinds: undefined }, ['text'], '缺少 text。什么都没有保存。', 'text is missing. Nothing was kept.'], [{ title: '', about: undefined }, ['title', 'about'], '还缺少 title、about。什么都没有保存。', 'These are missing: title, about. Nothing was kept.']] as const) {
+    const e = await no(more); assert.deepEqual(e.details, { missing }); assert.equal(e.message, zh); assert.equal((answer({ message: e.message }) as Obj)['message'], en)
+  }
+  assert.match((await why(lin.call('keep_document', { ...YES }), 'INVALID')).message, /^请只做一件事/); assert.match((await why(lin.call('keep_document', { ref: 'doc@1', task_kinds: ['a'], title: 'x', ...YES }), 'INVALID')).message, /^请只做一件事/)
+})
+
+test('without a code of the work it is kept all the same, and one is added later without the text', async () => {
+  await fresh(); const input = table({ task_kinds: undefined, title: '海运纸箱尺寸' }), r = await lin.call('keep_document', input); assert.equal(r.status, 'kept'); assert.match(r.next, /还没有工作的短代码，.*只写 ref 和 task_kinds，不用重发内容，本人刚才的同意也包括这一步。.*不会通知任何人。/)
+  assert.doesNotMatch((await lin.call('keep_document', table())).next, /短代码/); assert.equal((await lin.call('keep_document', table({ task_kinds: ['', ' '] }))).status, 'kept', 'blank ones count as none')
+  const kinds = async () => (await zhou.call('get_version', { ref: r.ref })).applicability.task_kinds, before = await w.sql(`SELECT digest, title FROM asset_versions WHERE asset_id||'@1'=$1`, [r.ref]), news = async () => (await w.sql(`SELECT count(*)::int AS n FROM outbox WHERE topic NOT LIKE 'receipt%'`))[0]!['n'], was = await news(); assert.deepEqual(await kinds(), ['*'])
+  // Any colleague may, as with the rows, and the rows stay as they are.
+  const set = await zhou.call('keep_document', { ref: r.ref, task_kinds: ['box_sizes', ' box_sizes '], ...YES }); assert.equal(set.status, 'changed'); assert.deepEqual([set.changed, set.change, set.rows], [[{ row: null, column: 'task_kinds', was: null, now: 'box_sizes' }], 2, 5]); assert.match(set.next, /要去掉短代码，再用 keep_document/)
+  assert.deepEqual(await kinds(), ['box_sizes']); const d = await read(lin, r.ref); assert.equal(d['text'], PRICES); assert.equal(d['last_change'].by, 'lin', 'who set a code changed nothing in it'); assert.deepEqual(d['changed'], []); assert.deepEqual(await w.sql(`SELECT digest, title FROM asset_versions WHERE asset_id||'@1'=$1`, [r.ref]), before); assert.equal(await news(), was)
+  assert.equal((await zhou.call('keep_document', { ref: r.ref, task_kinds: ['box_sizes'], ...YES })).status, 'unchanged')
+  // A row goes on being changed and taken back around it, and it is taken out instead of taken back.
+  await change(lin, r.ref, '胶带,卷,4,', '胶带,卷,5,'); await why(lin.call('keep_document', { ref: r.ref, undo: 2, ...YES }), 'PRECONDITION', 'undo'); assert.equal((await lin.call('keep_document', { ref: r.ref, task_kinds: ['box_sizes', 'price_quote'], ...YES })).change, 4)
+  assert.equal((await zhou.call('keep_document', { ref: r.ref, undo: 3, ...YES })).status, 'changed'); assert.match((await read(lin, r.ref))['text'], /胶带,卷,4,/); assert.equal((await lin.call('keep_document', { ref: r.ref, task_kinds: [], ...YES })).changed[0].now, null); assert.deepEqual(await kinds(), ['*'])
+  await why(lin.call('keep_document', { ref: r.ref, task_kinds: ['a'], undo: 2, ...YES }), 'INVALID'); await why(lin.call('keep_document', { ref: r.ref, task_kinds: [`-----BEGIN ${'RSA'} PRIVATE KEY-----`], ...YES }), 'SENSITIVE_CONTENT')
+  // Nothing else of a version can be altered, and of anything that is no such table not even this.
+  for (const sql of [`SET title='x' WHERE asset_id||'@1'=$1`, `SET applicability=applicability||'{"markets":["SG"]}' WHERE asset_id||'@1'=$1`, `SET applicability='{"task_kinds":["x"]}' WHERE asset_id='skill' AND $1<>''`]) await assert.rejects(w.sql(`UPDATE asset_versions ${sql}`, [r.ref]), /immutable/)
+  await w.sql(`UPDATE asset_versions SET status='suspended' WHERE asset_id||'@1'=$1`, [r.ref]); await why(zhou.call('keep_document', { ref: r.ref, task_kinds: ['box_sizes'], ...YES }), 'PRECONDITION')
+})
+
+test('two at the same moment, a code and a code or a code and a row, wait for each other and both hold', async () => {
+  const c = new pg.Client({ connectionString: w.url }); await c.connect()
+  try {
+    for (const other of ['code', 'row'] as const) {
+      const ref = await keeps(lin); await c.query('BEGIN'); await c.query(`SELECT 1 FROM asset_texts WHERE asset_id||'@1'=$1 FOR UPDATE`, [ref])      // both are under way before either goes on
+      const both = Promise.all([lin.call('keep_document', { ref, task_kinds: ['first_code'], ...YES }), other === 'code' ? zhou.call('keep_document', { ref, task_kinds: ['second_code'], ...YES }) : change(zhou, ref, '胶带,卷,4,', '胶带,卷,5,')].map((p) => p.then((r: Obj) => r['status'], (e: AppError) => e.message)))
+      await new Promise((r) => setTimeout(r, 400)); await c.query('COMMIT'); assert.deepEqual(await both, ['changed', 'changed'], other)
+      const kinds = (await lin.call('get_version', { ref })).applicability.task_kinds; assert.deepEqual([...kinds].sort(), other === 'code' ? ['first_code', 'price_quote', 'second_code'] : ['first_code', 'price_quote'])
+    }
+  } finally { await c.end() }
+})
+
+test('a code is added beside those of colleagues, and whoever only adds one is never named as the last to change the table', async () => {
+  const ref = await keeps(lin, { task_kinds: undefined }), kinds = async () => (await kim.call('get_version', { ref })).applicability.task_kinds, [{ at }] = await w.sql(`SELECT at FROM asset_text_changes WHERE asset_id||'@1'=$1`, [ref]) as [Obj]
+  await zhou.call('keep_document', { ref, task_kinds: ['shipping_fee'], ...YES }); w.advance(60); const r = await kim.call('keep_document', { ref, task_kinds: ['return_handling'], ...YES }); assert.deepEqual(r.changed[0], { row: null, column: 'task_kinds', was: 'shipping_fee', now: 'shipping_fee, return_handling' }); assert.deepEqual(await kinds(), ['shipping_fee', 'return_handling'])
+  const last = async () => (await read(kim, ref))['last_change']; assert.deepEqual([(await last()).by, +new Date((await last()).at)], ['lin', +at]); await w.sql(`UPDATE asset_text_changes SET rows=NULL WHERE asset_id||'@1'=$1`, [ref]); assert.equal((await last()).by, 'lin', 'also once what was changed is forgotten')
+  // Twelve are the most, and then nothing is added.
+  const e = await why(zhou.call('keep_document', { ref, task_kinds: Array.from({ length: 11 }, (_, i) => `c${i}`), ...YES }), 'INVALID'); assert.match(e.message, /最多 12 个，它已经有 2 个/); assert.equal((answer({ message: e.message }) as Obj)['message'], 'At most 12 short codes, and it has 2 already. Nothing was changed.'); assert.equal((await kinds()).length, 2)
+  // Whoever kept it may still end it: nobody else has written in it.
+  assert.equal((await lin.call('suspend_version', { ref, reason: 'wrong_content' })).status, 'suspended')
+})
+
+test('a passage added again after one’s own new code is still a repeat and stands there once', async () => {
+  const ref = await keeps(lin, { title: '打包守则', text: '# 一\n\n先量。\n', rows: undefined }), add = { ref, edits: [{ old: '', new: '后贴单。' }], ...YES }; await lin.call('keep_document', add); await lin.call('keep_document', { ref, task_kinds: ['packing'], ...YES })
+  await lin.call('keep_document', add); assert.equal((await read(lin, ref))['text'].split('后贴单。').length, 2)
+})
+
+test('without the agreement a code is set on a page too', async () => {
+  const ref = await keeps(lin, { task_kinds: undefined }); await not(); const input = { ref, task_kinds: ['price_quote'], ...YES }, p = await lin.call('keep_document', input); assert.equal(p.status, 'confirmation_required'); assert.deepEqual(p.preview['任务类型'], [{ field: 'task_kinds', before: ['*'], after: ['price_quote'] }]); assert.equal(p.preview['说明'], undefined, 'a change of codes is not taken back, so nobody is told that it can be')
+  await lin.approve(p.intent_id); assert.equal((await lin.call('keep_document', input, { intentId: p.intent_id })).status, 'changed'); await agreed()
+})
+
+test('what is left over from a call at the end of a long text is not kept, and a real last line is', async () => {
+  for (const [end, rest] of [['\n">', ''], ['\n">\n \n', ''], ...['\n”》>', '\n"', '\n<br>', '\n>', '\n\n>', '\n<>', '\n>>>', '\n"\n>', '\n> 谢谢您\n>', '\n见">'].map((x) => [x, x] as const)] as const) { await fresh(); const r = await lin.call('keep_document', table({ text: `# 开门\n\n先开灯。${end}`, rows: undefined })) as Obj, ref = r['ref']; assert.equal(/最后一行只有 ">，.*没有留下/.test(r['next']), rest === '', 'said where it was cut, and only there'); assert.equal((await read(lin, ref))['text'], `# 开门\n\n先开灯。${rest}\n`, JSON.stringify(end)) }
+  assert.match((await read(lin, await keeps(lin, { text: '品名,单价\n木托盘,80\n>,1\n', rows: 2 })))['text'], />/, 'of a table nothing is cut')
 })
 
 test('a long text is kept with its headings and changed by the passage', async () => {

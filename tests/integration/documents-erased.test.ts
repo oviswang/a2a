@@ -31,8 +31,9 @@ test('no cell, heading, column, removed row or open confirmation is in any table
   await not(); const add = (price: number): Obj => ({ ref, edits: [{ old: '', new: `等确认的锡壶,${price},` }], ...YES }), waits = await kim.call('keep_document', add(40)), agreed = await zhou.call('keep_document', add(41)); await zhou.approve(agreed.intent_id); await fresh()
   for (const x of MARKS) assert.notDeepEqual(await left([x]), [], x)
   const record = () => w.sql(`SELECT change, by_id, at, count FROM asset_text_changes WHERE asset_id||'@1'=$1 ORDER BY change`, [ref]), before = await record()
+  await kim.call('keep_document', { ref, task_kinds: ['等确认的锡壶'], ...YES }); before.push((await record()).at(-1)!)      // a code of the work may be somebody's own words
   const done = await erase(ref); assert.equal(done['done'][0].status, 'erased'); assert.deepEqual((await left()).filter((x) => !x.startsWith('asset_texts')), []); await erase(text['ref'])
-  assert.deepEqual(await left(), []); assert.deepEqual(await record(), before); assert.equal(before.length, 3)
+  assert.deepEqual(await left(), []); assert.deepEqual(await record(), before); assert.equal(before.length, 4)
   for (const [s, c] of [[kim, waits], [zhou, agreed]] as const) { const e = await s.call('keep_document', {}, { intentId: c.intent_id }).then(() => assert.fail('it can still be used'), (x: Obj) => x); assert.ok(['CONFLICT', 'CONFIRMATION_REQUIRED'].includes(e['code']), e['code']) }
 })
 

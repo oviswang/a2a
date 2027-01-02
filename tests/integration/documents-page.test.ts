@@ -29,6 +29,14 @@ test('a table is a table, with who changed which row lately folded below it, and
   try { const page = main(await (await readerOf(s, 'zh')('kim')).open(`/do/version/${ref}`)); assert.doesNotMatch(page, /最近 30 天|对你的智能体说就行/); assert.match(page, /漆盒/) } finally { w.env.keepDocuments = true }
 })
 
+test('a new code of the work stands in the record and on the page that asks for it, each with its name', async () => {
+  const ref = await keep({ title: '纸箱尺寸', about: '订纸箱时查', task_kinds: undefined, text: '品名,长\n小箱,20\n', rows: 1 }); await zhou.call('keep_document', { ref, task_kinds: ['box_sizes'], ...YES })
+  for (const [lang, says] of [['zh', /^zhou · .* · 任务类型 · box_sizes$/], ['en', /^zhou · .* · Kind of work · box_sizes$/]] as const) { const page = main(await (await readerOf(s, lang)('kim')).open(`/do/version/${ref}`)); assert.match(plain(/<ul class="quiet">([^]*?)<\/ul>/.exec(page)![1]!), says) }
+  await not(); const p = await lin.call('keep_document', { ref, task_kinds: ['packing'], ...YES }), asks = main(await (await readerOf(s, 'en')('lin')).open(`/confirm/${p.intent_id}`)); assert.match(plain(asks), /Change .*纸箱尺寸.*box_sizes\s*changes to\s*box_sizes\s*packing/s); assert.doesNotMatch(plain(asks), /taken back/); await fresh()
+  // Who kept it stands above, not who added a code.
+  assert.match(plain(main(await (await readerOf(s, 'en')('kim')).open(`/do/version/${ref}`))), /Kept by lin/)
+})
+
 test('a long one shows 200 rows, and all of them when asked', async () => {
   const ref = await keep({ title: '库位表', about: '找东西', text: `货号,库位\n${Array.from({ length: 230 }, (_, n) => `H-${n + 1},${n % 7}`).join('\n')}\n`, rows: 230 }), b = await readerOf(s, 'zh')('ann')
   const first = main(await b.open(`/do/version/${ref}`)), more = /href="([^"]+\?all=1)"/.exec(first)![1]!; assert.equal(rowsOf(first).length, 201); assert.match(first, /前 200 行，还有 30 行/); assert.doesNotMatch(first, /H-201/)

@@ -20,7 +20,7 @@ const HERE: [string, string][] = [
 ]
 const texts = {
   // The person reads the exact text here and decides before it leaves, so it is not shown and asked about in the chat as well.
-  auto: swap(INSTRUCTIONS.auto, [...HERE, ['Show the exact text, say they see it at once, ask once. That yes is enough for prepare_share.', 'Only after a yes call prepare_share: they read the exact text here and decide.'], [' (get_version for its text)', ''], ['else nothing.\n', 'else nothing. On ORG_NOT_SELECTED ask once which listed organization to use.\n']]),
+  auto: swap(INSTRUCTIONS.auto, [...HERE, ['Show the exact text, say that colleagues see it at once, or a correction once it is confirmed, ask once. That yes is enough for prepare_share.', 'Only after a yes call prepare_share: they read the exact text here and decide.'], [' (get_version for its text)', ''], ['else nothing.\n', 'else nothing. On ORG_NOT_SELECTED ask once which listed organization to use.\n']]),
   ask: swap(INSTRUCTIONS.ask, [...HERE, ['\n- Never guess an organization. On ORG_NOT_SELECTED, tell the person.', ''], ['ask in one sentence whether to record that. Only after a yes call report_use with explicit:true.', 'call report_use. The person is asked here first.'],
     ['show the exact text here and ask once. That yes is enough for prepare_share.', 'call prepare_share with exactly that. They read it in full on this computer and decide there.']]),
 }

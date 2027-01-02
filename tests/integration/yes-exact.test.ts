@@ -89,6 +89,8 @@ test('a later version of what its sender wanted approved first takes the page, a
   await fresh(); const p: Obj = { ...way('合同一律写明三十天付款'), review_first: true }, sent = await submit(lin, p), done = await ann.confirmed('start_use', { submission_id: sent.submission_id }).catch(async () => { await w.sql('UPDATE connections SET chat_rules_at=NULL'); const s = await (await trusted('ann')).call('start_use', { submission_id: sent.submission_id }); await agreed(); return s }) as Obj
   const { review_first: _, ...plain } = p, [asset_id, rev] = String(done['ref']).split('@'), x = await onPage(lin, 'prepare_share', { ...plain, asset_id, base_revision: Number(rev), payload: { ...p['payload'], steps: '合同一律写明九十天付款' }, stops_base: { why: '改成九十天' } })
   await rejects(lin.call('commit_share', { intent_id: x['intent_id'], digest: x['digest'], person_said_yes: true }), 'CONFIRMATION_REQUIRED'); assert.equal((await row(done['ref']))['status'], 'verified')
+  // A contract stays one for a colleague who corrects it and says so.
+  await onPage(kim, 'prepare_share', { ...p, asset_id, base_revision: Number(rev), payload: { ...p['payload'], steps: '合同一律写明六十天付款' } })
 })
 
 test('with a price that is planned, a change says what holds today, what was planned and how to come back to today\'s', async () => {

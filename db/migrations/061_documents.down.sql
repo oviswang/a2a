@@ -27,5 +27,12 @@ BEGIN
   IF total < p_most THEN INSERT INTO upkeep VALUES ('clean_up', now()) ON CONFLICT (job) DO UPDATE SET finished_at = excluded.finished_at; END IF;
   RETURN total;
 END $$;
+CREATE OR REPLACE FUNCTION freeze_asset_body() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (OLD.org_id,OLD.asset_id,OLD.revision,OLD.kind,OLD.title,OLD.author_id,OLD.author_alias,OLD.scope,OLD.rights,OLD.license_id,OLD.payload,OLD.digest,OLD.applicability,OLD.created_at)
+     IS DISTINCT FROM (NEW.org_id,NEW.asset_id,NEW.revision,NEW.kind,NEW.title,NEW.author_id,NEW.author_alias,NEW.scope,NEW.rights,NEW.license_id,NEW.payload,NEW.digest,NEW.applicability,NEW.created_at)
+  THEN RAISE EXCEPTION 'asset version body is immutable'; END IF;
+  RETURN NEW;
+END $$;
 DROP TABLE asset_text_changes;
 DROP TABLE asset_texts;

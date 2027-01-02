@@ -53,7 +53,7 @@ export const WITH_DOCUMENTS: Record<string, [was: string, is: string]> = {
   suggest_assets: [' omitted names more that fits. With titles, do as its how says. narrow_by too.', ' documents: tables and long texts kept here, the current ones. With titles, do as its how says.'],
 }
 /** Loaded at once by clients that otherwise show the model only names. Only where the agent is meant to look things up by itself. */
-const AT_ONCE: ReadonlySet<string> = new Set(['suggest_assets', 'get_version', 'report_use'])
+const AT_ONCE: ReadonlySet<string> = new Set(['suggest_assets', 'get_version', 'report_use', ...(process.env['A2A_TRIAL_KEEP_AT_ONCE'] === 'on' ? ['keep_document'] : [])])      // the last one only for a trial: afterwards it goes or stays without the variable
 /** Not for the helpers. The first belong to sessions of the Companion: any other connection has one organization for good. The last sends a text that the Companion shows the person first. */
 const SESSIONS: ReadonlySet<string> = new Set(['select_org', 'context_status', 'close_context']), COMPANION_ONLY: ReadonlySet<string> = new Set([...SESSIONS, 'discover_candidates'])
 /** An input as the everyday list shows it: without what tells a model nothing, and without `origin`, which only a Companion can truthfully fill in. What is accepted stays the same: execute() goes by op.input. */
