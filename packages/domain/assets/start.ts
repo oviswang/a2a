@@ -18,7 +18,7 @@ import { endAgainst, onlyAgainst, OVER, replacedAmong, takesPlaceOf, type Agains
 import { otherwise, standsNow } from './find.ts'
 import { askOrGoOn, digestNow, holdYes, noteYes, onlyOnPage, SAID, shownAs, talks, type Before, type OnPage, type Said } from './in-chat.ts'
 import { readiness } from './share.ts'
-import { fromWhen, holdsNow, holdsToday, inForce, startsOn, stopVersion, TAKE_BACK, tookPlace, undoOf } from './stop.ts'
+import { ALSO_SAID, fromWhen, holdsNow, holdsToday, inForce, startsOn, stopVersion, TAKE_BACK, tookPlace, undoOf } from './stop.ts'
 import { PAST_WORDS, pastOf } from './stop-words.ts'
 
 /** The proposal, if it is of a kind that is used first, nobody was asked by name to look at it and this person may decide on it. `confirmed`: they look after it and answer for it, also where it changes what is in use. `page`: as the page of it would have it, whoever asks. */
@@ -127,7 +127,7 @@ async function already(ctx: Ctx, i: Start): Promise<Obj | undefined> {
 }
 const pageOf = (i: Record<string, unknown>): string => (parseRef(String(i['ref'])) ? `version/${i['ref']}` : typeof i['submission_id'] === 'string' && /^\w{1,80}$/.test(i['submission_id']) ? `proposal/${i['submission_id']}` : '')
 const start = defineOp<Start, unknown>({
-  name: STEP, title: '把还在等的用起来', scope: 'org', write: true, sensitive: true, byYes: true, nothingDone: ['yes_in_chat'], page: pageOf,
+  name: STEP, title: '把还在等的用起来', scope: 'org', write: true, sensitive: true, byYes: true, nothingDone: ['yes_in_chat'], notKept: ['also_said'], page: pageOf,
   description: 'Use to put in use what still waits for an approval it does not need: an ordinary way of working, by its author or a keeper, or a fact, price or rule, by its maintainer, also a correction that a colleague sent. It is then marked as new, or as confirmed by that one person, not as approved. Give the ref of a version or the submission_id of a proposal. yes_in_chat: nothing is done yet; do as next says. Without that agreement of the person they press once on its page. Contracts, promises to customers and restricted content still need an approval.',
   input: input({ ref: REF, submission_id: { type: 'string', maxLength: 80 }, ...SAID }),
   handler: async (ctx, i) => {
@@ -143,13 +143,14 @@ const start = defineOp<Start, unknown>({
     // Only an agent whose person agreed to that gets here without a trusted session, see core/execute.ts.
     if (inChat && x.page) return fail('CONFIRMATION_REQUIRED', LOOK_THERE[x.page], { page })
     const asks = inChat && await askOrGoOn(ctx, STEP, i, x, page); if (asks) return asks
-    const ref = s ? formatRef(s['asset_id'], (await startUse(ctx, s, confirmed))['result_revision']) : i.ref!
+    const done = s && await startUse(ctx, s, confirmed), ref = done ? formatRef(done['asset_id'], done['result_revision']) : i.ref!, also_said = done?.also_said
     if (!s) await startAccepted(ctx, at!.id, at!.revision, inChat)
     if (against) { await endAgainst(ctx, against.ends); await ctx.audit('conflict.resolved', ref) }
     else if (stops && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' FOR UPDATE`, [s!['asset_id'], parseRef(stops.ref)!.revision])) await stopVersion(ctx, s!['asset_id'], parseRef(stops.ref)!.revision, 'wrong_content', { why: stops.why, past_work: stops.past_work, swapped: true })
     await tookPlace(ctx, parseRef(ref)!.id, parseRef(ref)!.revision)
     if (inChat) await noteYes(ctx, 'started', ref, against?.ends ?? (stops ? [stops.ref] : []))
-    return { ref, status: 'in_use', confirmed, ...await inForce(ctx, ref), ...(inChat ? { ...(stops ? { stopped: stops.ref } : {}), next: confirmed ? TAKE_BACK(await undoOf(ctx, ref)) : own ? '不想让同事再用它，本人随时说一声就行：用 suspend_version 停用它。' : STOP_THEIRS } : {}) }
+    const now = await inForce(ctx, ref)
+    return { ref, status: 'in_use', confirmed, ...now, ...(also_said ? { also_said } : {}), ...(inChat ? { ...(stops ? { stopped: stops.ref } : {}), next: (also_said && !now.starts ? ALSO_SAID : '') + (confirmed ? TAKE_BACK(await undoOf(ctx, ref)) : own ? '不想让同事再用它，本人随时说一声就行：用 suspend_version 停用它。' : STOP_THEIRS) } : {}) }
   },
 })
 export const startOps: Op[] = [start]

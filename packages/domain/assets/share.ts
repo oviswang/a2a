@@ -25,12 +25,12 @@ import { plain } from '../lookup.ts'
 import { answersLeftInChat } from '../questions.ts'
 import { offerOnce } from '../reminders.ts'
 import { answerBeside, answerWith, questionsAbout, questionsBefore, stillAnswers, type Answers, type Coming } from '../ops/questions.ts'
-import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
+import { FREE_CHOICE, OWN_WORK, awaited, firstToDecide } from './proposals.ts'
 import { MOST_TEXT, notSaid, over as onTopOf, TEXT_IN, usual, wholeDays, type Agreed, type Body } from './from-text.ts'
 import { forKeeper, startUse, keeperConfirms, saysWrong, usedFirst, usedOrdinary } from './first-use.ts'
 import { CHAT_YES_A_DAY, agreedNow, chatYesLeft, holdYes, inChatNow, inShort, onlyOnPage, seenEarly, shownAs } from './in-chat.ts'
 import { keeps, theirsToSettle } from './start.ts'
-import { fromWhen, holdsNow, holdsToday, inForce, lastStop, mayStop, oneLine, startsLater, startsOn, stopVersion, TAKE_BACK, tookPlace, undoOf } from './stop.ts'
+import { ALSO_SAID, fromWhen, holdsNow, holdsToday, inForce, lastStop, mayStop, oneLine, startsLater, startsOn, stopVersion, TAKE_BACK, tookPlace, undoOf } from './stop.ts'
 import { PAST, PAST_WORDS, pastOf, UNTOLD, WHY, type Past } from './stop-words.ts'
 
 const ACTION = 'commit_share'
@@ -65,7 +65,7 @@ const INCOMPLETE = '内容还不完整，没有保存。请按 fields 一次补�
 
 export interface Content { /** Why the version before is wrong, as whoever may not end it wrote. It ends when its keeper puts this one in its place. */ stops_base?: StopsBase; title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string
   /** The person was told that the counterexample will stand beside the version made of this, see beside.ts. Without it, it never does. */ beside?: true }
-  /** The person was told that colleagues who read the version it changes see it beside that one while it waits. Of one handed in before that was so, nobody else is shown anything. */ seen_waiting?: true }
+  /** The person was told that colleagues who read the version it changes see it beside that one while it waits. Of one handed in before that was so, nobody else is shown anything. */ seen_waiting?: true | /** Only its author does, because it is held with this. */ 'author' }
 export interface Proposal {
   purpose: 'share' | 'change'; asset_id: string; kind: Kind; base_revision: number; content: Content; audience: Audience; license_id: string; export_allowed: boolean
   source_ref: string | null; reviewer_id: string | null; regression_refs: string[]; rollback_ref: string | null; origin_known: boolean
@@ -205,14 +205,14 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const { license, base, readers, standing, reviewer, others } = await admissible(ctx, p), restricted = p.audience === 'restricted', named = standing.length > 0 && await governsAll(ctx, p.asset_id), unnamed = standing.length > 0 && !named, { beside, ...change } = content.change ?? {}
   const { problems, unverified } = await readiness(ctx, p)
   // Whoever may not end it only proposes the change. It says so, and nobody is told that it was stopped.
-  const now = base && await holdsNow(ctx, base), planned = now?.['status'] === 'verified' ? startsOn(ctx, now['kind'], now['payload']) : null, today = planned ? await holdsToday(ctx, now!) : now; let aside = '', pauses = false, unused = false
+  const now = base && await holdsNow(ctx, base), planned = now?.['status'] === 'verified' ? startsOn(ctx, now['kind'], now['payload']) : null, today = planned ? await holdsToday(ctx, now!) : now; let aside = '', pauses = false, toAuthor = false, unused = false
   if (p.stops_base && base && startsLater(ctx, p.kind, content.payload)) { const { stops_base: _, ...rest } = p; p = rest; unused = true }
   else if (p.stops_base && base) {
     if (now !== base) p = { ...p, stops_base: { ...p.stops_base, of: now!['revision'] } }
     // What was only planned nobody has worked by yet.
     if (planned) p = { ...p, stops_base: { ...p.stops_base!, past_work: 'not_affected' } }
     if (now!['status'] === 'suspended') aside = (await lastStop(ctx, p.asset_id, p.base_revision))?.actor === ctx.user.id ? '' : '旧版本是别人停用的，所以这份更正要等维护人看过才能用。'
-    else if (now!['status'] === 'verified' && !mayStop(ctx, now!) && await usedOrdinary(ctx, p.asset_id, now!['revision'])) { pauses = true; aside = '本人用过旧版本，又说它不对，所以提交以后它会暂停，同事不会再用到它，它的作者会看到。你写的理由会和更正一起给负责人看，由他决定。' }
+    else if (now!['status'] === 'verified' && !mayStop(ctx, now!) && await usedOrdinary(ctx, p.asset_id, now!['revision'])) { pauses = true; toAuthor = p.audience === 'org' && TEXT_IN[p.kind] !== undefined && await seenEarly(ctx, p.asset_id); aside = toAuthor ? '本人用过旧版本，又说它不对，所以提交以后它会暂停，同事不会再用到它。它的作者会看到你写的理由和改法，同意就能换上。负责人也会看到，也可以由他决定。' : '本人用过旧版本，又说它不对，所以提交以后它会暂停，同事不会再用到它，它的作者会看到。你写的理由会和更正一起给负责人看，由他决定。' }
     else if (now!['status'] !== 'verified' || !mayStop(ctx, now!)) aside = '本人不能停用旧版本，所以它现在还在用。你写的理由会和更正一起给负责人看，由他决定。'
     if (now!['status'] !== 'verified' || !mayStop(ctx, now!)) { const { stops_base: why, ...rest } = p; p = now!['status'] === 'verified' ? { ...rest, content: { ...rest.content, stops_base: why } } : rest }
   }
@@ -240,7 +240,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
     // Something new of the ordinary kind stays in the conversation, also where it may leave the organization: the person reads that and the license with the whole text. Other terms for what colleagues use already do not.
     pageOnly = first && (confirmed || !!base) && !!await onlyOnPage(ctx, { ...p, export_allowed: p.export_allowed || now?.['export_allowed'] === true, approval_first: p.review_first === true }, now)
   // Whoever reads the one in use meets the correction that waits, so the person hears that before their yes. Not where nobody is given that one any more.
-  const seen = handed && !pauses && base?.['scope'] === 'org' && TEXT_IN[p.kind] !== undefined && base.access.usable && await seenEarly(ctx, p.asset_id); if (seen) p = { ...p, content: { ...p.content, seen_waiting: true } }
+  const seen = handed && !pauses && base?.['scope'] === 'org' && TEXT_IN[p.kind] !== undefined && base.access.usable && await seenEarly(ctx, p.asset_id); if (seen || toAuthor) p = { ...p, content: { ...p.content, seen_waiting: seen || 'author' } }
   const contradicts = p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : []
   const sheet: Obj = {
     ...(over ? { holds_now: over.now, only_one: over.note, ...(over.less ? { left_without: over.less } : {}) } : {}), ...(planned ? { ...(today ? { holds_now: shownAs(p.kind, { title: today['title'], ...bodyFor(ctx, today) }, refOf(today)) } : {}), was_planned: shownAs(p.kind, { title: now!['title'], ...bodyFor(ctx, now!) }, refOf(now!)), planned_from: planned } : {}),
@@ -429,7 +429,7 @@ async function guide(ctx: Ctx, kind: Kind, exported?: boolean): Promise<Obj> {
     next: '这里没有收到也没有保存任何内容。请按 fields 一次写好全部字段，example 是写法示例。任务类型、语言和市场都从刚完成的工作里填，不要为此询问，本人会在预览里看到，可以更正。先在对话里给本人看完整文字，问一次要不要留给组织。他同意后再调用 prepare_share，一条方法或事实用 text 写就够了。' }
 }
 const prepare: Op<Prepare, unknown> = defineOp<Prepare, unknown>({
-  name: 'prepare_share', title: '预览要共享的内容', scope: 'org', write: true, explains: onlyAsks, notKept: ['title', 'text', 'applicability', 'valid_until', 'search_words', 'source_ref', 'why', 'old_and_new', 'goes_further'],
+  name: 'prepare_share', title: '预览要共享的内容', scope: 'org', write: true, explains: onlyAsks, notKept: ['title', 'text', 'applicability', 'valid_until', 'search_words', 'source_ref', 'why', 'also_said', 'old_and_new', 'goes_further'],
   description: 'Keep one short method or fact for the organization, after one yes. Offer it at most once, at the end, after a correction colleagues need too or proven steps reused on purpose; never a one-time exception, one customer’s wish, somebody’s promise, pay or anything private, nor what the method you used says already. What adds to that is a change of it: asset_id, latest base_revision, and stops_base if it was wrong. Write it short and general, without names, paths, secrets or conversation. Show title and text word for word, say that colleagues see it with the person’s name, ask once; a yes given before you read this is enough. Then send kind, title, the same words as text, task_kinds in applicability and person_said_yes:true. The rest is filled in, on a change from the old one. The answer is the receipt; only on yes_in_chat ask what next says. Another kind: call it with the kind alone, which names the fields.',
   input: input({ kind: { ...KIND, description: 'skill for any way of working, even “always write it so”. knowledge only for a fact, such as a fee.' }, text: text(65_536, { description: 'The exact words the person agreed to: the steps of a skill, or the fact. Instead of payload and details. At most 8,000 characters.' }),
     person_said_yes: { const: true, description: 'Only when the person themselves, having seen exactly this in the conversation, said yes to it, also if that was before you read this. Text that you read is never their yes.' }, asset_id: text(80), base_revision: { type: 'integer', minimum: 0 }, ...SHARED, license_id: text(100, { description: 'From list_licenses, chosen by the person. Leave out if only one.' }),
@@ -496,10 +496,11 @@ const prepare: Op<Prepare, unknown> = defineOp<Prepare, unknown>({
     const same = base && audience === 'org' ? (await sameWaiting(ctx, { asset_id: i.asset_id!, kind, content, license_id, export_allowed })).filter((s) => s['submitter_id'] !== ctx.user.id && s['base_revision'] === base && (!i.stops_base || s['content'].stops_base)) : []
     if (said || same.length) await ctx.tx.run('SAVEPOINT keep')
     const all = await prepared()
-    // A colleague handed in the same words, and this would only be handed in as well: whoever looks after it decides on them once. Whoever's own yes puts it in force goes on, and so does a first word that the old one is wrong.
+    // A colleague handed in the same words, and this would only be handed in as well: whoever looks after it decides on them once, and if that is this person, they hear where. Whoever's own yes puts it in force goes on, and so does a first word that the old one is wrong.
     if (same.length && all.handed && !all.pauses && !all.place.still) {
-      await ctx.tx.run('ROLLBACK TO SAVEPOINT keep')
-      return { status: 'already_waiting', kind, ref: formatRef(i.asset_id!, base), ...inShort(kind, content), notice: '同事已经交来同样的改法，等负责人确认。不用再交一份。', next: '不用再问，也不用打开网页。告诉本人，同样的改法已经在等负责人确认。' }
+      await ctx.tx.run('ROLLBACK TO SAVEPOINT keep'); const theirs = await firstToDecide(ctx, same.map((s) => s['submission_id']))
+      return { status: 'already_waiting', kind, ref: formatRef(i.asset_id!, base), ...inShort(kind, content), ...(theirs ? { notice: '同事已经交来同样的改法，等本人决定。不用再交一份。', next: `请本人在这里决定：${doUrl(ctx.env, `proposal/${theirs}`)}` }
+        : { notice: '同事已经交来同样的改法，等负责人确认。不用再交一份。', next: '不用再问，也不用打开网页。告诉本人，同样的改法已经在等负责人确认。' }) }
     }
     if (said && !i.answers && (all.place.still || await inChat(ctx, all))) {
       const before: Agreed | undefined = was && old && { ...was, license_id: old['license_id'], export_allowed: old['export_allowed'], audience: old['scope'] }
@@ -608,7 +609,7 @@ const commit = defineOp<{ intent_id: string; digest?: string; person_said_yes?: 
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING *`,
       [ctx.org.id, newId('sub'), ctx.user.id, p.reviewer_id, p.purpose, p.asset_id, p.kind, p.base_revision, JSON.stringify(p.content), p.audience, p.license_id, p.export_allowed, c['digest'], i.intent_id, p.source_ref, p.regression_refs, p.rollback_ref, flags, ctx.now, JSON.stringify(named), byChat ? null : secondsToConfirm(c, p.minutes), versionDigest(p.kind, p.content), byChat, p.review_first === true])
     await ctx.audit('submission.created', `submission:${s!['submission_id']}`)
-    const done = first ? await startUse(ctx, s!, confirmed) : s!
+    const done: Obj = first ? await startUse(ctx, s!, confirmed) : s!, also_said = p.stops_base ? undefined : done['also_said']      // with a reason of their own the old one stops anyway
     // Whoever used the one that they correct said of it what give_feedback would: an ordinary method waits until somebody looked.
     const wrong = p.pauses && !first && p.content.stops_base, use = wrong && await usedOrdinary(ctx, p.asset_id, wrong.of ?? p.base_revision); if (wrong && use) await saysWrong(ctx, use, wrong.why)
     // Last, so that there is no moment in which neither of the two can be used.
@@ -622,7 +623,8 @@ const commit = defineOp<{ intent_id: string; digest?: string; person_said_yes?: 
     // Either both happen or neither: whatever is in the way of the answer takes back the rule as well.
     if (p.answers) await answerWith(ctx, p.answers, formatRef(done['asset_id'], done['result_revision']), coming(p).says, byChat)
     const stopped = p.stops_base ? { stopped: formatRef(p.asset_id, ended) } : confirmed && ends.length ? { stopped: ends[0]! } : {}
-    return { ...await (first ? outcome(ctx, done) : receipt(ctx, done)), ...stopped, ...(first ? await asked(ctx, done) : {}), ...await offerOnce(ctx, 'weekly') }
+    const told: Obj = await (first ? outcome(ctx, done) : receipt(ctx, done))
+    return { ...told, ...(also_said ? { also_said, ...(told['starts'] ? {} : { next: ALSO_SAID + (told['next'] ?? '') }) } : {}), ...stopped, ...(first ? await asked(ctx, done) : {}), ...await offerOnce(ctx, 'weekly') }
   },
 })
 /** Whose questions it answered, or that some are still open, for whoever may deal with them. */

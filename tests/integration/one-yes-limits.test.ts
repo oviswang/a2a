@@ -9,7 +9,7 @@ import { newId } from '#core/util.ts'
 import { tell } from '#service/answers.ts'
 import { startTestService } from '#service/testing.ts'
 import { traces } from './assets-fixtures.ts'
-import { main, readerOf } from './every-page.kit.ts'
+import { main, press, readerOf } from './every-page.kit.ts'
 import { rejects, type Session } from '../harness.ts'
 import { ann, changed, fact, fresh, keep, kim, lin, mei, not, use, w, way, zhou, type Obj } from './yes.kit.ts'
 
@@ -94,6 +94,16 @@ test('where the correction pauses the version, nobody is said to see it there', 
   await fresh(); const { ref } = await keep(lin, way('先看编号，再看时间')); await use(zhou, ref)
   const r = await send(zhou, { ...on(ref), kind: 'skill', text: '先看时间，再看编号', person_said_yes: true, stops_base: { why: '顺序反了' } }); assert.equal(r['status'], 'submitted'); assert.match(r['notice'], /它会暂停/); assert.doesNotMatch(r['next'], /同事查到/); assert.equal((await kim.call('get_version', { ref })).usable, false)
 })
+test('the author of a method that is held with a correction reads it, and one sentence of theirs puts it in force', async () => {
+  await fresh(); const ref = (await send(lin, said('skill', '请客户不用寄回')))['ref'], c = { ...change(ref, '请客户寄回，运费我们出'), kind: 'skill' }; await use(zhou, ref)
+  const r = await send(zhou, { ...c, stops_base: { why: '要看是哪批漆' } }); assert.match(r['notice'], /它的作者会看到你写的理由和改法/); w.advance(1)
+  const mine = (await lin.call('get_version', { ref })).waiting_change; assert.equal(mine.text, '请客户寄回，运费我们出'); assert.match(mine.how, /This person wrote the held text.*prepare_share with exactly this one/); assert.ok(!JSON.stringify(mine).includes('zhou'))
+  for (const s of [kim, zhou, ann]) assert.equal((await s.call('get_version', { ref })).waiting_change, undefined, 'nobody else is given it')
+  const s = await startTestService(w); try { for (const [lang, says] of [['zh', `把 ${ref} 换成同事交来的改法`], ['en', `Change ${ref} to the correction that a colleague handed in`]] as const) { const page = main(await (await readerOf(s, lang)('lin')).open(`/do/version/${ref}`)); assert.ok(page.includes('请客户寄回，运费我们出') && page.includes(says), page) } } finally { await s.close() }
+  const done = await send(lin, c); assert.deepEqual([done['status'], done['ref']], ['in_use', `${on(ref).asset_id}@2`]); assert.equal(await open(ref), 0); assert.equal((await zhou.call('get_submission', { submission_id: r['submission_id'] })).status, 'accepted'); assert.equal((await kim.call('get_version', { ref: done['ref'] })).usable, true)
+  // Let go on, it is shown to nobody: whoever sent it was told of the author alone.
+  const two = (await send(lin, said('skill', '先称重')))['ref']; await use(zhou, two); await send(zhou, { ...change(two, '先拍照'), kind: 'skill', stops_base: { why: '没有照片' } }); await lin.call('resume_held_version', { ref: two, reason: '称重就够' }); assert.equal(await beside(two), undefined); assert.equal(await beside(two, lin), undefined)
+})
 test('a change that holds from a later day is not to be used before it, and one whose end has passed is not shown', async () => {
   await fresh(); const ref = await price(); await send(lin, change(ref, '从 2027 年 3 月 1 日起加急费 90 元', { payload: { valid_from: '2027-03-01' } }))
   const how = (await beside(ref))!['how'] as string; assert.match(how, /It would hold only from 2027-03-01; until then use the text in force\.$/); assert.doesNotMatch(how, /Use it/)
@@ -144,6 +154,29 @@ test('the yes of somebody who decides counts also after a look, and for the prop
   const two = await price(), d = change(two, '加急费 99 元'), a = await send(lin, d), b = await send(zhou, { ...d, stops_base: { why: '平台规则变了' } }); assert.deepEqual([a['status'], b['status'], await open(two)], ['submitted', 'submitted', 2])
   const x = await ann.call('start_use', { submission_id: b['submission_id'] }); assert.match(JSON.stringify(x), /平台规则变了/); assert.equal((await ann.call('start_use', { submission_id: b['submission_id'], digest: x.digest, person_said_yes: true })).status, 'in_use'); assert.equal(await open(two), 0)
   assert.deepEqual((await w.sql('SELECT submission_id, result_revision, resolved_by FROM submissions WHERE asset_id=$1 AND base_revision=1 ORDER BY submitted_at, submission_id', [on(two).asset_id])).map((s) => [s['result_revision'], s['resolved_by']]), [[2, 'user_ann'], [2, 'user_ann']])
+})
+test('the reason of a colleague whose equal correction is settled is not lost: whoever said yes hears it, and decides whether the old one stops', async () => {
+  const WHY = '平台不许收 50 元', given = { stops_base: { why: WHY, past_work: 'look_again' } }, hears = (r: Obj, ref: string): void => { assert.deepEqual(r['also_said'], { ref, why: WHY }); assert.match(r['next'], /^(不用再问。)?还有一位同事交来过同样的改法，并说旧的不对/); assert.ok(!('stopped' in r)) }
+  // Their own order, and the yes for the proposal of another colleague who gave no reason.
+  await fresh(); const one = await price(), c = change(one, '加急费 96 元'); await use(kim, one); await send(lin, { ...c, ...given }); const r = await send(ann, c); assert.equal(r['status'], 'in_use'); hears(r, one)
+  assert.equal((await w.sql(`SELECT count(*)::int AS n FROM idempotency WHERE response::text LIKE '%'||$1||'%'`, [WHY]))[0]!['n'], 0, 'the stored answer has no copy')
+  const two = await price(), d = change(two, '加急费 95 元'), a = await send(lin, d); await send(zhou, { ...d, ...given }); const x = await ann.call('start_use', { submission_id: a['submission_id'] }); hears(await ann.call('start_use', { submission_id: a['submission_id'], digest: x.digest, person_said_yes: true }), two)
+  // Nothing was stopped on a word that nobody had looked at. It is one call, and then whoever used the old one hears of it.
+  const status = async (ref: string): Promise<string> => (await w.sql(`SELECT status FROM asset_versions WHERE asset_id||'@'||revision=$1`, [ref]))[0]!['status']; assert.deepEqual([await status(one), await status(two)], ['verified', 'verified'])
+  const stop = { ref: one, reason: 'wrong_content', why: WHY, past_work: 'look_again' }, y = await ann.call('suspend_version', stop); if (y.status === 'yes_in_chat') await ann.call('suspend_version', { ...stop, digest: y.digest, person_said_yes: true }); assert.equal(await status(one), 'suspended'); assert.match(JSON.stringify(await opens('kim')), new RegExp(WHY)); assert.equal((await kim.call('get_version', { ref: r['ref'] })).usable, true)
+  // With a reason of their own there is nothing to add, nor where nobody gave one.
+  for (const [theirs, hers] of [[given, { stops_base: { why: '涨价了' } }], [{}, {}]]) { const ref = await price(), e = change(ref, '加急费 94 元'); await send(lin, { ...e, ...theirs }); const q = await send(ann, { ...e, ...hers }); assert.equal(q['status'], 'in_use'); assert.ok(!('also_said' in q)) }
+  const s = await startTestService(w); try { for (const lang of ['zh', 'en'] as const) {
+    const ref = await price(), e = change(ref, '加急费 93 元'), b = await send(lin, e); await send(zhou, { ...e, ...given }); const reader = await readerOf(s, lang)('ann'), page = await press(reader, await reader.open(`/do/proposal/${b['submission_id']}`), 'start')
+    assert.ok(main(page).includes(WHY), main(page)); assert.ok(main(page).includes(`/do/version/${ref}"`)); assert.match(main(await reader.open(`/do/version/${ref}`)), /<button/, 'where it can be stopped')
+  } } finally { await s.close() }
+})
+test('whoever may decide on a correction that waits hears where, and is not told to wait for somebody else', async () => {
+  const where = (r: Obj, id: string): void => { assert.equal(r['status'], 'already_waiting'); assert.equal(r['notice'], '同事已经交来同样的改法，等本人决定。不用再交一份。'); assert.ok(r['next'].endsWith(`/do/proposal/${id}`), r['next']) }
+  await fresh(); const ref = await price(), method = (await send(zhou, said('skill', '先看编号，再看图')))['ref'], c = change(ref, '加急费 92 元'), d = { ...change(method, '先看图，再看编号'), kind: 'skill' }, b = await send(lin, d)
+  where(await send(mei, d), b['submission_id']); assert.doesNotMatch(JSON.stringify(await send(kim, d)), /http/, 'nobody else gets an address')
+  await w.sql(`UPDATE orgs SET use_first=false WHERE id='studio'`)
+  try { const a = await send(lin, c); where(await send(ann, c), a['submission_id']); assert.match((await send(kim, c))['next'], /等负责人确认/) } finally { await w.sql(`UPDATE orgs SET use_first=true WHERE id='studio'`) }
 })
 test('what is not the same waits on: other words, another reach of the license, and what a colleague only wants looked at', async () => {
   await fresh(); const ref = await price(), c = change(ref, '加急费 91 元'); await send(lin, c); await send(zhou, change(ref, '加急费 90 元')); assert.equal((await send(ann, c))['status'], 'in_use'); assert.equal(await open(ref), 1)

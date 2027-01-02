@@ -14,6 +14,7 @@ import { stillPossible, viewClosing } from '#domain/act.ts'
 import { CHAT, viewConnections } from '#domain/connect.ts'
 import { EFFECTS } from '#domain/effects.ts'
 import { EARLY, NOBODY, UNFINISHED } from '#domain/assets/share.ts'
+import type { AlsoSaid } from '#domain/assets/first-use.ts'
 import { getOp } from '#domain/registry.ts'
 import type { Replaced } from '#core/place.ts'
 import { beijing, brief, isPrepared, PREPARED_STEP, SEND_REPLY } from '#core/util.ts'
@@ -135,6 +136,9 @@ export async function waitsCard(env: Env, res: Response, me: WebSession): Promis
     ${!!last && quiet(t(z`${last} 份内容没有提交，已经清除`, many(last, e`1 text was not handed in and is erased`, e`${last} texts were not handed in and are erased`)), t('打开看看原因', 'open it to see why'))}` }
 }
 
+/** The reason of a colleague that nobody has looked at yet, see startUse(): with what can be done about it, and where. */
+export const alsoSaid = (res: Response, out?: Row): Html | false => { const t = inLang(res), x = out?.['also_said'] as AlsoSaid | undefined
+  return !!x && html`<div class="note"><p>${t('还有一位同事交来过同样的改法，并写了旧的哪里不对：', 'A colleague had handed in the same correction and wrote what is wrong with the old one:')}</p><p>${theirs(x.why, tagOf(res))}</p>${!out!['starts'] && html`<p>${t('确实不对，就停用旧的版本，用过它的同事才会知道。', 'If it is wrong, stop the old version. Only then do colleagues who used it hear of it.')} <a href="/do/version/${x.ref}">${t('打开旧的版本', 'Open the old version')}</a></p>`}</div>` }
 /** What a yes in the conversation is enough for and what it is not, in the same words wherever somebody can agree to it. */
 export const chatCovers = (res: Response, /** env.keepDocuments */ documents?: boolean): Html => { const t = inLang(res); return html`${t('留下方法、向同事提问、答复同事、更新你负责的价格和规定，都先给你看内容，你说“好”才生效，说错了可以改回去。', 'Keeping methods, asking or answering colleagues, updating prices and rules you look after: you see it first, your yes decides, and mistakes can be put right.')}${documents && html`<br>${t('大家共用的表格和长文，你说留就留下，说清楚要改什么就马上替大家改好，写上你的名字，能退回去。', 'Tables and long texts for everybody are kept when you say so. Say clearly what to change, and it is changed for everybody at once, under your name, and can be taken back.')}`}<br>${documents ? t('合同、邀请成员、权限、导出和彻底删除，仍然在网页上确认。', 'Contracts, invitations, rights, exports and erasing for good stay on a page.') : t('合同、邀请成员、权限、导出和删除，仍然在网页上确认。', 'Contracts, invitations, rights, exports and deletion stay on a page.')}` }
 /** The same with the button, for a connection that lacks any part of it. False where nothing is left to agree to. */
@@ -353,7 +357,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
         return status === 'denied' ? { title, how: 'refused', says: html`${c.status === 'confirmed' ? inTag(TAKEN_BACK, lang) : t('已拒绝，没有提交，内容已清除。', 'Refused. It was not handed in, and its content is erased.')}` } : { title, how: 'not', says: html`${status === 'consumed' ? html`${done(c.action, lang)}${isReport(c) && html` ${becomes(res, c.action)}`}` : inTag(outcome(status, 'deny'), lang)}` }
       }
       const x = await agree(me, c, digest)
-      if (x.how === 'done') { const note = adds(x.out); return { title, how: 'done', says: html`${done(c.action, lang, x.out)}${note?.own && html` ${told(res, note.text)}`}<br><span class="quiet">${becomes(res, c.action, x.out)}</span>`, note: note && !note.own && !note.routine ? note.text : undefined, ...(note && !note.routine ? {} : { head: doneHead(c.action, lang, x.out) }) } }
+      if (x.how === 'done') { const note = adds(x.out); return { title, how: 'done', says: html`${done(c.action, lang, x.out)}${note?.own && html` ${told(res, note.text)}`}<br><span class="quiet">${becomes(res, c.action, x.out)}</span>${alsoSaid(res, x.out)}`, note: note && !note.own && !note.routine ? note.text : undefined, ...(note && !note.routine ? {} : { head: doneHead(c.action, lang, x.out) }) } }
       if (x.how === 'kept') return { title, how: 'kept', says: html`${inTag(STATUS_TEXT['confirmed']!, lang)}` }
       if (x.how === 'over') return { title, how: x.status === 'consumed' ? 'done' : 'not', says: html`${inTag(outcome(x.status, 'approve', c.ended), lang)}${c.ended === 'taken' && html` ${t('如果有更新的一份，它在下面。', 'If there is a newer one, it is below.')}`}` }
       if (x.how === 'waits') return { title, how: 'not', says: html`${not(x.why)} ${stillWaits(res, c)}` }
@@ -382,7 +386,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
     const t = inLang(res), lang = tagOf(res), joined = !!first && ['create_org', 'accept_invite'].includes(c.action), connect = joined && !first?.['in_use'], note = c.action === 'commit_share' ? adds(first) : null, left = await rest(res, me, c), then = (nowIn(first) ?? DONE[c.action])?.then, see = becomes(res, c.action, first)
     // Asked where it would have saved them this page, and only until they agreed to all of it.
     const chat = (nowIn(first) || c.action === 'ask_colleague' && !!first) && !left.n && await chatOffer(env, res, me, csrf(me), c.connection)
-    send(res, headline(doneHead(c.action, lang, first)), html`${!!first?.['answered'] && html`<p>${t('已经答复提问的同事。他下次查看有什么等他处理时，就会看到。', 'The colleague who asked has been answered, and sees it the next time they look at what waits for them.')}</p>`}${!!first?.['starts'] && html`<p>${t(z`从 ${beijing(String(first['starts']))} 起生效。`, e`In force from ${onClock(beijing(String(first['starts'])), lang)}.`)}</p>`}${then && (!note || note.routine) && html`<p>${inTag(then, lang)}</p>`}${joined && html`<p>${!connect ? askYourself(lang) : html`<strong>${t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</strong>`}</p>`}${note && !note.routine && added(res, note.text)}${joined && firstMethod(lang)}${left.left}
+    send(res, headline(doneHead(c.action, lang, first)), html`${!!first?.['answered'] && html`<p>${t('已经答复提问的同事。他下次查看有什么等他处理时，就会看到。', 'The colleague who asked has been answered, and sees it the next time they look at what waits for them.')}</p>`}${!!first?.['starts'] && html`<p>${t(z`从 ${beijing(String(first['starts']))} 起生效。`, e`In force from ${onClock(beijing(String(first['starts'])), lang)}.`)}</p>`}${then && (!note || note.routine) && html`<p>${inTag(then, lang)}</p>`}${joined && html`<p>${!connect ? askYourself(lang) : html`<strong>${t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</strong>`}</p>`}${note && !note.routine && added(res, note.text)}${alsoSaid(res, first)}${joined && firstMethod(lang)}${left.left}
       ${chat || left.on() || (connect || left.left || note && !note.routine ? html`<p>${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>` : nothingMore(lang))}
       ${see && html`<p class="quiet">${see}</p>`}${note?.routine && html`<details><summary>${t('由谁决定，怎么提醒对方', 'Who decides, and how to remind them')}</summary>${added(res, note.text)}</details>`}`)
   }

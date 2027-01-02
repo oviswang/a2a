@@ -31,7 +31,7 @@ import { inLang, langOf, tagOf, type InLang } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { e, inSource, many, NAMES, z } from '../texts.ts'
 import { problemOf, saying, TITLES } from '../words.ts'
-import { nothingMore, waitsCard } from './confirm.ts'
+import { alsoSaid, nothingMore, waitsCard } from './confirm.ts'
 import { feedbackSwitch, ownReports } from './platform.ts'
 import { fieldOf } from './refused.ts'
 import { apart, inARow, ofOurs } from './row.ts'
@@ -486,7 +486,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   }
   const inUseNow = async (res: Response, me: WebSession, org: string, out: Obj): Promise<void> => {
     const t = inLang(res), sure = out['confirmed'] === true, from = out['starts'] as string | undefined
-    send(res, from ? t('已经确认', 'It is confirmed') : sure ? t('已经生效', 'It is in force') : t('同事现在就能用了', 'Colleagues can use it now'), html`${!!from && html`<p>${t(z`从 ${from} 起生效。`, e`In force from ${onClock(from, tagOf(res))}.`)}</p>`}<p>${sure ? t('想停用，或者用回上一个版本，对你的智能体说一声就行。', 'To stop it or go back to the version before, just tell your agent.') : t('它标为“新方法”。两位同事用过并且说有效，就变成“已验证”。', 'It is marked as new. Once two colleagues used it and said that it worked, it is proven.')}</p>${await following(res, me, org) || nothingMore(tagOf(res))}`)
+    send(res, from ? t('已经确认', 'It is confirmed') : sure ? t('已经生效', 'It is in force') : t('同事现在就能用了', 'Colleagues can use it now'), html`${!!from && html`<p>${t(z`从 ${from} 起生效。`, e`In force from ${onClock(from, tagOf(res))}.`)}</p>`}<p>${sure ? t('想停用，或者用回上一个版本，对你的智能体说一声就行。', 'To stop it or go back to the version before, just tell your agent.') : t('它标为“新方法”。两位同事用过并且说有效，就变成“已验证”。', 'It is marked as new. Once two colleagues used it and said that it worked, it is proven.')}</p>${alsoSaid(res, out)}${await following(res, me, org) || nothingMore(tagOf(res))}`)
   }
   /** That nobody pressed a button for it: an agent wrote down what the person had said. */
   const byChat = (res: Response, was: boolean): [string, unknown][] => (was ? [[inLang(res)('记录方式', 'How it was recorded'), inLang(res)('由智能体按本人的话记录', 'Written down by an agent as the person had said it')]] : [])
@@ -505,7 +505,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${asks && html`<h2>${t('同事说', 'What the colleague says')}</h2>${why.length ? why.map((n) => html`<div class="preview"><p>${said(n)}</p></div>`) : html`<p>${t('没有写原因。', 'No reason was given.')}</p>`}`}
       ${facts([[t('组织', 'Organization'), named(res, v.place)], [t('标题', 'Title'), strong(x['title'], tagOf(res))], [t('类型', 'Type'), kindName(res, x['kind'])], [t('作者', 'Author'), x['author']], [t('状态', 'Status'), t(...FIRST_USE[state !== 'new' ? state : !confirmed ? 'new' : taken ? 'taken_over' : 'confirmed']!)], ...byChat(res, v.inChat)])}
       ${altered(res, v.change?.diff ?? [], v.change?.why, v.change?.base)}${asks ? more(t('看完整内容', 'Read all of the content'), content(res, x)) : html`<h2>${t('完整内容', 'All of the content')}</h2>${content(res, x)}`}
-      ${asks && html`${press('go_on', t('没有问题，让它继续使用', 'It is right: let it go on'), false)}${v.own && more(t('要改一下…', 'It needs a change…'), html`<p>${t('请对你的智能体说：', 'Tell your agent:')}</p>${copyable(res, t(z`修改 ${x['ref']}，改好后给我看`, e`Change ${x['ref']} and show it to me`), 'agent')}`)}`}${end}
+      ${asks && html`${press('go_on', t('没有问题，让它继续使用', 'It is right: let it go on'), false)}${v.own && (x['waiting_change'] ? more(t('同事的改法对，换成它…', 'The correction is right: use it…'), html`<p>${t('请对你的智能体说：', 'Tell your agent:')}</p>${copyable(res, t(z`把 ${x['ref']} 换成同事交来的改法`, e`Change ${x['ref']} to the correction that a colleague handed in`), 'agent')}`) : more(t('要改一下…', 'It needs a change…'), html`<p>${t('请对你的智能体说：', 'Tell your agent:')}</p>${copyable(res, t(z`修改 ${x['ref']}，改好后给我看`, e`Change ${x['ref']} and show it to me`), 'agent')}`))}`}${end}
       ${more(t('技术信息', 'Technical details'), shown(res, { ref: x['ref'], license: x['license']?.label, digest: x['digest'] }))}`))
   }
   /** What agents are told beside the one in force. */

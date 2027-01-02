@@ -53,8 +53,13 @@ export async function keeperConfirms(ctx: Ctx, p: Asked, { ready, copy, runs }: 
 }
 /** What a member hands to whoever looks after it, a correction above all, where that one could put it in force alone: a word of theirs is enough for this, because nothing holds before it is decided. Nothing that somebody wanted approved first, nor for a reviewer by name. */
 export const forKeeper = (p: Asked, { ready, copy, runs }: { ready: boolean; copy: boolean; runs: boolean }): boolean => ready && !copy && !runs && p.review_first !== true && !p.reviewer_id && p.audience === 'org' && KINDS_CONFIRMED.has(p.kind)
-/** Puts a submitted proposal in force. For a method that is used first nobody decided on it, so nobody is written down as having done so. `confirmed`: whoever looks after it did. */
-export async function startUse(ctx: Ctx, s: Row, confirmed = false): Promise<Row> {
+/** What a colleague who had handed in the same words said is wrong with the old one. */
+export interface AlsoSaid { ref: string; why: string }
+/**
+ * Puts a submitted proposal in force. For a method that is used first nobody decided on it, so nobody is written down as having done so. `confirmed`: whoever looks after it did.
+ * `also_said`: whoever said yes did not see this, so it stops nothing. But it goes with that proposal, so they hear it now or never.
+ */
+export async function startUse(ctx: Ctx, s: Row, confirmed = false): Promise<Row & { also_said?: AlsoSaid }> {
   const { alias } = (await ctx.tx.one('SELECT alias FROM memberships WHERE org_id=$1 AND user_id=$2', [ctx.org.id, s['submitter_id']]))!
   const { revision } = await accept(ctx, { ...s, submitter: alias }), ref = formatRef(s['asset_id'], revision)
   await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=$3, first_use_at=$3, confirmed_by=$4 WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [s['asset_id'], revision, ctx.now, confirmed ? ctx.user.id : null])
@@ -63,8 +68,13 @@ export async function startUse(ctx: Ctx, s: Row, confirmed = false): Promise<Row
   const done = await take(s, confirmed && s['submitter_id'] !== ctx.user.id ? ctx.user.id : null)
   await ctx.audit(confirmed ? 'version.confirmed' : 'version.used_first', ref, { submission: s['submission_id'], by_chat: s['by_chat'] })
   // The same words of somebody else, which waited: they are in force now, so nobody decides on them again, and whoever sent them hears it as of any other.
-  if (s['audience'] === 'org' && s['base_revision']) for (const x of await sameWaiting(ctx, s as never)) if (await take(x, ctx.user.id)) await ctx.audit('submission.accepted', ref, { submission: x['submission_id'] })
-  return done!
+  let also_said: AlsoSaid | undefined
+  if (s['audience'] === 'org' && s['base_revision']) for (const x of await sameWaiting(ctx, s as never)) if (await take(x, ctx.user.id)) {
+    await ctx.audit('submission.accepted', ref, { submission: x['submission_id'] })
+    const wrong = x['content'].stops_base, old = wrong?.of ?? x['base_revision']
+    if (wrong && !s['content'].stops_base && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified'`, [s['asset_id'], old])) also_said ??= { ref: formatRef(s['asset_id'], old), why: wrong.why }
+  }
+  return { ...done!, ...(also_said ? { also_said } : {}) }
 }
 
 const IS_DOCUMENT = `EXISTS (SELECT 1 FROM asset_texts t WHERE t.org_id=v.org_id AND t.asset_id=v.asset_id)`

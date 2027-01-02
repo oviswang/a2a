@@ -28,6 +28,8 @@ export const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org
 export const WAITING = `${VISIBLE} AND s.status='submitted' AND s.submitter_id<>$1 AND ((s.reviewer_id=$1 AND ${REVIEWER}) OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0) OR ($2 AND NOT ${REVIEWER} AND (s.base_revision=0 OR ${OTHERS_DECIDE('s.asset_id', 's.submitter_id', 's.audience')}
   OR EXISTS (SELECT 1 FROM memberships o WHERE o.org_id=s.org_id AND o.user_id=$1 AND 'owner'=ANY(o.permissions)) AND (s.audience<>'restricted' OR ${BASE('can_review')})
     AND NOT EXISTS (SELECT 1 FROM assets a JOIN memberships k ON k.org_id=a.org_id AND k.user_id=a.maintainer_id WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND k.user_id<>s.submitter_id AND k.status='active' AND k.permissions && '{maintainer,owner}'))))`
+/** The first of these proposals that is on this person's own list. */
+export const firstToDecide = async (ctx: Ctx, ids: string[]): Promise<string | undefined> => (await ctx.tx.one(`SELECT s.submission_id AS id FROM submissions s WHERE ${WAITING} AND s.submission_id=ANY($5) ORDER BY 1 LIMIT 1`, [...who(ctx), ids]))?.['id']
 /** Whether somebody has this proposal on their list. Once it was decided it is on nobody's, and what was said of it stays. */
 export async function awaited(ctx: Ctx, s: Record<string, any>): Promise<boolean> {
   if (s['status'] !== 'submitted') return true

@@ -231,6 +231,8 @@ export async function inForce(ctx: Ctx, ref: string): Promise<{ notice: string; 
 }
 /** After going back, which nobody undoes by going forward again: what was stopped stays stopped. */
 export const WENT_BACK = '想再换成别的内容，本人随时说一声就行：用 prepare_share 再留一次。'
+/** With the reason of a colleague that nobody has looked at yet, where the new one holds already. */
+export const ALSO_SAID = '还有一位同事交来过同样的改法，并说旧的不对，原话在 also_said 里。请告诉本人。确实不对，就用 suspend_version 停用 also_said 里的那个版本，用过它的同事才会知道。'
 /** How a mistake is taken back, for the agent of whoever has just put it in force. */
 export const TAKE_BACK = (back: string | null): string => (back ? `说错了，或者想用回原来的，本人随时说一声就行：用 suspend_version，go_back_to 写 ${back}。` : '说错了，本人随时说一声就行：把对的内容用 prepare_share 再留一次，带上 stops_base。')
 
