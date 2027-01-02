@@ -4,6 +4,7 @@ CREATE TABLE asset_texts (
   org_id text NOT NULL, asset_id text NOT NULL, revision integer NOT NULL,
   body text,                                     -- as it is now: a table as CSV, a long text as Markdown
   row_changes integer[] NOT NULL DEFAULT '{}',   -- for each row or section, the change that last touched it
+  row_ids integer[] NOT NULL DEFAULT '{}',       -- for each row of a table, its number: it never changes, so that two rows that read alike are told apart
   change integer NOT NULL DEFAULT 1,
   erased_at timestamptz, erased_by text,
   PRIMARY KEY (org_id, asset_id),
@@ -15,7 +16,7 @@ SELECT isolate('asset_texts');
 CREATE TABLE asset_text_changes (
   org_id text NOT NULL, asset_id text NOT NULL, change integer NOT NULL,
   by_id text NOT NULL, at timestamptz NOT NULL, count integer NOT NULL,
-  rows jsonb,                                    -- [{was, now}]
+  rows jsonb,                                    -- [{id, was, now}]
   undoes integer,                                -- the change that this one took back, so that nobody takes it back a second time
   PRIMARY KEY (org_id, asset_id, change),
   FOREIGN KEY (org_id, asset_id) REFERENCES asset_texts(org_id, asset_id)

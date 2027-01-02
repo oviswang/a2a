@@ -185,6 +185,50 @@ test('two members change two cells of one row at the same moment and both hold; 
   assert.equal(two.filter((x) => x.status === 'fulfilled').length, 1); assert.equal(no.reason.details.rule, 'cell_changed'); assert.ok(no.reason.details.changed_by); assert.match(no.reason.details.row, /胶带,卷,[56]/); assert.match(no.reason.message, /以哪个为准/)
 })
 
+const SIZES = '品名,规格,单价\n纸箱,大号,6\n胶带,宽,4\n杯子,大,5\n'
+test('a row that is gone is never taken for another of its name, neither by an edit nor by an undo', async () => {
+  const ref = await keeps(lin, { text: SIZES, rows: 3 })
+  const two = await change(zhou, ref, '', '纸箱,小号,6'); assert.deepEqual(two['same_name'], ['纸箱,大号,6']); assert.equal((await change(kim, ref, '纸箱,大号,6', ''))['status'], 'changed')
+  const e = await why(change(mei, ref, '纸箱,大号,6', '纸箱,大号,7'), 'CONFLICT', 'row_not_there'); assert.equal(e.details?.['row'], '纸箱,小号,6'); assert.match((await read(kim, ref))['text'], /纸箱,小号,6/)
+  const back = await keeps(lin, { text: '品名,规格,单价\n纸箱,大号,5\n纸箱,小号,6\n胶带,宽,4\n', rows: 3 })
+  await change(zhou, back, '纸箱,大号,5', '纸箱,大号,6'); await change(kim, back, '纸箱,大号,6', '')
+  await why(zhou.call('keep_document', { ref: back, undo: 2, ...YES }), 'CONFLICT', 'row_not_there'); assert.match((await read(kim, back))['text'], /纸箱,小号,6/)
+  // What was read and has been changed since is still that row, also among others of its name.
+  await change(kim, back, '纸箱,小号,6', '纸箱,中号,6'); await change(ann, back, '', '纸箱,大号,9'); const c = await change(lin, back, '纸箱,小号,6', '纸箱,小号,8'); assert.equal(c['status'], 'changed', JSON.stringify(c)); assert.equal((await read(kim, back))['text'], '品名,规格,单价\n纸箱,中号,8\n胶带,宽,4\n纸箱,大号,9\n')
+})
+
+test('a name that stands twice in the table takes nothing from the other rows: two cells of one both hold, and a second price is named', async () => {
+  const ref = await keeps(lin, { text: SIZES, rows: 3 })
+  await change(zhou, ref, '', '纸箱,小号,4')
+  const second = await change(zhou, ref, '', '杯子,大,9'); assert.deepEqual(second['same_name'], ['杯子,大,5'])
+  assert.equal((await change(kim, ref, '胶带,宽,4', '胶带,窄,4'))['status'], 'changed'); const both = await change(lin, ref, '胶带,宽,4', '胶带,宽,5'); assert.deepEqual(both['changed'], [{ row: '胶带', column: '单价', was: '4', now: '5' }])
+  assert.equal((await change(ann, ref, '纸箱,大号,6', '纸箱,大,6'))['status'], 'changed'); assert.equal((await change(mei, ref, '纸箱,大号,6', '纸箱,大号,7'))['status'], 'changed')
+  assert.equal((await read(kim, ref))['text'], '品名,规格,单价\n纸箱,大,7\n胶带,窄,5\n杯子,大,5\n纸箱,小号,4\n杯子,大,9\n')
+  // A third one is meant beside the two, so nothing is said.
+  assert.equal((await change(zhou, ref, '', '纸箱,中号,5'))['same_name'], undefined)
+})
+
+test('a second row of a name is added, taken back and removed again, and a row that comes back beside one written since names it', async () => {
+  const ref = await keeps(lin), undo = (s: Session, n: number): Promise<Obj> => s.call('keep_document', { ref, undo: n, ...YES })
+  const added = await change(kim, ref, '', '胶带,卷,5,'); assert.equal((await undo(kim, added['change']))['status'], 'changed'); assert.equal((await read(kim, ref))['text'], PRICES)
+  const again = await change(kim, ref, '', '胶带,卷,5,'); assert.equal(again['status'], 'changed', 'taken back and then written again, it is meant'); await change(zhou, ref, '胶带,卷,5,', ''); assert.equal((await read(kim, ref))['text'], PRICES)
+  const gone = await change(kim, ref, '木托盘,个,80,', ''); await change(zhou, ref, '', '木托盘,个,85,')
+  const back = await undo(kim, gone['change']); assert.deepEqual(back['same_name'], ['木托盘,个,85,']); assert.match(back['next'], /现在两行都在/); assert.match((await read(kim, ref))['text'], /木托盘,个,80,[^]*木托盘,个,85,/)
+})
+
+test('the same change sent again after a lost answer does nothing twice, though another row reads like the first one did', async () => {
+  const ref = await keeps(lin, { text: '品名,数量\n纸箱,5\n纸箱,5\n胶带,2\n', rows: 3 })
+  const one = await change(kim, ref, '纸箱,5', '纸箱,6'); assert.equal(one['status'], 'changed')
+  const again = await change(kim, ref, '纸箱,5', '纸箱,6'); assert.equal(again['status'], 'unchanged'); assert.match(again['next'], /写两遍/); assert.equal((await read(kim, ref))['text'], '品名,数量\n纸箱,6\n纸箱,5\n胶带,2\n')
+  const both = await kim.call('keep_document', { ref, edits: [{ old: '胶带,2', new: '胶带,3' }, { old: '纸箱,5', new: '纸箱,7' }], ...YES }); assert.equal(both.status, 'changed'); assert.equal((await rowsOf(ref)).length, 3)
+  const row = { ref, edits: [{ old: '', new: '木板,1' }], ...YES }; assert.equal((await kim.call('keep_document', row)).status, 'changed'); assert.equal((await kim.call('keep_document', row)).status, 'unchanged'); assert.equal((await rowsOf(ref)).length, 4)
+})
+
+test('a row that reads like one that was read long ago is changed as it stands, and the answer names the one that read so then', async () => {
+  const ref = await keeps(lin, { text: SIZES, rows: 3 }); await change(kim, ref, '纸箱,大号,6', '纸箱,大号,7'); await change(zhou, ref, '', '纸箱,大号,6')
+  const r = await change(mei, ref, '纸箱,大号,6', '纸箱,大号,8'); assert.deepEqual(r['same_name'], ['纸箱,大号,7']); assert.equal((await read(kim, ref))['text'], '品名,规格,单价\n纸箱,大号,7\n胶带,宽,4\n杯子,大,5\n纸箱,大号,8\n')
+})
+
 test('a member changing it and an owner stopping it at the same moment wait for each other', async () => {
   for (let i = 0; i < 4; i++) {
     const ref = await keeps(lin), stop = { ref, reason: 'wrong_content' }, p = await mei.call('suspend_version', stop); await mei.approve(p.intent_id)

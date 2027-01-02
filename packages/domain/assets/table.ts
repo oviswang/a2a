@@ -1,22 +1,30 @@
 /**
  * Whole tables and long texts that colleagues work by: how they are read, written, changed and changed back. Nothing here knows of people or of a database.
- * A row is found as a row and compared cell by cell, never as a piece of text, so that two people who change two cells of one row both keep their change, and nobody ever hits another row by accident.
- * Taking back puts there again what stood there. Every step is done or none is.
+ * A row is found as a row and compared cell by cell, never as a piece of text, so that two people who change two cells of one row both keep their change. Every step is done or none is.
+ *
+ * Which row is meant. Each row has a number of its own, for good: it stays through every change, goes with the row, comes back with it, and stands at each step of the record. Taking back goes by this number alone.
+ * Whoever changes a row sends it as they read it. That means the row that reads so now; or else the one row that ever did; or, where the record shows none, the one row that ever had its name, as far back as the record goes.
+ * Rows that are gone count as well, so where two are possible, nobody guesses: it is refused, with the nearest one. What stands twice elsewhere has no say in it.
  */
 import { tidy } from '#contracts/content-checks.mjs'
 import { parseCsv } from '../business/imports.ts'
 
 export const MOST_ROWS = 300, MOST_COLUMNS = 60, MOST_CHARS = 15_000, MOST_EDITS = 50
 export interface Edit { old: string; new: string }
-/** `marks`: for each row, or each section of a text, the change that last touched it. */
-export interface Table { head: string[]; rows: string[][]; marks: number[] }
+/** `marks`: for each row, or each section of a text, the change that last touched it. `ids`: the number of each row. */
+export interface Table { head: string[]; rows: string[][]; marks: number[]; ids: number[] }
 export interface Text { body: string; marks: number[] }
-/** What a change did, as it is kept for taking it back. `at`: where a row stood that went. `head`: to the row of headings; `from` says where each of the new ones stood, -1 for one that came, and `gone` what stood in a column that went, each beside the row it stood in. */
-export type Done = { was: string[] | null; now: string[] | null; at?: number } | { head: true; was: string[]; now: string[]; from: number[]; gone?: { row: string[]; cells: string[] }[] }
+/** What a change did, as it is kept for taking it back. `id`: to which row. `read`: how it was read, where something else stood there by then. `at`: where a row stood that went. `head`: to the row of headings; `from` says where each of the new ones stood, -1 for one that came, and `gone` what stood in a column that went, row by row. */
+type RowDone = { id: number; was: string[] | null; now: string[] | null; read?: string[]; at?: number }
+export type Done = RowDone | { head: true; was: string[]; now: string[]; from: number[]; gone?: { id: number; cells: string[] }[] }
+/** One change of the record. `mine`: by the person who asks now. `undoes`: the one that it took back. */
+export interface Past { change: number; rows: Done[]; mine?: boolean; undoes?: number | null }
+/** The number of the nth row that one change brings. There are never as many as a thousand. */
+export const rowId = (change: number, n: number): number => change * 1000 + n
 export interface Passage { was: string; now: string }
 export type Rule = 'cells' | 'row_not_there' | 'cell_changed' | 'columns' | 'passage_not_there' | 'passage_twice' | 'empty'
-/** `edit`: which of them, from 0. `row`: the nearest row as it is now. `cells`: the headings of those that are not as they were read, and `columns` their places in that row. `expected`: how many cells a row has. */
-export interface Refused { refused: Rule; edit?: number; row?: string[]; mark?: number; cells?: string[]; columns?: number[]; expected?: number }
+/** `edit`: which of them, from 0. `row`: the nearest row as it is now, `id` its number. `cells`: the headings of those that are not as they were read, and `columns` their places in that row. `expected`: how many cells a row has. */
+export interface Refused { refused: Rule; edit?: number; row?: string[]; mark?: number; id?: number; cells?: string[]; columns?: number[]; expected?: number }
 
 const clean = (s: string): string => (tidy(s) as string).replace(/\r\n?/g, '\n')
 const PIPES = /^\s*\|.*\|\s*$/, RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
@@ -33,6 +41,7 @@ const rowOf = (s: string, wants: (n: number) => boolean): string[] | undefined =
   for (const read of [formOf(t), commas, (x: string) => [[x.trim()]]]) { const rows = read(t); if (rows?.length === 1 && wants(rows[0]!.length)) return rows[0] }
   return undefined
 }
+const writes = (s: string, r: string[]): boolean => { const x = rowOf(s, (n) => n === r.length); return !!x && same(x, r) }
 /** Any of the forms, with the headings first. `row`: the first one that has not as many cells as there are headings. Rows without a word in them are none. */
 export function readTable(text: string): { head: string[]; rows: string[][] } | { refused: 'quotes' | 'cells' | 'empty'; row?: number; cells?: number; expected?: number } {
   const s = clean(text).replace(/^(?: *\n)+|\n+$/g, ''), first = s.slice(0, s.indexOf('\n') < 0 ? undefined : s.indexOf('\n'))
@@ -43,18 +52,27 @@ export function readTable(text: string): { head: string[]; rows: string[][] } | 
   return odd >= 0 ? { refused: 'cells', row: odd + 1, cells: rows[odd]!.length, expected: n } : { head, rows: full }
 }
 /** What writeTable wrote. */
-export const storedTable = (body: string, marks: number[]): Table => { const [head, ...rows] = parseCsv(body)!; return { head: head!, rows, marks } }
+export const storedTable = (body: string, marks: number[] = [], ids: number[] = []): Table => { const [head, ...rows] = parseCsv(body)!; return { head: head!, rows, marks, ids } }
 const cell = (c: string): string => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
 export const writeRow = (r: string[]): string => r.map(cell).join(',')
 /** The one form in which a table is kept and given out. */
 export const writeTable = (t: Pick<Table, 'head' | 'rows'>): string => [t.head, ...t.rows].map(writeRow).join('\n') + '\n'
 
 const same = (a: string[], b: string[]): boolean => a.length === b.length && a.every((c, i) => c === b[i])
-/** Whether the first column names the rows. An empty cell there names none. */
-export const namesRows = (rows: string[][]): boolean => { const names = rows.map((r) => r[0]!).filter(Boolean); return new Set(names).size === names.length }
+/** In how many rows this one stands first. An empty cell names none. */
+export const named = (rows: string[][], name: string): number => (name ? rows.filter((r) => r[0] === name).length : 0)
 const nearest = (rows: string[][], r: string[]): number | undefined => {
-  const named = rows.findIndex((x) => r[0] && x[0] === r[0]); if (named >= 0) return named
-  const alike = rows.map((x) => r.filter((c) => c && x.includes(c)).length), most = Math.max(0, ...alike); return most ? alike.indexOf(most) : undefined
+  const alike = rows.map((x) => r.filter((c, j) => c && (x[j] === c || x.includes(c))).length + (r[0] && x[0] === r[0] ? r.length : 0)), most = Math.max(0, ...alike); return most ? alike.indexOf(most) : undefined
+}
+type Step = { change: number; id: number; was: string[] | null; now: string[] | null }
+/** What the record says of the rows, the latest first, in the columns of today, `head`. Before a column came nothing stood in it, or what stood there under this heading before it went. `past`: the oldest first. */
+export function steps(past: Past[], head: string[]): Step[] {
+  let cols = head.map((name, i) => ({ i, name })); const all: Step[] = [], put = (r: string[] | null): string[] | null => r && cols.map(({ i }) => (i < 0 ? '' : r[i]!))
+  for (const { change, rows } of past.toReversed()) for (const done of rows.toReversed()) {
+    if (!('head' in done)) { all.push({ change, id: done.id, was: put(done.was), now: put(done.now) }); continue }
+    const back = new Set(done.from); cols = cols.map(({ i, name }) => { const at = i < 0 ? done.was.findIndex((c, n) => c === name && !back.has(n)) : done.from[i]!; back.add(at); return { i: at, name: at < 0 ? done.now[i] ?? name : done.was[at]! } })
+  }
+  return all
 }
 /** The places in `all` of each of `some`, in this order. Nothing where one is missing, or where two of one name leave open which is meant. */
 function within(some: string[], all: string[]): number[] | undefined {
@@ -62,42 +80,59 @@ function within(some: string[], all: string[]): number[] | undefined {
   return first.every((i, k) => i >= 0 && i === last[k]) ? first : undefined
 }
 
-/** `change`: the number that this one gets. `own`: the last one of the same person, by which a repeated addition is known. `mine`: whether nobody but this person changed a cell since it held what was read: then there are no two opinions about it. */
-export function applyRows(t: Table, edits: Edit[], change: number, own: number | null = null, mine: (row: string[], column: number, read: string) => boolean = () => false): (Table & { done: Done[] }) | Refused {
-  const added: number[] = []; let unique = namesRows(t.rows)
-  let head = [...t.head], rows = t.rows.map((r) => [...r]), marks = [...t.marks]
-  const done: Done[] = [], no = (refused: Rule, edit: number, more: Partial<Refused> = {}, near?: number): Refused => ({ refused, edit, expected: head.length, ...(near === undefined ? {} : { row: rows[near]!, mark: marks[near]! }), ...more })
+/**
+ * `change`: the number that this one gets. `past`: the record, the oldest first. What this person did last and sends again word for word is a repeat after a lost answer and does nothing; written twice in one call it is meant.
+ * `again`: such a repeat would have done something. `others`: rows of the same name that read like one of those changed here before it did, so that whoever read long ago may have meant them.
+ */
+export function applyRows(t: Table, edits: Edit[], change: number, past: Past[] = []): (Table & { done: Done[]; again: boolean; others: number[] }) | Refused {
+  const added: number[] = [], others = new Set<number>(), spent = new Set<Done>(), latest = past.findLast((p) => p.mine), last = latest?.undoes ? undefined : latest, mine = new Set(past.filter((p) => p.mine).map((p) => p.change)); let unique = namesRows(t.rows), again = false, came = 0
+  let head = [...t.head], rows = t.rows.map((r) => [...r]), marks = [...t.marks], ids = [...t.ids]
+  const done: Done[] = [], no = (refused: Rule, edit: number, more: Partial<Refused> = {}, near?: number): Refused => ({ refused, edit, expected: head.length, ...(near === undefined ? {} : { row: rows[near]!, mark: marks[near]!, id: ids[near]! }), ...more })
+  const look = (): Step[] => steps([...past, { change, rows: done }], head); let known = look()
+  const repeat = (fits: (d: RowDone) => boolean): RowDone | undefined => { const d = last?.rows.find((x): x is RowDone => !('head' in x) && !spent.has(x) && fits(x)); if (d) spent.add(d); return d }
   /** As it was read before a column came in the same call, it is the same row with that column empty. */
   const read = (s: string): string[] | undefined => { const r = rowOf(s, (n) => n === head.length); if (r || !added.length) return r; const less = rowOf(s, (n) => n === head.length - added.length); if (less) for (const i of added) less.splice(i, 0, ''); return less }
   for (const [k, e] of edits.entries()) {
     const was = e.old.trim() ? read(e.old) : null
+    const h0 = last?.rows.find((x) => 'head' in x && !spent.has(x) && writes(e.old, x.was) && writes(e.new, x.now))
+    if (h0 && 'head' in h0) { spent.add(h0); if (same(h0.now, head)) h0.from.forEach((f, i) => { if (f < 0) added.push(i) }); else again = true; continue }
     if (was && (same(was, head) || was[0] && was[0] === head[0] && !rows.some((r) => r[0] === was[0]))) {
       const h = headings(head, was, e.new); if ('refused' in h) return no(h.refused, k, { row: head, ...(h.cells ? { cells: h.cells } : {}) })
       const before = head; head = h.now
       if (h.from.length === before.length && h.from.every((f, i) => f === i)) { if (!same(before, head)) done.push({ head: true, was: before, now: head, from: h.from }); continue }
-      const left = before.map((_, i) => i).filter((i) => !h.from.includes(i)), old = rows
+      const left = before.map((_, i) => i).filter((i) => !h.from.includes(i)), gone = rows.flatMap((r, i) => (left.some((f) => r[f]) ? [{ id: ids[i]!, cells: left.map((f) => r[f]!) }] : []))
       rows = rows.map((r) => h.from.map((f) => (f < 0 ? '' : r[f]!))); h.from.forEach((f, i) => { if (f < 0) added.push(i) })
-      const gone = old.flatMap((r, i) => (left.some((f) => r[f]) ? [{ row: rows[i]!, cells: left.map((f) => r[f]!) }] : []))
       if (h.from[0] !== 0) unique = namesRows(rows)      // another column stands first now
-      done.push({ head: true, was: before, now: head, from: h.from, ...(left.length ? { gone } : {}) }); continue
+      done.push({ head: true, was: before, now: head, from: h.from, ...(left.length ? { gone } : {}) }); known = look(); continue
     }
     const now = e.new.trim() ? read(e.new) : null
     if (was === undefined || now === undefined || !was && !now || now && !now.some(Boolean)) { const r = rowOf((was === undefined ? e.old : e.new) || e.old, () => true); return no('cells', k, {}, r && nearest(rows, r)) }
+    const note = (d: RowDone): void => { done.push(d); known.unshift({ change, id: d.id, was: d.was, now: d.now }) }
     if (!was) {
-      const there = rows.findIndex((r) => same(r, now!)); if (there >= 0 && (unique || marks[there] === own)) continue
-      rows.push(now!); marks.push(change); done.push({ was: null, now: now! }); continue
+      if (unique && rows.some((r) => same(r, now!))) continue
+      if (repeat((d) => !d.was && same(d.now!, now!))) { again = true; continue }
+      const id = rowId(change, came++); rows.push(now!); marks.push(change); ids.push(id); note({ id, was: null, now: now! }); continue
     }
-    let i = rows.findIndex((r) => same(r, was)); if (i < 0 && was[0] && namesRows(rows)) i = rows.findIndex((r) => r[0] === was[0])
-    if (i < 0) { if (now && rows.some((r) => same(r, now))) continue; return no('row_not_there', k, {}, nearest(rows, was)) }
-    const at = rows[i]!, moved = at.flatMap((c, j) => ((now ? was[j] !== now[j] && c !== was[j] && c !== now[j] : c !== was[j]) && !mine(at, j, was[j]!) ? [j] : []))
+    const once = known.filter((s) => s.was && same(s.was, was) || s.now && same(s.now, was)), so = rows.findIndex((r) => same(r, was))
+    const rep = repeat((d) => !!d.was && same(d.read ?? d.was, was) && (now ? !!d.now && was.every((c, j) => (c === now[j] ? d.was![j] === d.now![j] : d.now![j] === now[j])) : !d.now))
+    const i = rep ? ids.indexOf(rep.id) : so >= 0 ? so : ids.indexOf(only(once.length ? once.map((s) => s.id) : was[0] ? [...ids.filter((_, n) => rows[n]![0] === was[0]), ...known.filter((s) => s.was?.[0] === was[0] || s.now?.[0] === was[0]).map((s) => s.id)] : []))
+    if (i < 0) { if (rep && !now) { again ||= so >= 0; continue } if (now && rows.some((r) => same(r, now))) continue; return no('row_not_there', k, {}, nearest(rows, was)) }
+    const at = rows[i]!, id = ids[i]!, own = (j: number): boolean => { for (const s of pastOf(id, j, known)) { if (!mine.has(s.change)) return false; if (s.was === was[j]) return true } return false }
+    const moved = at.flatMap((c, j) => ((now ? was[j] !== now[j] && c !== was[j] && c !== now[j] : c !== was[j]) && !own(j) ? [j] : []))
     if (moved.length) return no('cell_changed', k, { cells: moved.map((j) => head[j]!), columns: moved }, i)
     const next = now && at.map((c, j) => (was[j] === now[j] ? c : now[j]!))
-    if (next && same(at, next)) continue
+    if (next && same(at, next)) { again ||= !!rep && so >= 0; continue }
     if (next && !next.some(Boolean)) return no('cells', k, {}, i)
-    done.push({ was: [...at], now: next, ...(next ? {} : { at: i }) }); if (next) { rows[i] = next; marks[i] = change } else { rows.splice(i, 1); marks.splice(i, 1) }
+    if (rep) { again = true; continue }
+    if (so >= 0 && at[0]) for (const s of once) if (s.id !== id && s.id < rowId(marks[i]!, 0) && rows[ids.indexOf(s.id)]?.[0] === at[0]) others.add(s.id)
+    note({ id, was: [...at], now: next, ...(same(at, was) ? {} : { read: was }), ...(next ? {} : { at: i }) }); if (next) { rows[i] = next; marks[i] = change } else for (const x of [rows, marks, ids]) x.splice(i, 1)
   }
-  return !rows.length || rows.some((r) => !r.some(Boolean)) ? { refused: 'empty' } : { head, rows, marks, done }
+  return !rows.length || rows.some((r) => !r.some(Boolean)) ? { refused: 'empty' } : { head, rows, marks, ids, done, again, others: ids.filter((i) => others.has(i)) }
 }
+/** The one of them, if all are the same. */
+const only = (ids: number[]): number => (ids.length && ids.every((i) => i === ids[0]) ? ids[0]! : -1)
+/** Whether the first column names every row. An empty cell there names none. */
+const namesRows = (rows: string[][]): boolean => { const names = rows.map((r) => r[0]!).filter(Boolean); return new Set(names).size === names.length }
 /** The row of headings is changed by an edit of its own: renamed, a column more, a column less. `from`: where each of the new ones stood, -1 for a new one. Moving them about, or two of these at once, could put a heading over the wrong cells. */
 function headings(head: string[], was: string[], text: string): { now: string[]; from: number[] } | { refused: Rule; cells?: string[] } {
   const r = rowOf(text, () => true), stay = head.map((_, i) => i); if (!text.trim() || !r?.some(Boolean)) return { refused: 'columns' }
@@ -114,28 +149,23 @@ function headings(head: string[], was: string[], text: string): { now: string[];
  * Takes back what one change did, the last step of it first: what stood there then stands there again, also where two rows begin alike. What others did since to other cells stays. `since`: what was done after it, the oldest first.
  * `cols` says where each column of that time stands today, -1 for one that went. So a column that came or went since is no reason to refuse. One that went is there again only under its own heading.
  */
-export function undoRows(t: Table, done: Done[], change: number, since: Done[] = []): (Table & { done: Done[] }) | Refused {
-  const heads = since.filter((d) => 'head' in d), all: Done[] = []; let at: Table = t, head = heads[0]?.was ?? t.head, cols = head.map((_, i) => i); const names = [...head]
+export function undoRows(t: Table, done: Done[], change: number, since: Past[] = []): (Table & { done: Done[] }) | Refused {
+  const heads = since.flatMap((p) => p.rows.filter((d) => 'head' in d)), born = rowId(since[0]?.change ?? change, 0), all: Done[] = []; let at: Table = t, head = heads[0]?.was ?? t.head, cols = head.map((_, i) => i); const names = [...head]
   for (const d of heads) { const back = new Set<number>(); cols = cols.map((i, j) => { const p = i < 0 ? d.now.findIndex((c, n) => d.from[n]! < 0 && !back.has(n) && c === names[j]) : d.from.indexOf(i); back.add(p); if (p >= 0) names[j] = d.now[p]!; return p }) }
   for (const d of [...done].reverse()) {
     if ('head' in d) { const r = headBack(at, d, cols); if ('refused' in r) return r; at = r.t; cols = r.cols; head = d.was; all.push(...r.did); continue }
-    const rows = [...at.rows], marks = [...at.marks], put = (r: string[], rest: string[] = []): string[] => at.head.map((_, i) => (cols.includes(i) ? r[cols.indexOf(i)]! : rest[i] ?? '')); at = { ...at, rows, marks }
-    if (!d.now) {
-      const again = since.reduce((n, x) => ('head' in x ? n : n + Number(!x.was && same(x.now!, d.was!)) - Number(!x.now && same(x.was!, d.was!))), 0); if (again > 0 && rows.some((r) => same(r, put(d.was!)))) continue      // somebody wrote it again since
-      const i = Math.min(d.at ?? rows.length, rows.length); rows.splice(i, 0, put(d.was!)); marks.splice(i, 0, change); all.push({ was: null, now: rows[i]! }); continue
+    const { id, was, now: then } = d, rows = [...at.rows], marks = [...at.marks], ids = [...at.ids], i = ids.indexOf(id), put = (r: string[], rest: string[] = []): string[] => at.head.map((_, n) => (cols.includes(n) ? r[cols.indexOf(n)]! : rest[n] ?? '')); at = { ...at, rows, marks, ids }
+    if (!then) {
+      const back = put(was!); if (i >= 0 || rows.some((r, n) => ids[n]! >= born && same(r, back))) continue      // somebody wrote it again since
+      const n = Math.min(d.at ?? rows.length, rows.length); rows.splice(n, 0, back); marks.splice(n, 0, change); ids.splice(n, 0, id); all.push({ id, was: null, now: back }); continue
     }
-    const then = d.now, was = d.was, twin = was ? -1 : rows.findLastIndex((r) => same(r, put(then))), i = twin < 0 ? find(at, then, cols) : twin; if (i < 0) { const near = nearest(rows, put(then)); return { refused: 'row_not_there', ...(near === undefined ? {} : { row: rows[near]!, mark: marks[near]! }) } }
+    if (i < 0) { if (!was) continue; const near = nearest(rows, put(then)); return { refused: 'row_not_there', ...(near === undefined ? {} : { row: rows[near]!, mark: marks[near]!, id: ids[near]! }) } }      // one that came and went again is gone already
     const lost = was ? cols.flatMap((c, j) => (c < 0 && was[j] !== then[j] ? [head[j]!] : [])) : []; if (lost.length) return { refused: 'cell_changed', cells: lost }
-    const row = rows[i]!, old = put(then, was ? row : []), next = was && put(was, row), moved = row.flatMap((c, j) => (c !== old[j] && (!next || old[j] !== next[j] && c !== next[j]) ? [j] : [])); if (moved.length) return { refused: 'cell_changed', row, mark: marks[i]!, cells: moved.map((j) => at.head[j]!), columns: moved }
+    const row = rows[i]!, old = put(then, was ? row : []), next = was && put(was, row), moved = row.flatMap((c, j) => (c !== old[j] && (!next || old[j] !== next[j] && c !== next[j]) ? [j] : [])); if (moved.length) return { refused: 'cell_changed', row, mark: marks[i]!, id, cells: moved.map((j) => at.head[j]!), columns: moved }
     const to = next && row.map((c, j) => (old[j] === next[j] ? c : next[j]!)); if (to && same(row, to)) continue
-    all.push({ was: row, now: to, ...(to ? {} : { at: i }) }); if (to) { rows[i] = to; marks[i] = change } else { rows.splice(i, 1); marks.splice(i, 1) }
+    all.push({ id, was: row, now: to, ...(to ? {} : { at: i }) }); if (to) { rows[i] = to; marks[i] = change } else for (const x of [rows, marks, ids]) x.splice(i, 1)
   }
-  return !at.rows.length || at.rows.some((r) => !r.some(Boolean)) ? { refused: 'empty' } : { ...at, done: all }
-}
-/** Where a row of that time stands now: by all its cells, or by the one that named it. */
-function find(t: Table, r: string[], cols: number[], not: ReadonlySet<number> = new Set()): number {
-  const i = t.rows.findIndex((x, n) => !not.has(n) && cols.every((c, j) => c < 0 || x[c] === r[j])), name = cols[0]!
-  return i >= 0 || name < 0 || !r[0] || !namesRows(t.rows.map((x) => [x[name]!])) ? i : t.rows.findIndex((x) => x[name] === r[0])
+  return !at.rows.length || at.rows.some((r) => !r.some(Boolean)) ? { refused: 'empty' } : { head: at.head, rows: at.rows, marks: at.marks, ids: at.ids, done: all }
 }
 function headBack(t: Table, d: Extract<Done, { head: true }>, cols: number[]): { t: Table; cols: number[]; did: Done[] } | Refused {
   const still = (p: number): boolean => cols[p]! >= 0 && t.head[cols[p]!] === d.now[p], did = (head: string[], from: number[]): Done[] => [{ head: true, was: t.head, now: head, from }], all = t.head.map((_, i) => i)
@@ -150,25 +180,17 @@ function headBack(t: Table, d: Extract<Done, { head: true }>, cols: number[]): {
   }
   const from = [...all], now: number[] = []      // each column that went comes back to the right of the one that stood before it
   for (const p of before) { const at = p >= 0 ? cols[p]! : -2 - now.length; if (p < 0) from.splice(from.indexOf(now.findLast((x) => x !== -1) ?? -1) + 1, 0, at); now.push(at) }
-  const left = before.flatMap((p, j) => (p < 0 ? [j] : [])), rows = t.rows.map((x) => from.map((i) => (i < 0 ? '' : x[i]!))), taken = new Set<number>(), head = from.map((i) => (i < 0 ? d.was[-2 - i]! : t.head[i]!))
-  for (const g of d.gone ?? []) {
-    const i = find(t, g.row, cols, taken); if (i < 0) { if (namesRows(t.rows)) continue; return { refused: 'row_not_there', row: g.row } }      // a row that went since has no place for it; among rows without a name nobody can tell
-    taken.add(i); left.forEach((j, n) => { rows[i]![from.indexOf(-2 - j)] = g.cells[n]! })
-  }
+  const left = before.flatMap((p, j) => (p < 0 ? [j] : [])), rows = t.rows.map((x) => from.map((i) => (i < 0 ? '' : x[i]!))), head = from.map((i) => (i < 0 ? d.was[-2 - i]! : t.head[i]!))
+  for (const g of d.gone ?? []) { const row = rows[t.ids.indexOf(g.id)]; if (row) left.forEach((j, n) => { row[from.indexOf(-2 - j)] = g.cells[n]! }) }      // a row that went since has no place for it
   return { t: { ...t, head, rows }, cols: now.map((i) => from.indexOf(i)), did: did(head, from.map((i) => Math.max(i, -1))) }
 }
-/** What was put into one cell of a row, the latest first: by which of the changes, and what stood there before. It ends where more is not kept. `changes`: the newest first. */
-export function* pastOf(row: string[], column: number, changes: { change: number; rows: Done[] }[]): Generator<{ change: number; was: string }> {
-  for (const { change, rows } of changes) for (const d of [...rows].reverse()) {
-    if ('head' in d) { if (d.from[column]! < 0) return; const r = row, left = d.was.flatMap((_, j) => (d.from.includes(j) ? [] : [j])), gone = d.gone?.find((g) => same(g.row, r))?.cells; column = d.from[column]!; row = d.was.map((_, j) => (d.from.includes(j) ? r[d.from.indexOf(j)]! : gone?.[left.indexOf(j)] ?? '')) }
-    else if (d.was && d.now && same(d.now, row)) { if (d.was[column] !== row[column]) yield { change, was: d.was[column]! }; row = d.was }
-  }
+/** What was put into one cell of a row, the latest first: by which of the changes, and what stood there before. It ends where more is not kept. */
+export function* pastOf(id: number, column: number, all: Step[]): Generator<{ change: number; was: string }> {
+  for (const s of all) if (s.id === id && s.was && s.now && s.was[column] !== s.now[column]) yield { change: s.change, was: s.was[column]! }
 }
-/** Which of them last put there what stands there now. */
-export const changeOf = (row: string[], column: number, changes: { change: number; rows: Done[] }[]): number | undefined => pastOf(row, column, changes).next().value?.change
 /** Which rows went, and which headings with anything under them. */
-export const goneOf = (done: Done[]): { rows: string[][]; columns: string[] } => ({
-  rows: done.flatMap((d) => ('head' in d || d.now || !d.was ? [] : [d.was])),
+export const goneOf = (done: Done[]): { rows: number[]; columns: string[] } => ({
+  rows: done.flatMap((d) => ('head' in d || d.now || !d.was ? [] : [d.id])),
   columns: done.flatMap((d) => ('head' in d ? d.was.filter((_, j) => !d.from.includes(j)).filter((_, n) => d.gone?.some((g) => g.cells[n])) : [])),
 })
 

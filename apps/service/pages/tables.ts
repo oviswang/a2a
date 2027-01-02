@@ -18,7 +18,7 @@ export const longText = (body: string, title: string): Html => {
   const lines = body.trim().split('\n'), again = HEADING.exec(lines[0]!)?.[1] === title.trim()
   return html`<div class="preview"><pre>${(again ? lines.join('\n').slice(lines[0]!.length).trimStart().split('\n') : lines).map((l, n) => { const h = HEADING.exec(l)?.[1]; return html`${n > 0 && '\n'}${h === undefined ? l : html`<strong>${h}</strong>`}` })}</pre></div>`
 }
-export const whole = (res: Response, body: string, title: string, table: boolean): Html => (table ? sheet(res, storedTable(body, [])) : longText(body, title))
+export const whole = (res: Response, body: string, title: string, table: boolean): Html => (table ? sheet(res, storedTable(body)) : longText(body, title))
 /** One line for each: which row, which column, from what to what. All of a row stands there only where it comes or goes. */
 export const changes = (res: Response, all: Row[]): Html => {
   const t = inLang(res), tag = tagOf(res), cells = (x: unknown): Html => (Array.isArray(x) ? apart(x.map((c) => theirs(c || '–', tag)), tag) : theirs(x, tag)), put = (x: unknown): Html => (x === '' ? html`<span class="muted">${t('空着', 'empty')}</span>` : html`<strong>${cells(x)}</strong>`)

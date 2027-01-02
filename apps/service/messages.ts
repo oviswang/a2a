@@ -52,6 +52,8 @@ export const MESSAGES: Record<string, string> = {
   '已经留下，同事现在就能用。不用再问。': 'It is kept, and colleagues can use it now. Nothing more to ask.',
   '已经改好。请说出改了什么、从什么改成什么。': 'It is changed. Say what changed, from what to what.', '要退回这一次，用 undo，编号是 {n}。': 'To take this back, use undo with {n}.',
   '第一列同名的行原来就有，写在 same_name 里。要改的其实是那一行，就先退回这一次，再把那一行写进 old。': 'A row with the same first cell was there before; same_name has it. If that was the row to change, take this back first and then put that row into old.',
+  '第一列同名的另一行写在 same_name 里，现在两行都在。如果只该有一行，请问本人以哪一行为准。': 'Another row with the same first cell is in same_name, and both stand there now. If there should be only one, ask the person which of them holds.',
+  '有一条和本人上一次的改动完全一样，当作重发，没有再做一遍。真的要再做一次，就把那一条写两遍再发。': 'One edit is exactly what this person changed last. It was taken for a repeat and not done again. If it is really meant once more, write that edit twice and send it.',
   '这次改动已经退回过了，什么都没有改。': 'This change was taken back already. Nothing was changed.',
   '现在已经是这样，什么都没有改。': 'It stands like this already. Nothing was changed.',
   '另外请告诉本人一次，他以前同意的“在对话里说好就行”，现在也包括这一条：大家共用的表格和长文，你说留就留下，说清楚要改什么就马上替大家改好，写上你的名字，能退回去。': 'Also tell the person once that the yes in the conversation they agreed to earlier now covers this too: tables and long texts for everybody are kept when you say so. Say clearly what to change, and it is changed for everybody at once, under your name, and can be taken back.',
