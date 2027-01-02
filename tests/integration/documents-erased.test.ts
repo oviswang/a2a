@@ -77,7 +77,7 @@ test('the sheet says exactly what goes and what stays, has no green button, and 
     ['en', true, /Erase what “[^]*” holds for good\?/, /All that stands in it and in the record of its changes goes\. Only its name, what it is for, and who kept or changed it when are left\. Backups lose it after at most 30 days/, /Yes, erase it/, /is gone for good/],
   ] as const) {
     const { ref } = await keeps(lin, text ? { text: '# 交接\n\n页上的铜镜放好。\n', rows: undefined } : { text: '品名,单价\n页上的铜镜,1\n', rows: 1 }), b = await readerOf(s, lang)('mei'), p = await fill(ref), page = main(await b.open(`/confirm/${p['intent_id']}`))
-    assert.match(page, asks); assert.match(page, stays); assert.match(page, yes); assert.equal(page.match(/<button(?! class="plain")/g), null); assert.doesNotMatch(page, /页上的铜镜|未提供|undefined/); if (lang === 'en') assert.doesNotMatch(page.replace(/器物价目\d+|报价时查单价|工作室（演示）/g, ''), /\p{Script=Han}/u); else assert.match(page, /<dt>行数<\/dt><dd>1<\/dd>/)
+    assert.match(page, asks); assert.match(page, stays); assert.match(page, yes); assert.equal(page.match(/<button(?! class="plain")/g), null); assert.doesNotMatch(page, /页上的铜镜|未提供|undefined|没有要填的|nothing to fill in/); if (lang === 'en') assert.doesNotMatch(page.replace(/器物价目\d+|报价时查单价|工作室（演示）/g, ''), /\p{Script=Han}/u); else assert.match(page, /<dt>行数<\/dt><dd>1<\/dd>/)
     assert.match(String(((await press(b, await b.open(`/do/ready/${p['intent_id']}`), 'yes')) as Obj)['text']), done); assert.deepEqual(await left(['页上的铜镜']), [])
   }
 })

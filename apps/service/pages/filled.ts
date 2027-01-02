@@ -24,6 +24,8 @@ export const exported = (res: Response, p: Obj, { shown, more }: Pick<Pieces, 's
 /** After an owner erased what a table or long text holds, from a sheet or from its page. */
 export const isErased = (res: Response): [string, Html] => { const t = inLang(res); return [t('已删掉', 'Erased'), html`<p>${t('里面的内容已经删掉，找不回来。只留下名字、用途，还有谁在什么时候留过、改过。', 'What stood in it is gone for good. Only its name, what it was for, and who kept or changed it when are left.')}</p>${nothingMore(tagOf(res))}`] }
 export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inOrg, ours, shown, said, orAgain, go, more }: Pieces, own: Own) {
+  /** Nothing was filled in for these: the person said only which one. */
+  const PLAIN: Prepared[] = ['request_export', 'erase_document']
   const REMOVES: Prepared[] = ['remove_member', 'request_org_closure', 'revoke_invite', 'erase_document']
   const yes = (res: Response, step: Prepared, n: number): string | Html => {
     const t = inLang(res)
@@ -64,7 +66,7 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
       : step === 'erase_document' ? erased()
       : shown(res, { ...(keeps ? { 由其维护: keeps } : {}), ...p })
     const removes = REMOVES.includes(step)
-    send(res, asks(res, step, v.previews), notice(res, tried, html`${inOrg(res, place)}<p>${t('你的智能体按你说的填好了。请核对，没有要填的。', 'Your agent filled this in from what you said. Look it over. There is nothing to fill in.')}</p>${body}
+    send(res, asks(res, step, v.previews), notice(res, tried, html`${inOrg(res, place)}${!PLAIN.includes(step) && html`<p>${t('你的智能体按你说的填好了。请核对，没有要填的。', 'Your agent filled this in from what you said. Look it over. There is nothing to fill in.')}</p>`}${body}
       <form method="post">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions${removes ? ' final' : ''}"><button${removes && html` class="plain"`} name="step" value="yes">${yes(res, step, inputs.length)}</button></div></form>${no}`))
     return true
   }
