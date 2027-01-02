@@ -35,7 +35,7 @@ export function refusals(): Map<string, string> {
 }
 
 /** Pages on which somebody decides something: signs in, connects, confirms, joins or leaves, checks, approves, answers, exports, revokes or takes back. */
-const AGREE = /(html|web|oauth|agents|pages\/(?:act|confirm|filled|join|keeping|people|platform|questions|requests)|words)\.ts$/
+const AGREE = /(html|web|oauth|agents|pages\/(?:act|confirm|filled|join|keeping|people|platform|questions|requests|tables)|words)\.ts$/
 /** Fields of an answer that pages take over: what comes next, and what to know about a version. */
 const NOTES = new Set(['next', 'notice', 'notices', 'why'])
 function notes(): string[] {

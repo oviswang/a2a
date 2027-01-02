@@ -28,7 +28,7 @@ import { e, many, z, type Tag } from '../texts.ts'
 import { problemOf, saying, TITLES, type Lang } from '../words.ts'
 import type { PageKit } from './act.ts'
 import { apart, inARow, oneAfterAnother } from './row.ts'
-import { changes, whole as allOf } from './shared-text.ts'
+import { changes, whole as allOf } from './tables.ts'
 
 type Pair = Record<Lang, string>
 /** `head`: the few words that stand above everything else when this is all that a page says. `then`: what is left to say below them. Without them all of it is the heading. */

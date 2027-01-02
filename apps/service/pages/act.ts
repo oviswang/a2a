@@ -35,7 +35,7 @@ import { nothingMore, waitsCard } from './confirm.ts'
 import { feedbackSwitch, ownReports } from './platform.ts'
 import { fieldOf } from './refused.ts'
 import { apart, inARow, ofOurs } from './row.ts'
-import { longText, sheet } from './shared-text.ts'
+import { longText, sheet } from './tables.ts'
 import { TEAM } from './team-words.ts'
 
 type Obj = Record<string, any>
