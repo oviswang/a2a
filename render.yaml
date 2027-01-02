@@ -45,8 +45,9 @@ services:
       # Whether people may tell the A2A.FUN team something about the service: "on" or "off", in quotes. "on" needs TEAM_EMAILS. On since the
       # operator decided so. To stop it, write "off" here and in the dashboard, or the next sync switches it on again.
       - { key: PLATFORM_FEEDBACK, value: "on" }
-      # Whether members can keep whole tables and long texts: "on" or "off", in quotes. Off until the operator decides. off: nothing new and no change; what is kept can still be read.
-      - { key: KEEP_DOCUMENTS, value: "off" }
+      # Whether members can keep whole tables and long texts: "on" or "off", in quotes. On since the operator decided so. off: nothing new and no change;
+      # what is kept can still be read. To stop it, write "off" here and in the dashboard, or the next sync switches it on again.
+      - { key: KEEP_DOCUMENTS, value: "on" }
       # Who reads and answers it on the website: whole addresses, separated by commas. Personal data, so entered by hand in the dashboard.
       - { key: TEAM_EMAILS, sync: false }
       # Optional: kinds of client that may not look things up unasked for now, see docs/deploy.md section 八.
