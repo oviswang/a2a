@@ -92,3 +92,11 @@ test('a formula is refused, and a list that only begins with its sign, or has a 
   for (const x of ['=12', '+65 6123 4567', '-5', '@小满', '- 大号 | 现货 | 新款!', '+赠品|满99!', '-红色|蓝色!', '-XL(加大)', '+USB(C)', '-PVC(A4)', '-LED(暖光)', '@LISA(店长)', '@HR(Tan)', '+PRO(升级版)', '-SALE(50%)', '=3cm(宽)', '= 80cm(W) x 60cm(H)', '+49 (0)30 123', '- spare image(s)']) assert.deepEqual(found(x), [], x)
   const long = `=${'a'.repeat(14_000)}`, at = performance.now(); found(long); found(`-${long}|`); assert.ok(performance.now() - at < 1000, `${performance.now() - at} ms`)
 })
+
+test('the longest text that may be kept is read quickly, whatever it is made of', () => {
+  const n = 15_000, rows = (x: string) => ({ head: ['品名', '备注'], rows: [['a', x]] })
+  for (const [name, x] of Object.entries({ letters: 'a'.repeat(n), 'one run of Chinese': '的'.repeat(n), spaces: `password ${' '.repeat(n)}#`, stars: `a${'*'.repeat(n)}b`, brackets: '（'.repeat(n), 'signs and letters': 'a@'.repeat(n / 2) })) {
+    const at = performance.now(); checkTable(rows(x), ''); checkText(x); contactsIn(rows(x)); contactsInText(x)
+    assert.ok(performance.now() - at < 2000, `${name}: ${Math.round(performance.now() - at)} ms`)
+  }
+})

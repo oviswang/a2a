@@ -35,9 +35,10 @@ function named(said: string): { what: What; about: boolean } | undefined {
   const what = s.length > 48 || /[。！？；;]|[!?] |\p{L}{4}\. /u.test(s) ? undefined : /\bDNI\b/.test(s) ? 'id_number' : NAMED.find(([, re]) => re.test(s))?.[0]; return what && { what, about: ABOUT.test(s) }
 }
 /** As it is, and before that without a remark in brackets: "password (changed monthly)" is one all the same. */
-const forms = (cell: string): string[] => { const tidy = (s: string): string => s.replace(/^[#>*\s-]+|[*:：\s]+$/g, '').replace(/[\s_]+/g, ' '), s = cell.normalize('NFKC'); return [...new Set([tidy(s.replace(/[([【〔][^)\]】〕]*[)\]】〕]/g, ' ')), tidy(s)])].filter(Boolean) }
+const forms = (cell: string): string[] => { const tidy = (s: string): string => s.replace(/^[#>*\s-]+/, '').replace(/(?<![*:：\s])[*:：\s]+$/, '').replace(/[\s_]+/g, ' '), s = cell.normalize('NFKC'), last = Math.max(...[...')]】〕'].map((b) => s.lastIndexOf(b))) + 1; return [...new Set([tidy(s.slice(0, last).replace(/[([【〔][^)\]】〕]*[)\]】〕]/g, ' ') + s.slice(last)), tidy(s)])].filter(Boolean) }
 const names = (cell: string): What | undefined => forms(cell).map(named).find((x) => x && !x.about)?.what
-const ADDRESS = /(?:https?:\/\/|www\.)[!-~]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, NO_VALUE = /^(?:\d{1,4}[-/.年]\d{1,2}(?:[-/.月]\d{1,4}日?)?|\d{1,2}[:.]\d\d(?:[-–~]\d{1,2}[:.]\d\d)?|[<[{(].*)$/
+/** Each run of letters is tried from its first one only, here and below: otherwise a long one without an @ takes the square of its length. */
+const ADDRESS = /(?:https?:\/\/|www\.)[!-~]+|(?<![\w.+-])(?:[\w.+-]+@[\w-]+(?:\.[\w-]+)+)+/g, NO_VALUE = /^(?:\d{1,4}[-/.年]\d{1,2}(?:[-/.月]\d{1,4}日?)?|\d{1,2}[:.]\d\d(?:[-–~]\d{1,2}[:.]\d\d)?|[<[{(].*)$/
 /** Looks like the thing itself: no sentence about it, no day, no time, no address of a page. Without `what` only what can hardly be anything else, so no number of a form or a standard either. */
 function value(cell: string, what?: 'password' | 'login'): boolean {
   const words = cell.normalize('NFKC').replace(ADDRESS, ' ').split(/[\s/|,;、，；：]+|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}])(?=[!-~])/u).filter(Boolean), short = words.length <= 3 && (cell.match(/[^\x00-\x7f]/gu)?.length ?? 0) <= 6
@@ -66,7 +67,7 @@ const strange = (x: string): boolean => x.length >= 6 && /[A-Za-z]/.test(x) && /
 const AMOUNT = '[A-Za-z]{0,3}\\$?\\d+(?:[.,]\\d+)*[A-Za-z]{0,3}', MEASURE = new RegExp(`^${AMOUNT}(?:[*&=+~%^/-]+${AMOUNT})*[%+]?$`)
 /** The cell ends with the name of a password, whatever stands in brackets. So goods that have one in their name, as 密码键盘 or PIN code stickers, say nothing of the cells beside them. */
 const ENDS = new RegExp(`(?:${both(WORDS.password[0])}|(?<![\\p{L}\\p{M}\\p{N}])(?:${both(WORDS.password[1])}))(?: ?wi-?fi)?$`, 'iu'), calls = (cell: string): boolean => names(cell) === 'password' && forms(cell).some((s) => ENDS.test(s))
-const IS = /is|ist|est|es|è|é|为|為|是|は|:|=/, WITHIN = new RegExp(`(?:${both(WORDS.password[0])}|(?<![\\p{L}\\p{M}\\p{N}])(?:${both(WORDS.password[1])})(?![\\p{L}\\p{M}]))(?: *\\([^)]*\\))?[\\s"'“”*_]*(${IS.source})?[\\s"'“”*_]*(?<![A-Za-z0-9])([!-~]{4,})`, 'giu')
+const IS = /is|ist|est|es|è|é|为|為|是|は|:|=/, WITHIN = new RegExp(`(?:${both(WORDS.password[0])}|(?<![\\p{L}\\p{M}\\p{N}])(?:${both(WORDS.password[1])})(?![\\p{L}\\p{M}]))(?: *\\([^)]*\\))?[\\s"'“”*_]*(?:(${IS.source})[\\s"'“”*_]*)?(?<![A-Za-z0-9])([!-~]{4,})`, 'giu')
 /**
  * A name and a password right behind it, in one cell or line. Within a sentence it has to look like nothing else, or the sentence says that this is it. Where the two are all there is, a word with digits or a number is enough, as in two cells;
  * but no code in capitals or with hyphens, no "12characters", no name of a program and no pin of a plug. What a handbook calls a bad password is nobody's.
@@ -94,7 +95,7 @@ export function checkTable(t: Pick<Table, 'head' | 'rows'>, body: string): Found
       if (!x) continue
       const own = seen.get(x) ?? [...rulesOf(x), ...(within(x) ? ['credential_assignment'] : [])]; seen.set(x, own); for (const rule of own) add(rule, r, c + 1)
       if (FORMULA.test(x)) add('formula', r, c + 1)
-      const beside = pair(before, x, !r) ?? (r && (c || !pins) ? pair(t.head[c]!, x) : undefined) ?? (called && x.normalize('NFKC').split(/[^!-~]+/).some(strange) && !/[!-~]+@[!-~]+\./.test(x) ? 'credential_assignment' : undefined); if (beside) add(beside, r, c + 1)
+      const beside = pair(before, x, !r) ?? (r && (c || !pins) ? pair(t.head[c]!, x) : undefined) ?? (called && x.normalize('NFKC').split(/[^!-~]+/).some(strange) && !/[!-~]@[!-~]+\./.test(x) ? 'credential_assignment' : undefined); if (beside) add(beside, r, c + 1)
       const over = heads[c]; if (r && over && over !== 'password' && over !== 'login') add(over, 0, c + 1)
       before = x; called ||= calls(x)
     }
@@ -115,7 +116,7 @@ export function checkText(body: string): Found[] {
 }
 
 // ── Phone numbers and mail addresses: told, never refused ───────────────────────────────────────
-const MAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/u
+const MAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/u
 const RUN = /(?<![\p{L}\p{N}.,_/-])(?:\+|\()?\d[\d ().\-\u00a0\u2010-\u2013]{4,22}\d(?![\p{L}\p{N}_/])/gu, DAY = /\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{4}|\d{1,2}:\d\d/g
 const PHONE_HEAD = /电话|電話|手机|手機|联系方式|聯絡|전화|연락처|휴대폰|โทร|เบอร์|(?<!\p{L})(?:tel|phone|mobile|cell|whatsapp|t[ée]l[ée](?:fono|phone|fone)|telefon|telefone|telefono|celular|handy|cep|телефон|тел|هاتف|جوال|فون|موبائل|फ़?ोन|फोन|मोबाइल|ফোন|মোবাইল|telepon|hp|điện thoại|sđt)(?!\p{L}{3})/iu
 const OTHER_HEAD = /条码|條碼|条形码|订单|訂單|单号|單號|编号|編號|货号|貨號|型号|发票|運單|运单|税号|バーコード|注文番号|伝票|품번|주문|바코드|송장|บาร์โค้ด|(?<!\p{L})(?:bar-?codes?|ean|upc|gtin|sku|isbn|order|invoice|tracking|serial|part|item|article|model|lot|batch|ref(?:erence)?|tax|vat|code)(?!\p{L})/iu
