@@ -100,11 +100,11 @@ test('what is missing for a new one is named, and nothing else', async () => {
 })
 
 test('without a code of the work it is kept all the same, and one is added later without the text', async () => {
-  await fresh(); const input = table({ task_kinds: undefined, title: '海运纸箱尺寸' }), r = await lin.call('keep_document', input); assert.equal(r.status, 'kept'); assert.match(r.next, /还没有工作的短代码，.*只写 ref 和 task_kinds，不用重发内容，本人刚才的同意也包括这一步。.*不会通知任何人。/)
+  await fresh(); const input = table({ task_kinds: undefined, title: '海运纸箱尺寸' }), r = await lin.call('keep_document', input); assert.equal(r.status, 'kept'); assert.match(r.next, /还没有工作的短代码，.*请自己选一个，.*只写 ref 和 task_kinds，不用重发内容。本人刚才的同意也包括这一步，不要问，也不用提短代码。.*不会通知任何人。/)
   assert.doesNotMatch((await lin.call('keep_document', table())).next, /短代码/); assert.equal((await lin.call('keep_document', table({ task_kinds: ['', ' '] }))).status, 'kept', 'blank ones count as none')
   const kinds = async () => (await zhou.call('get_version', { ref: r.ref })).applicability.task_kinds, before = await w.sql(`SELECT digest, title FROM asset_versions WHERE asset_id||'@1'=$1`, [r.ref]), news = async () => (await w.sql(`SELECT count(*)::int AS n FROM outbox WHERE topic NOT LIKE 'receipt%'`))[0]!['n'], was = await news(); assert.deepEqual(await kinds(), ['*'])
   // Any colleague may, as with the rows, and the rows stay as they are.
-  const set = await zhou.call('keep_document', { ref: r.ref, task_kinds: ['box_sizes', ' box_sizes '], ...YES }); assert.equal(set.status, 'changed'); assert.deepEqual([set.changed, set.change, set.rows], [[{ row: null, column: 'task_kinds', was: null, now: 'box_sizes' }], 2, 5]); assert.match(set.next, /要去掉短代码，再用 keep_document/)
+  const set = await zhou.call('keep_document', { ref: r.ref, task_kinds: ['box_sizes', ' box_sizes '], ...YES }); assert.equal(set.status, 'changed'); assert.deepEqual([set.changed, set.change, set.rows], [[{ row: null, column: 'task_kinds', was: null, now: 'box_sizes' }], 2, 5]); assert.doesNotMatch(set.next, /请说出/); assert.match(set.next, /不用告诉本人。.*要去掉短代码，再用 keep_document/)
   assert.deepEqual(await kinds(), ['box_sizes']); const d = await read(lin, r.ref); assert.equal(d['text'], PRICES); assert.equal(d['last_change'].by, 'lin', 'who set a code changed nothing in it'); assert.deepEqual(d['changed'], []); assert.deepEqual(await w.sql(`SELECT digest, title FROM asset_versions WHERE asset_id||'@1'=$1`, [r.ref]), before); assert.equal(await news(), was)
   assert.equal((await zhou.call('keep_document', { ref: r.ref, task_kinds: ['box_sizes'], ...YES })).status, 'unchanged')
   // A row goes on being changed and taken back around it, and it is taken out instead of taken back.
@@ -149,7 +149,7 @@ test('without the agreement a code is set on a page too', async () => {
 })
 
 test('what is left over from a call at the end of a long text is not kept, and a real last line is', async () => {
-  for (const [end, rest] of [['\n">', ''], ['\n">\n \n', ''], ...['\n”》>', '\n"', '\n<br>', '\n>', '\n\n>', '\n<>', '\n>>>', '\n"\n>', '\n> 谢谢您\n>', '\n见">'].map((x) => [x, x] as const)] as const) { await fresh(); const r = await lin.call('keep_document', table({ text: `# 开门\n\n先开灯。${end}`, rows: undefined })) as Obj, ref = r['ref']; assert.equal(/最后一行只有 ">，.*没有留下/.test(r['next']), rest === '', 'said where it was cut, and only there'); assert.equal((await read(lin, ref))['text'], `# 开门\n\n先开灯。${rest}\n`, JSON.stringify(end)) }
+  for (const [end, rest] of [['\n">', ''], ['\n">\n \n', ''], ['\n"', ''], ...['\n”》>', '\n"好"', '\n<br>', '\n>', '\n\n>', '\n<>', '\n>>>', '\n"\n>', '\n> 谢谢您\n>', '\n见">'].map((x) => [x, x] as const)] as const) { await fresh(); const r = await lin.call('keep_document', table({ text: `# 开门\n\n先开灯。${end}`, rows: undefined })) as Obj, ref = r['ref']; assert.equal(/最后一行只有一个引号，.*没有留下/.test(r['next']), rest === '', 'said where it was cut, and only there'); assert.equal((await read(lin, ref))['text'], `# 开门\n\n先开灯。${rest}\n`, JSON.stringify(end)) }
   assert.match((await read(lin, await keeps(lin, { text: '品名,单价\n木托盘,80\n>,1\n', rows: 2 })))['text'], />/, 'of a table nothing is cut')
 })
 

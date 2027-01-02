@@ -45,7 +45,7 @@ test('whole tables and long texts are named only while the switch for them is on
 
 test('an order is a yes but not for what is private, a yes changes nothing else, and no text promises that a correction is seen at once', () => {
   const rule = /^3\. .*$/m.exec(WITH_DOCUMENTS.auto)![0], says = (name: string) => allOps.find((o) => o.name === name)!.description
-  assert.match(rule, /Told to change one kept here, put up or leave a file for everybody: a yes for keep_document\. Never pay, passwords or private customers, not even then\./); assert.match(says('keep_document'), /An order to put it up or leave it for colleagues, or exactly what to change, is their yes: do it in the same step\. Never pay, passwords or a list of private customers, not even on an order: say why\./)
+  assert.match(rule, /Told to keep or leave a file for colleagues, or to change one kept here: that is the yes\. Do it here and now with keep_document, the file as it is\. Never ask where\. Never pay, passwords or private customers\./); assert.match(says('keep_document'), /An order to put it up or leave it for colleagues, or exactly what to change, is their yes: do it in the same step\. Never pay, passwords or a list of private customers, not even on an order: say why\./)
   assert.match(says('keep_document'), /Change what you worked out yourself only after a yes to exactly that\./); assert.match(says('prepare_share'), /If the yes comes with a change, make it and add nothing\. A correction of a colleague’s waits until they confirm it\./)
   for (const text of [...Object.values(INSTRUCTIONS), ...Object.values(WITH_DOCUMENTS), says('prepare_share')]) if (/see it at once/.test(text)) assert.match(text, /a correction once it is confirmed|A correction of a colleague’s waits/)
 })

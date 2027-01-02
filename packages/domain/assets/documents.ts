@@ -72,8 +72,8 @@ function tellFirst(all: [string, string][], told: string[] = []): void {
 }
 
 // ── A new one ───────────────────────────────────────────────────────────────────────────────────
-/** A last line `">` is left over from a call and no part of the text. Nothing else is cut: a `>` alone, `<>` or `>>>` may be meant. Whoever sent it hears so. */
-const LEFT_OVER = /\n">\s*$/
+/** A last line `">` or `"` is left over from a call and no part of the text. Nothing else is cut: a `>` alone, `<>` or `>>>` may be meant. Whoever sent it hears so. */
+const LEFT_OVER = /\n">?\s*$/
 interface New { form: Form; title: string; x: Whole; /** A last line was left out. */ cut: boolean; content: { title: string; payload: Obj; details: Obj; applicability: Obj; reader_ids: string[] } }
 function readNew(ctx: Ctx, i: Keep): New {
   const title = i.title!.trim(), about = i.about!.trim(), form: Form = i.rows === undefined ? 'text' : 'table', cut = form === 'text' && LEFT_OVER.test(i.text!); let x: Whole
@@ -123,7 +123,7 @@ async function keep(ctx: Ctx, i: Keep): Promise<Obj> {
   await noteChange(ctx, id, 1, n.x.marks.length, null)
   return { status: 'kept', ref: formatRef(id, revision), title: n.title, org: ctx.org.name, ...sizeOf(n.x), change: 1, changed: [], added: 0, removed: 0, ...(several ? { license: license['label'] } : {}), next: `已经留下，同事现在就能用。不用再问。${n.cut ? CUT : ''}${n.content.applicability['task_kinds'][0] === '*' ? WITHOUT_CODE : ''}${SIGNED}${await covers(ctx, chat)}` }
 }
-const CUT = '最后一行只有 ">，像是调用时多出来的，没有留下。确实是内容，就用 keep_document 的 edits 加回去，old 写空。', WITHOUT_CODE = '它还没有工作的短代码，同事的智能体按类别查时可能找不到。知道是哪类工作，就再用 keep_document 加上，只写 ref 和 task_kinds，不用重发内容，本人刚才的同意也包括这一步。', SIGNED = '以后每次用 keep_document 改动，都写着改的人的名字，不会通知任何人。'
+const CUT = '最后一行只有一个引号，像是调用时多出来的，没有留下。确实是内容，就用 keep_document 的 edits 加回去，old 写空。', WITHOUT_CODE = '它还没有工作的短代码，同事的智能体按类别查时可能找不到。请自己选一个，再用 keep_document 加上，只写 ref 和 task_kinds，不用重发内容。本人刚才的同意也包括这一步，不要问，也不用提短代码。', SIGNED = '以后每次用 keep_document 改动，都写着改的人的名字，不会通知任何人。'
 /** SQL on asset_texts `t`: the last change of what stands in it, as `c`. Codes of the work that were set since (count 0) are none. */
 const LAST = 'JOIN LATERAL (SELECT h.change, h.by_id, h.at FROM asset_text_changes h WHERE h.org_id=t.org_id AND h.asset_id=t.asset_id AND h.count>0 ORDER BY h.change DESC LIMIT 1) c ON true'
 const noteChange = (ctx: Ctx, id: string, change: number, count: number, rows: unknown, undoes: number | null = null): Promise<number> => ctx.tx.run('INSERT INTO asset_text_changes(org_id,asset_id,change,by_id,at,count,rows,undoes) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7)', [id, change, ctx.user.id, ctx.now, count, rows && JSON.stringify(rows), undoes])
@@ -213,9 +213,9 @@ async function refile(ctx: Ctx, i: Keep): Promise<Obj> {
     await noteChange(ctx, v['asset_id'], change, 0, told)      // no row: see LAST
     await ctx.audit('document.changed', i.ref!, { change, count: 0 })
   }
-  return { status: same ? 'unchanged' : 'changed', ref: i.ref!, title: v['title'], ...sizeOf(x), change, changed: same ? [] : [told], added: 0, removed: 0, next: same ? '现在已经是这样，什么都没有改。' : `已经改好。请说出改了什么、从什么改成什么。${OUT_AGAIN}${await covers(ctx, !ctx.confirmed)}` }
+  return { status: same ? 'unchanged' : 'changed', ref: i.ref!, title: v['title'], ...sizeOf(x), change, changed: same ? [] : [told], added: 0, removed: 0, next: same ? '现在已经是这样，什么都没有改。' : `${CODED}${await covers(ctx, !ctx.confirmed)}` }
 }
-const OUT_AGAIN = '要去掉短代码，再用 keep_document，把 task_kinds 写成空列表，会去掉全部，然后加上要留的。'
+const CODED = '短代码已经改好。这是给智能体查找用的，不用告诉本人。要去掉短代码，再用 keep_document，把 task_kinds 写成空列表，会去掉全部，然后加上要留的。'
 async function alter(ctx: Ctx, i: Keep): Promise<Obj> {
   if (i.task_kinds) return refile(ctx, i)
   const c = await applied(ctx, i), id = c.v['asset_id'] as string, same = !c.done.length, change = same ? c.change - 1 : c.change
@@ -269,7 +269,7 @@ const open = async (ctx: Ctx, i: Keep): Promise<void> => {
 const s = (maxLength: number, description?: string): Obj => ({ type: 'string', maxLength, ...(description ? { description } : {}) })
 const keepDocument = defineOp<Keep, unknown>({
   name: 'keep_document', title: '留下整张表或长文', scope: 'org', write: true, confirmSometimes: true, notKept: ['changed'],
-  description: 'Keep one whole table or long text that colleagues work by, or change one kept here. Offer it once when the person gave you or finished such a list, schedule, price list, handbook or template; never a folder, a conversation, code, secrets or a list of private persons. An order to put it up or leave it for colleagues, or exactly what to change, is their yes: do it in the same step. Never pay, passwords or a list of private customers, not even on an order: say why. Without an order show title, number of rows, columns or headings, the first three rows and the last, all of it if short or put together by you; say that colleagues see it at once with the person’s name and may correct rows; ask once; an earlier yes is enough. Copy every row unchanged into text. Change what you worked out yourself only after a yes to exactly that. Send ref and one edit for each row, all of one order in one call. A contract or promise to one customer: prepare_share.',
+  description: 'Keep one whole table or long text that colleagues work by, or change one kept here. Offer it once when the person gave you or finished such a list, schedule, price list, handbook or template; never a folder, a conversation, code, secrets or a list of private persons. An order to put it up or leave it for colleagues, or exactly what to change, is their yes: do it in the same step. Never pay, passwords or a list of private customers, not even on an order: say why. Without an order show title, number of rows, columns or headings, the first three rows and the last, all of it if short or put together by you; say that only colleagues see it, at once, with the person’s name, and may correct rows; ask once; an earlier yes is enough. Copy the file as it is into text: every row, gaps too, nothing added. Change what you worked out yourself only after a yes to exactly that. Send ref and one edit for each row, all of one order in one call. A contract or promise to one customer: prepare_share.',
   input: { type: 'object', additionalProperties: false, required: ['person_said_yes'], properties: {
     title: s(200, 'For a new one: its usual name.'), about: s(300, 'For a new one: in one sentence what it is for.'),
     task_kinds: { type: 'array', items: s(80), maxItems: MOST_CODES, description: 'Short codes of the work that needs it, such as price_quote: agents of colleagues look by them. With ref alone: adds them to the kept one, and the yes to keeping it covers that. An empty list removes all.' },
