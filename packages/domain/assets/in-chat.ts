@@ -67,5 +67,5 @@ export async function askOrGoOn(ctx: Ctx, step: string, i: Said, x: Before, page
 /** Said of a version that an agent put down as the person's word, for its keepers and on its page. */
 export const BY_CHAT = '由智能体按本人的话记录。'
 /** Whether that is how this version came into force, came back or ended. */
-export const recordedInChat = async (ctx: Ctx, id: string, revision: number): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 WHERE EXISTS (SELECT 1 FROM submissions s JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision=s.result_revision WHERE s.org_id=app_org() AND s.asset_id=$1 AND s.result_revision=$2 AND s.by_chat AND v.first_use_at IS NOT NULL AND (v.confirmed_by IS NULL OR v.confirmed_by=s.submitter_id))
+export const recordedInChat = async (ctx: Ctx, id: string, revision: number): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 WHERE EXISTS (SELECT 1 FROM submissions s JOIN asset_versions v ON v.org_id=s.org_id AND v.submission_id=s.submission_id WHERE v.org_id=app_org() AND v.asset_id=$1 AND v.revision=$2 AND s.by_chat AND v.first_use_at IS NOT NULL AND (v.confirmed_by IS NULL OR v.confirmed_by=s.submitter_id))
   OR EXISTS (SELECT 1 FROM chat_decisions c WHERE c.org_id=app_org() AND (c.asset_id=$1 AND c.revision=$2 OR $1||'@'||$2=ANY(c.stopped)))`, [id, revision])

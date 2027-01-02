@@ -497,7 +497,7 @@ async function changeOf(c: Ctx, node: Node, own: boolean): Promise<Change | null
   const v = await assetVersion(c, node.id, node.revision, 'can_see')
   if (!v['base_revision'] || !v.access.can_read || !own && !v.access.can_review) return null
   const b = await unless(['NOT_FOUND'], assetVersion(c, node.id, v['base_revision'])), of = (x: Version) => ({ title: x['title'], ...bodyFor(c, x), applicability: x['applicability'] })
-  const s = await c.tx.one(`SELECT content->'change' AS why FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted'`, [node.id, node.revision])
+  const s = await c.tx.one(`SELECT content->'change' AS why FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted' AND content->'change' IS NOT NULL ORDER BY submitted_at`, [node.id, node.revision])
   return { base: b ? refOf(b) : null, diff: b ? differences(of(b), of(v)) : [], why: s?.['why'] ?? null }
 }
 /** `told` and `said`: for whoever wrote it, how its check stands and, once they may read it, what was said. `did`: this person recorded a check of it. `shown`: they read what others said before they gave an opinion of their own, so a check of theirs counts for reference only. */

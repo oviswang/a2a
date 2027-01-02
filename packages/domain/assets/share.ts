@@ -266,7 +266,7 @@ async function preview(ctx: Ctx, given: Proposal, origin: Origin | undefined, re
   const shownNow = { ...sheet, ...(place.replaces.length ? { replaces: place.replaces } : {}) } as Record<string, Json>
   const c = still ? stillAgreed(ctx, still, shownNow)
     : await openConfirmation(ctx, ACTION, { ...full, ...(minutes < DAY ? { minutes } : {}), ...(place.took.length ? { took: place.took } : {}) }, shownNow, minutes)
-  return { ...c, target_org_id: ctx.org.id, asset_id: still ? (still.payload as Proposal).asset_id : p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, works_at_once: first, onPage, pageOnly, handed, differs: await inForceNow(ctx, contradicts.slice(0, 3)), settles, aside, superseded_confirmations: place.count, alone, standing: unnamed || standing.map((m) => m['alias'] as string),
+  return { ...c, target_org_id: ctx.org.id, asset_id: still ? (still.payload as Proposal).asset_id : p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, works_at_once: first, onPage, pageOnly, handed, pauses, differs: await inForceNow(ctx, contradicts.slice(0, 3)), settles, aside, superseded_confirmations: place.count, alone, standing: unnamed || standing.map((m) => m['alias'] as string),
     sides: ends ? { old: { ...side(ctx, p.kind, ends.v), ...holdsFor(over!.far.ends) }, new: { ...inShort(p.kind, content), ...holdsFor(over!.far.stays) }, starts: fromWhen(on, true), ...(over!.less ? { note: over!.less } : {}) }
       : base ? { ...(today || !planned ? { old: side(ctx, p.kind, today ?? now!) } : {}), ...(planned ? { planned: { ...side(ctx, p.kind, now!), starts: planned } } : {}), new: inShort(p.kind, content), starts: first ? fromWhen(on, old) : '负责人同意以后才生效。' } : on && first ? { new: inShort(p.kind, content), starts: fromWhen(on, false) } : undefined,
     place, sent: place.named === 'sent' ? await ctx.tx.one('SELECT submission_id AS id, status FROM submissions WHERE org_id=$1 AND confirmation_id=$2 AND submitter_id=$3', [ctx.org.id, replaces, ctx.user.id]) ?? null : null, before: (base?.['applicability'].task_kinds ?? []) as string[] }
@@ -330,7 +330,7 @@ const inForceNow = async (ctx: Ctx, refs: string[]): Promise<Differs[]> => (refs
 /** Who chooses between a new rule and another one of theirs: this same yes, they themselves on the page of what they hand in, or whoever looks after them. */
 type Settles = 'now' | 'page' | null
 const DIFFERS = (fresh: boolean, settles: Settles): string => `组织里正在用的另一条和它说法不同，见 differs_from。先用一句话告诉本人那一条写的是什么。${fresh ? '说的是同一件事，就改那一条：用它的 asset_id 和 base_revision 重新预览，写上 stops_base 和 replaces_intent_id，这样不会有两条互相矛盾的规定。确实是两件事，把 scope 写清楚再预览。' : ''}${settles === 'now' ? '本人仍然要用新的这一条，才照下面继续：他同意以后，那一条同时停用。' : settles ? '本人仍然要用新的这一条，才照下面继续：提交以后，由他自己在这份提案的网页上选一条。' : '本人仍然要这样提交，才照下面继续，由负责人选一条。'}`
-interface Shown extends Around { there?: There | null; intent_id: string; digest: string; confirm_url: string; works_at_once: boolean; base_revision: number; ready_for_review: boolean; before: string[]; preview: Obj; onPage: boolean; pageOnly: boolean; handed: boolean; differs: Differs[]; settles: Settles; sides: Obj | undefined }
+interface Shown extends Around { there?: There | null; intent_id: string; digest: string; confirm_url: string; works_at_once: boolean; base_revision: number; ready_for_review: boolean; before: string[]; preview: Obj; onPage: boolean; pageOnly: boolean; handed: boolean; pauses: boolean; differs: Differs[]; settles: Settles; sides: Obj | undefined }
 /** Whether their yes in the conversation does for this one. `even`: also where they have said it as often today as it counts. */
 const inChat = async (ctx: Ctx, p: Shown, even = false): Promise<boolean> => (p.works_at_once || p.handed) && !p.pageOnly && agreedFor(ctx, p.onPage || p.handed) && (even || await chatYesLeft(ctx) > 0) && (!p.preview['answers'] || await mayAnswerInChat(ctx))
 /** What came of it in the same step. The person has read the text already, and the receipt says it once more: what is kept and what they saw are the same words. With it stands whatever else was sent and is no reason to ask. */
@@ -344,14 +344,14 @@ const DONE = '不用再问。'
 /** A name that nobody looks for is the agent's to put right: what the person agreed to stays as it is. */
 const RENAME = '先看 task_kinds_in_use：如果其中一个就是同一类工作，同事会用那个名字找。请用这个 asset_id 和 ref 的版本号再调用一次 prepare_share，text 不变，task_kinds 写现在的名字和那个名字，不用再问本人。', RENAME_WAITING = '先看 task_kinds_in_use：如果其中一个就是同一类工作，请先用 withdraw_submission 撤回，再用那个名字留一次，文字不变，不用再问本人。'
 /** What keeps a text that they agreed to from being kept at once, and nothing else: they have read all the rest. Undefined: nothing does. `moved`: somebody changed it since. */
-async function onceMore(ctx: Ctx, { confirm_url, before: _, alone, aside, there, onPage: __, pageOnly: ___, handed: ____, differs, settles, sides, place, sent, standing, ...p }: Shown, moved: boolean, further: string[]): Promise<Obj | undefined> {
+async function onceMore(ctx: Ctx, { confirm_url, before: _, alone, aside, there, onPage: __, pageOnly: ___, handed: ____, pauses: _____, differs, settles, sides, place, sent, standing, ...p }: Shown, moved: boolean, further: string[]): Promise<Obj | undefined> {
   if (!moved && !further.length && !differs.length && !there) return undefined
   const notice = await beforehand(ctx, { place, sent, alone, aside, standing }, p.base_revision), point = `${ONLY_THIS}${moved ? MOVED_ON : ''}${differs.length ? DIFFERS(!p.base_revision, settles) : there ? already(there) : ''}${further.length ? FURTHER : ''}${THEN}${place.left.length ? LEFT_OVER : ''}`
   return { ...p, status: 'yes_in_chat', preview: null, page_url: confirm_url, ...(moved && sides ? { old_and_new: sides } : {}), ...(further.length ? { goes_further: p.preview['diff'].filter((d: Obj) => further.includes(d['field'])) } : {}), ...(there ? { already_there: there } : {}), ...(differs.length ? { differs_from: differs } : {}), ...(notice ? { notice } : {}), ...leftOver(place), next: point }
 }
 /** What the agent and the person do with a preview. */
 const toConfirm = async <T extends Shown>(ctx: Ctx, shown: T) => {
-  const { before, alone, aside, there: found, onPage, pageOnly: _, handed, differs, settles, sides, place, sent, standing, ...p } = shown
+  const { before, alone, aside, there: found, onPage, pageOnly: _, handed, pauses: __, differs, settles, sides, place, sent, standing, ...p } = shown
   const notice = await beforehand(ctx, { place, sent, alone, aside, standing }, p.base_revision)
   const left = place.left.length ? LEFT_OVER : '', there = { ...(found ? { already_there: found } : {}), ...(differs.length ? { differs_from: differs } : {}) }, look = differs.length ? DIFFERS(!p.base_revision, settles) : found ? already(found) : ''
   if (place.still) return { ...p, ...(notice ? { notice } : {}), ...leftOver(place), next: `本人已经确认过内容完全相同的这一份，不用再确认。请直接调用 commit_share。本人不想提交了，就调用 cancel_share，内容会立即清除。${left}` }
@@ -388,6 +388,12 @@ const earlierRejections = async (ctx: Ctx, p: Proposal): Promise<Obj[]> => ctx.t
 [p.asset_id, p.base_revision, ctx.user.id, versionDigest(p.kind, p.content)])
 const since = (people: (Obj | null)[]): Record<string, string> => Object.fromEntries(people.flatMap((m) => (m ? [[m['user_id'], m['joined_at']]] : [])))
 export const versionDigest = (kind: Kind, c: Pick<Content, 'title' | 'payload' | 'details' | 'applicability'>): string => digestOf({ kind, title: c.title, payload: c.payload, details: c.details, applicability: c.applicability })
+
+/** What colleagues handed in for everybody to change this piece and nobody has decided on, where it would say the same from now on and under the same terms. A first day that is past makes no difference. */
+export async function sameWaiting(ctx: Ctx, p: { asset_id: string; kind: Kind; content: Pick<Content, 'title' | 'payload' | 'details' | 'applicability'>; license_id: string; export_allowed: boolean }): Promise<Row[]> {
+  const asOfNow = (c: typeof p.content): string => { const { valid_from, ...rest } = c.payload; return versionDigest(p.kind, startsOn(ctx, p.kind, c.payload) || valid_from === undefined ? c : { ...c, payload: rest }) }, now = asOfNow(p.content)
+  return (await ctx.tx.rows(`SELECT submission_id, submitter_id, base_revision, content FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND base_revision>0 AND status='submitted' AND audience='org' AND license_id=$2 AND export_allowed=$3 ORDER BY submission_id`, [p.asset_id, p.license_id, p.export_allowed])).filter((s) => asOfNow(s['content']) === now)
+}
 
 /** One question that this answers with the same yes. */
 const ANSWERS = { ...input({ question_id: text(100), version: { type: 'integer', minimum: 1 } }, ['question_id', 'version']), description: 'Only if a maintainer wants to answer this question of list_questions with the same yes.' }
@@ -478,10 +484,6 @@ const prepare: Op<Prepare, unknown> = defineOp<Prepare, unknown>({
       const names = (content.applicability.task_kinds ?? []).filter((k) => k !== '*' && !CODE.test(k.toLowerCase()) && !was?.applicability.task_kinds?.includes(k))
       if (names.length && !(await kindsInUse(ctx, names)).taken) return fail('INVALID', '还没有留下。请先把任务类型改成短代码，否则同事的智能体找不到。改好就再调用一次，不用再问本人。', { task_kinds_in_use: (await kindsInUse(ctx, names)).names })
     }
-    // A colleague handed in the same words, and whoever looks after it decides on them once.
-    const asOfNow = (c: Content): string => { const { valid_from, ...rest } = c.payload; return versionDigest(kind, startsOn(ctx, kind, c.payload) || valid_from === undefined ? c : { ...c, payload: rest }) }
-    if (base && audience === 'org' && (await ctx.tx.rows(`SELECT content FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND base_revision=$2 AND status='submitted' AND audience='org' AND submitter_id<>$3`, [i.asset_id, base, ctx.user.id])).some((s) => asOfNow(s['content']) === asOfNow(content)))
-      return { status: 'already_waiting', kind, ref: formatRef(i.asset_id!, base), ...inShort(kind, content), notice: '同事已经交来同样的改法，等负责人确认。不用再交一份。', next: '不用再问，也不用打开网页。告诉本人，同样的改法已经在等负责人确认。' }
     // Said once: whoever was told of this very thing with the preview that this one replaces has looked and decided. If that one could not tell, say because it named the work otherwise, it is said now.
     const there = base ? null : await thereAlready(ctx, kind, versionDigest(kind, content), content, audience), told = there ? [there.ref, there.base_revision, ...(['same', 'not_now', 'for_some'] as const).filter((k) => there[k])].join(' ') : undefined
     // An answer that is added since makes one of it that others are sent to, so then it is said again.
@@ -491,8 +493,14 @@ const prepare: Op<Prepare, unknown> = defineOp<Prepare, unknown>({
       source_ref: i.source_ref ?? null, reviewer_id: i.reviewer_id ?? null, regression_refs: base ? await affectedFailures(ctx, formatRef(i.asset_id!, base)) : [], rollback_ref: null, origin_known: i.origin?.org_id === ctx.org.id,
       ...(told ? { told } : {}), ...(i.answers ? { answers: i.answers } : {}), ...(i.review_first ? { review_first: i.review_first } : {}), ...(i.stops_base && base ? { stops_base: stopsBase(ctx, i.stops_base) } : {}),
     }, prepared = async () => ({ ...await preview(ctx, proposal, i.origin, i.replaces_intent_id, filled), there: heard === told ? null : there }), dropped = read ? { dropped: read.dropped } : {}
-    if (said) await ctx.tx.run('SAVEPOINT keep')
+    const same = base && audience === 'org' ? (await sameWaiting(ctx, { asset_id: i.asset_id!, kind, content, license_id, export_allowed })).filter((s) => s['submitter_id'] !== ctx.user.id && s['base_revision'] === base && (!i.stops_base || s['content'].stops_base)) : []
+    if (said || same.length) await ctx.tx.run('SAVEPOINT keep')
     const all = await prepared()
+    // A colleague handed in the same words, and this would only be handed in as well: whoever looks after it decides on them once. Whoever's own yes puts it in force goes on, and so does a first word that the old one is wrong.
+    if (same.length && all.handed && !all.pauses && !all.place.still) {
+      await ctx.tx.run('ROLLBACK TO SAVEPOINT keep')
+      return { status: 'already_waiting', kind, ref: formatRef(i.asset_id!, base), ...inShort(kind, content), notice: '同事已经交来同样的改法，等负责人确认。不用再交一份。', next: '不用再问，也不用打开网页。告诉本人，同样的改法已经在等负责人确认。' }
+    }
     if (said && !i.answers && (all.place.still || await inChat(ctx, all))) {
       const before: Agreed | undefined = was && old && { ...was, license_id: old['license_id'], export_allowed: old['export_allowed'], audience: old['scope'] }
       const further = notSaid(kind, before, { ...content, text: i.text!, license_id, export_allowed, audience }, given, settle(kind, under.payload ?? {}, under.details ?? {}), ctx.now), once = all.place.still ? undefined : await onceMore(ctx, all, moved, further); if (once) return once

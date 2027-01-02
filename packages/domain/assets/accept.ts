@@ -6,14 +6,17 @@ import { formatRef, newId, parseRef } from '#core/util.ts'
 import { restsOn, type Kind } from '#contracts/kinds.ts'
 import { isKeeper, maintains, type Node } from '../access.ts'
 import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
-import { activeLicense, holdMembers, refuseDocument } from './common.ts'
+import { activeLicense, endedOn, holdMembers, OVER_BACK, refuseDocument } from './common.ts'
 import { openConflictIssues } from './conflicts.ts'
 import { contradicting } from './facts.ts'
 import { passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
 
 const MOVED_ON = '提交后基线已更新，请退回并基于新版本重新提交。'
-/** Said of a proposal that is a change of a version which another one has taken the place of since: nobody can take it in any more, it can only go back. Undefined: nothing of the kind. */
-export const movedOn = async (ctx: Ctx, submission: string): Promise<string | undefined> => (await ctx.tx.one(`SELECT 1 FROM submissions s WHERE s.org_id=app_org() AND s.submission_id=$1 AND s.status='submitted' AND s.base_revision>0 AND EXISTS (SELECT 1 FROM asset_versions v WHERE v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision>s.base_revision AND v.status IN ('verified','retired'))`, [submission]) ? MOVED_ON : undefined)
+/** Said of a proposal that is a change of a version which another one has taken the place of since, or whose own last day has passed: nobody can take it in any more, it can only go back. Undefined: nothing of the kind. */
+export async function movedOn(ctx: Ctx, submission: string): Promise<string | undefined> {
+  const s = await ctx.tx.one(`SELECT s.kind, s.content->'details' AS details, s.base_revision>0 AND EXISTS (SELECT 1 FROM asset_versions v WHERE v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision>s.base_revision AND v.status IN ('verified','retired')) AS moved FROM submissions s WHERE s.org_id=app_org() AND s.submission_id=$1 AND s.status='submitted'`, [submission])
+  const on = s && endedOn(ctx, s['kind'], s['details']); return s?.['moved'] ? MOVED_ON : on && OVER_BACK(on)
+}
 export async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: { with: string; issue_ids: string[] }[]; skipped: string[] }> {
   const c = s['content'] as Content, kind = s['kind'] as Kind, id = s['asset_id'] as string
   const { problems, unverified } = await readiness(ctx, { kind, content: c })

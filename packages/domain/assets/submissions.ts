@@ -95,8 +95,8 @@ const withdraw = defineOp<{ submission_id: string; expected_version?: number; re
     if (s['status'] === 'withdrawn') return { submission_id: i.submission_id, status: 'withdrawn' }
     if (i.expected_version !== undefined && i.expected_version !== s['version']) return fail('CONFLICT', '提案已有变化，请重新查看。')
     if (s['status'] === 'accepted' && s['result_revision']) {
-      const v = await ctx.tx.one('SELECT status, first_use_at, confirmed_by FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [s['asset_id'], s['result_revision']]), ref = formatRef(s['asset_id'], s['result_revision'])
-      if (v?.['first_use_at'] && (!v['confirmed_by'] || v['confirmed_by'] === ctx.user.id)) {
+      const v = await ctx.tx.one('SELECT status, first_use_at, confirmed_by, author_id FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [s['asset_id'], s['result_revision']]), ref = formatRef(s['asset_id'], s['result_revision'])
+      if (v?.['first_use_at'] && v['author_id'] === ctx.user.id && (!v['confirmed_by'] || v['confirmed_by'] === ctx.user.id)) {
         if (v['status'] === 'verified') {
           if (!isKeeper(ctx) && (await assetVersion(ctx, s['asset_id'], s['result_revision'], 'can_see'))['others_changed']) return fail('FORBIDDEN', '同事已经改过它，所以只有维护人或所有者可以停用。什么都没有改。')
           // Shared by mistake, it may hold what nobody should have read: then not even its name is told.

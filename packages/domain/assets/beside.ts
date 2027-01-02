@@ -83,7 +83,7 @@ export async function beside(ctx: Ctx, v: Row): Promise<Obj | undefined> {
   const others = families.filter((f) => f !== first).sort((a, b) => Number(!a.versions) - Number(!b.versions))
   const revised = families.map((f) => f.now).filter((x) => x['revision'] > 1), old = revised.length && cases.length ? await outlived(ctx, revised, cases) : new Set<Row>(), known = cases.find((x) => !old.has(x)), earlier = known ? undefined : cases[0]
   // The proposal behind a version is not what get_version gives under that name, so its case comes whole or not at all.
-  const made = known?.['part'] === 'made' ? (await ctx.tx.one(`SELECT content->'change'->'counterexample' AS c FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted'`, [known['asset_id'], known['revision']]))!['c'] : null
+  const made = known?.['part'] === 'made' ? (await ctx.tx.one(`SELECT content->'change'->'counterexample' AS c FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted' AND content->'change' IS NOT NULL ORDER BY submitted_at`, [known['asset_id'], known['revision']]))!['c'] : null
 
   const out: Obj = {}, how = (o: Obj = out): string => [HOW, ...(versions ? [VERSIONS] : []), ...(o['other_standards'] ? [OTHERS] : []), ...(o['standards_left_out'] ? [LEFT_OUT] : []), ...(earlier ? [EARLIER] : [])].join(' ')
   const add = (key: string, value: unknown): boolean => { const next = { ...out, [key]: value }, fits = estimateHigh(JSON.stringify({ ...next, how: how(next) })) <= MOST; if (fits) out[key] = value; return fits }
@@ -120,7 +120,7 @@ function familyOf(v: Row, mine: Row[], later: Row[]): Family | null {
 async function outlived(ctx: Ctx, revised: Row[], cases: Row[]): Promise<Set<Row>> {
   const pairs = cases.flatMap((x, k) => revised.map((now) => ({ x, k, now }))), at = pairs.map(({ x, now }) => ({ target_type: 'asset', target_id: x['asset_id'], target_rev: x['revision'], rubric_ref: refOf(now) })), fault = await rubricFaults(ctx.tx, at)
   const rows = await ctx.tx.rows(`SELECT n.k, c.again, (v.verified_at<n.since OR c.before OR n.made AND s.submitted_at<n.since) AS old FROM unnest($1::text[],$2::int[],$3::bool[],$4::text[],$5::int[],$6::timestamptz[]) WITH ORDINALITY AS n(i,r,made,rule,rev,since,k)
-      JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r LEFT JOIN submissions s ON s.org_id=v.org_id AND s.asset_id=v.asset_id AND s.result_revision=v.revision AND s.status='accepted'
+      JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r LEFT JOIN submissions s ON s.org_id=v.org_id AND s.asset_id=v.asset_id AND s.result_revision=v.revision AND s.status='accepted' AND s.content->'change' IS NOT NULL
       CROSS JOIN LATERAL (SELECT coalesce(bool_or(r.rubric_ref=n.rule||'@'||n.rev),false) AS again, coalesce(bool_or(CASE WHEN r.rubric_ref ~ '^[^@]+@[0-9]{1,9}$' THEN split_part(r.rubric_ref,'@',1)=n.rule AND split_part(r.rubric_ref,'@',2)::int<n.rev END),false) AS before
         FROM reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision AND r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ${UNLEAKED}) c
     WHERE EXISTS (SELECT 1 FROM asset_versions q WHERE q.org_id=app_org() AND q.asset_id=n.rule AND q.revision<n.rev AND q.verified_at IS NOT NULL)`,

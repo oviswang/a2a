@@ -14,6 +14,7 @@ import { accept } from './accept.ts'
 import { refuseUnsafe } from './checks.ts'
 import { fixedRef, input, REF } from './common.ts'
 import { contradicting } from './facts.ts'
+import { sameWaiting } from './share.ts'
 import { STOPPED_BY } from './stop.ts'
 
 /** Ways of working and what happened with them. What an organization holds to, such as facts, standards, decisions, results and rights, is for a person to approve. */
@@ -55,11 +56,14 @@ export const forKeeper = (p: Asked, { ready, copy, runs }: { ready: boolean; cop
 /** Puts a submitted proposal in force. For a method that is used first nobody decided on it, so nobody is written down as having done so. `confirmed`: whoever looks after it did. */
 export async function startUse(ctx: Ctx, s: Row, confirmed = false): Promise<Row> {
   const { alias } = (await ctx.tx.one('SELECT alias FROM memberships WHERE org_id=$1 AND user_id=$2', [ctx.org.id, s['submitter_id']]))!
-  const { revision } = await accept(ctx, { ...s, submitter: alias }), ref = formatRef(s['asset_id'], revision), change = s['content'].change
+  const { revision } = await accept(ctx, { ...s, submitter: alias }), ref = formatRef(s['asset_id'], revision)
   await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=$3, first_use_at=$3, confirmed_by=$4 WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [s['asset_id'], revision, ctx.now, confirmed ? ctx.user.id : null])
-  const kept = change ? JSON.stringify({ title: s['content'].title, change }) : null
-  const done = await ctx.tx.one(`UPDATE submissions SET status='accepted', content=$3, result_revision=$4, version=version+1, resolved_at=$5, resolved_by=$6 WHERE org_id=$1 AND submission_id=$2 RETURNING *`, [ctx.org.id, s['submission_id'], kept, revision, ctx.now, confirmed && s['submitter_id'] !== ctx.user.id ? ctx.user.id : null])
+  const take = async (x: Row, by: string | null): Promise<Row | undefined> => ctx.tx.one(`UPDATE submissions SET status='accepted', content=$3, result_revision=$4, version=version+1, resolved_at=$5, resolved_by=$6 WHERE org_id=$1 AND submission_id=$2 AND status='submitted' RETURNING *`,
+    [ctx.org.id, x['submission_id'], x['content'].change ? JSON.stringify({ title: x['content'].title, change: x['content'].change }) : null, revision, ctx.now, by])
+  const done = await take(s, confirmed && s['submitter_id'] !== ctx.user.id ? ctx.user.id : null)
   await ctx.audit(confirmed ? 'version.confirmed' : 'version.used_first', ref, { submission: s['submission_id'], by_chat: s['by_chat'] })
+  // The same words of somebody else, which waited: they are in force now, so nobody decides on them again, and whoever sent them hears it as of any other.
+  if (s['audience'] === 'org' && s['base_revision']) for (const x of await sameWaiting(ctx, s as never)) if (await take(x, ctx.user.id)) await ctx.audit('submission.accepted', ref, { submission: x['submission_id'] })
   return done!
 }
 

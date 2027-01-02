@@ -54,7 +54,7 @@ export async function startAccepted(ctx: Ctx, id: string, revision: number, inCh
   return x
 }
 /** Whether this person could put it in use now, for the page about it: as a new method, or by confirming what they look after. `what`: a proposal by its number, or a version. */
-export const mayStart = async (ctx: Ctx, what: { submission: string } | { id: string; revision: number; over?: Settled }): Promise<'first' | 'confirm' | false> => { const x = await ('submission' in what ? proposed(ctx, what.submission) : accepted(ctx, what.id, what.revision, false, what.over)); return x ? x.confirmed ? 'confirm' : 'first' : false }
+export const mayStart = async (ctx: Ctx, what: { submission: string } | { id: string; revision: number; over?: Settled }): Promise<'first' | 'confirm' | false> => { const x = await ('submission' in what ? await movedOn(ctx, what.submission) ? null : proposed(ctx, what.submission) : accepted(ctx, what.id, what.revision, false, what.over)); return x ? x.confirmed ? 'confirm' : 'first' : false }
 
 type What = { submission: string } | { id: string; revision: number }
 interface Look extends Before { /** The proposal, if it is one. */ s?: Row; confirmed: boolean; own: boolean; /** Why it is decided on the page all the same. */ page: OnPage | null; /** Another rule that it contradicts and that ends with it. */ against?: Against; /** What ends with it, and why, as the colleague who sent it wrote. */ stops?: { ref: string; why: string; past_work?: 'look_again' | 'not_affected' } }
@@ -65,7 +65,7 @@ interface Look extends Before { /** The proposal, if it is one. */ s?: Row; conf
 async function look(ctx: Ctx, what: What, lock = false): Promise<Look | null> {
   const x = 'submission' in what ? await proposed(ctx, what.submission, lock) : await accepted(ctx, what.id, what.revision, lock); if (!x) return null
   const s = 's' in x ? x.s : undefined, against = 'against' in x ? x.against : undefined, v = 'v' in x ? x.v : undefined, { confirmed } = x, kind = (s ?? v!)['kind'] as Kind, c = s ? s['content'] : v!, own = (s ? s['submitter_id'] : v!['author_id']) === ctx.user.id
-  refuseOver(ctx, kind, c.details, 'return')
+  if (lock) refuseOver(ctx, kind, c.details, 'return')
   const newest = s?.['base_revision'] ? await assetVersion(ctx, s['asset_id'], s['base_revision'], 'can_see') : undefined, old = newest && await holdsNow(ctx, newest), holds = old?.['status'] === 'verified', on = startsOn(ctx, kind, c.payload)
   // Where the newest is only planned, people go by the one before it until that day, and by none if there is none. The plan is what this takes the place of, and nobody has worked by it.
   const planned = old && holds ? startsOn(ctx, old['kind'], old['payload']) : null, today = planned ? await holdsToday(ctx, old!) : old, inUse = planned ? !!today : holds
@@ -108,7 +108,7 @@ export async function sendBack(ctx: Ctx, submission: string): Promise<IfNo | und
 }
 /** What an agent needs to settle one of these in the conversation: the input, and what the person is told with its digest. */
 export async function startInChat(ctx: Ctx, submission: string): Promise<{ input: Record<string, string>; digest: string; preview: Before['preview']; if_no?: IfNo; /** It contradicts a rule that they look after themselves. */ theirs?: boolean } | null> {
-  const x = await look(ctx, { submission }); if (!x || x.page) return null
+  const x = await look(ctx, { submission }); if (!x || x.page || await movedOn(ctx, submission)) return null
   // Of their own there is nobody to send it back to.
   const if_no = x.own ? undefined : backWith(x.s!)
   return { input: { submission_id: submission }, digest: digestNow(ctx, STEP, x), preview: x.preview, ...(if_no ? { if_no } : {}), ...(x.against ? { theirs: await keeps(ctx, x.against) } : {}) }

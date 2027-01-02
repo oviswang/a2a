@@ -4,6 +4,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { newId } from '#core/util.ts'
 import { tell } from '#service/answers.ts'
 import { startTestService } from '#service/testing.ts'
@@ -56,6 +57,9 @@ test('a fact that ran out is never put in force with its old end: the person is 
   // One that waited until after its end is not put in force either.
   const day = new Date(+w.clock + 86_400_000).toISOString(), x = await send(lin, { ...said('knowledge', '打包费 7 元'), details: { valid_until: day } }), sent = await finish(lin, x); assert.equal(sent['status'], 'submitted'); w.advance(3 * 24 * 60); await fresh()
   const q = await refused(ann, { submission_id: sent['submission_id'] }, 'start_use'); assert.equal(q['code'], 'PRECONDITION'); assert.match(q['message'], /已经过去了.*退回给提交的人/); assert.equal((await w.sql('SELECT status FROM submissions WHERE submission_id=$1', [sent['submission_id']]))[0]!['status'], 'submitted')
+  // And it stands in no way: what waits is listed, with the one thing that can be done about it, and its page opens.
+  const it = (await ann.call('list_waiting', {})).items.find((m: Obj) => m['ref'] === sent['submission_id']); assert.match(it['why'], /已经过去了.*退回给提交的人/); assert.deepEqual([it['in_chat'].choices, it['in_chat'].if_no.input.id], [[], sent['submission_id']])
+  const s = await startTestService(w); try { for (const [lang, says] of [['zh', /已经过去了，所以什么都没有改。请退回给提交的人/], ['en', /holds only until .* has passed/]] as const) { const page = await (await readerOf(s, lang)('ann')).open(`/do/proposal/${sent['submission_id']}`); assert.equal(page.status, 200); assert.match(main(page), says); assert.doesNotMatch(main(page), /value="accept"/) } } finally { await s.close() }
 })
 test('the last word counts: there and back is handed in three times, and the same words on a new base once more', async () => {
   await fresh(); const ref = await price(), a = await send(lin, change(ref, '加急费 67 元')); w.advance(1)
@@ -109,6 +113,52 @@ test('the same correction from two colleagues is decided once', async () => {
   assert.equal((await send(lin, c))['status'], 'submitted'); w.advance(60); const r = await send(zhou, { ...c, stops_base: { why: '财务说涨了' } }); assert.deepEqual([r['status'], r['ref'], r['text']], ['already_waiting', ref, '加急费 94 元']); assert.ok(!/lin|http/.test(JSON.stringify(r))); assert.equal(await count(), 1)
   // Other words, or the same for more, are another thing.
   assert.equal((await send(zhou, change(ref, '加急费 95 元')))['status'], 'submitted'); assert.equal(await count(), 2)
+})
+/** What somebody hears when they open the organization. */
+const opens = async (user: string): Promise<Obj | undefined> => { const s = await w.connect(user), verifier = 'v'.repeat(43), sel = await s.call('select_org', { org_id: 'studio', challenge: createHash('sha256').update(verifier).digest('base64url') }); await w.sql(`UPDATE context_intents SET status='approved' WHERE id=$1`, [sel.binding_id]); return (await s.call('redeem_context', { binding_id: sel.binding_id, verifier })).attention }
+/** What is still open for somebody to decide on this piece. */
+const open = async (ref: string): Promise<number> => (await w.sql(`SELECT count(*)::int AS n FROM submissions WHERE asset_id=$1 AND status='submitted'`, [on(ref).asset_id]))[0]!['n']
+test('whoever looks after it, or an owner, orders what a colleague handed in: it is in force at once, nothing waits any more, and the colleague hears it', async () => {
+  for (const who of [ann, mei]) {
+    await fresh(); const ref = await price(), c = change(ref, '加急费 97 元', { stops_base: { why: '涨价了' } }), sent = await send(lin, c), r = await send(who, c)
+    assert.deepEqual([r['status'], r['ref'], r['text']], ['in_use', `${on(ref).asset_id}@2`, '加急费 97 元']); assert.equal(await open(ref), 0)
+    assert.ok(!JSON.stringify(await who.call('list_waiting', {})).includes(on(ref).asset_id)); assert.ok(!JSON.stringify(await who.call('list_submissions', { status: 'submitted' })).includes(sent['submission_id']))
+    const told = await lin.call('commit_share', { intent_id: (await w.sql('SELECT confirmation_id AS id FROM submissions WHERE submission_id=$1', [sent['submission_id']]))[0]!['id'] }); assert.deepEqual([told['submission_id'], told['status'], told['confirmed_by'], told['ref']], [sent['submission_id'], 'in_use', 'maintainer', r['ref']]); assert.match(told['notice'], /负责人已经确认/)
+    const his = (await opens('lin'))!; assert.ok(his['refs'].includes(r['ref']), JSON.stringify(his)); assert.match(his['message'], /已由负责人确认/)
+    // It is not theirs to end, and sent again it is there already.
+    const e = await refused(lin, { submission_id: sent['submission_id'] }, 'withdraw_submission'); assert.equal(e['code'], 'CONFLICT'); assert.equal((await send(lin, { ...c, ...on(r['ref']) }))['status'], 'already_so'); assert.equal(await open(ref), 0)
+  }
+})
+test('the author of an ordinary method orders what a colleague handed in: it is in force, and what the colleague reads of it is so', async () => {
+  await fresh(); const first = await send(zhou, said('skill', '先看编号，再看时间')), c = (text: string): Obj => ({ ...change(first['ref'], text), kind: 'skill' }), sent = await send(lin, c('先看时间，再看编号')); assert.equal(sent['status'], 'submitted')
+  const r = await send(zhou, c('先看时间，再看编号')); assert.deepEqual([r['status'], r['ref']], ['in_use', `${on(first['ref']).asset_id}@2`]); assert.equal(await open(first['ref']), 0)
+  const his = await lin.call('get_submission', { submission_id: sent['submission_id'] }); assert.deepEqual([his['status'], his['result_ref']], ['accepted', r['ref']]); assert.match((await opens('lin'))!['message'], /已由负责人确认/)
+  // The author, and not whoever sent the same words, may end it.
+  const e = await refused(lin, { submission_id: sent['submission_id'] }, 'withdraw_submission'); assert.equal(e['code'], 'CONFLICT'); assert.equal((await kim.call('get_version', { ref: r['ref'] })).usable, true)
+  const s = await startTestService(w); try { for (const lang of ['zh', 'en'] as const) { const page = await (await readerOf(s, lang)('lin')).open(`/do/proposal/${sent['submission_id']}`); assert.equal(page.status, 200); assert.ok(main(page).includes(`/do/version/${r['ref']}`), main(page)); assert.doesNotMatch(main(page), /withdraw|name="step"/) } } finally { await s.close() }
+})
+test('the yes of somebody who decides counts also after a look, and for the proposal of one of two colleagues', async () => {
+  await fresh(); const ref = await price(), c = change(ref, '加急费 98 元'), sent = await send(lin, c), { person_said_yes: _, ...look } = c
+  const p = await send(ann, look); assert.equal(p['status'], 'yes_in_chat'); assert.equal(await open(ref), 1, 'a look decides nothing'); assert.equal((await finish(ann, p))['status'], 'in_use'); assert.equal(await open(ref), 0); assert.equal((await lin.call('get_submission', { submission_id: sent['submission_id'] })).status, 'accepted')
+  // Two that say the same, because the second one said why the old one is wrong: taken over once, settled both.
+  const two = await price(), d = change(two, '加急费 99 元'), a = await send(lin, d), b = await send(zhou, { ...d, stops_base: { why: '平台规则变了' } }); assert.deepEqual([a['status'], b['status'], await open(two)], ['submitted', 'submitted', 2]); assert.match(JSON.stringify(await ann.call('list_waiting', {})), /平台规则变了/)
+  const x = await ann.call('start_use', { submission_id: b['submission_id'] }); assert.equal((await ann.call('start_use', { submission_id: b['submission_id'], digest: x.digest, person_said_yes: true })).status, 'in_use'); assert.equal(await open(two), 0)
+  assert.deepEqual((await w.sql('SELECT submission_id, result_revision, resolved_by FROM submissions WHERE asset_id=$1 AND base_revision=1 ORDER BY submitted_at, submission_id', [on(two).asset_id])).map((s) => [s['result_revision'], s['resolved_by']]), [[2, 'user_ann'], [2, 'user_ann']])
+})
+test('what is not the same waits on: other words, another reach of the license, and what a colleague only wants looked at', async () => {
+  await fresh(); const ref = await price(), c = change(ref, '加急费 91 元'); await send(lin, c); await send(zhou, change(ref, '加急费 90 元')); assert.equal((await send(ann, c))['status'], 'in_use'); assert.equal(await open(ref), 1)
+  const { person_said_yes: _, ...look } = change(await price(), '加急费 89 元'), before = (): Promise<Obj[]> => w.sql(`SELECT count(*)::int AS n FROM confirmations`); await send(lin, { ...look, person_said_yes: true }); const n0 = (await before())[0]!['n']
+  assert.equal((await send(zhou, look))['status'], 'already_waiting', 'nobody is asked about it'); assert.equal((await before())[0]!['n'], n0, 'and nothing is left open')
+})
+test('whoever used the old one and says that it is wrong holds it, also where a colleague handed in the same words', async () => {
+  await fresh(); const ref = (await send(zhou, said('skill', '先看编号，再看字体')))['ref'], c = { ...change(ref, '先看字体，再看编号'), kind: 'skill', stops_base: { why: '顺序反了' } }; await send(lin, c); assert.equal((await kim.call('get_version', { ref })).usable, true)
+  await use(kim, ref); assert.equal((await send(kim, c))['status'], 'submitted'); assert.equal((await ann.call('get_version', { ref })).usable, false); assert.equal((await send(ann, c))['status'], 'already_waiting', 'she could only hand it in')
+})
+test('the example with which a colleague showed the fault stays with the version that the yes of somebody else put in force', async () => {
+  await fresh(); const ref = await price(), c = change(ref, '加急费 88 元'), sent = await send(lin, c), why = { counterexample: { input: '夜里加急', expected: '88 元', observed: '50 元' }, expected_change: '夜里也算', rollback_when: '客户投诉' }
+  await w.sql(`UPDATE submissions SET purpose='change', rollback_ref=$2, content=content||$3::jsonb WHERE submission_id=$1`, [sent['submission_id'], ref, JSON.stringify({ change: why })])
+  const r = await send(ann, c); assert.equal(r['status'], 'in_use'); assert.deepEqual((await w.sql('SELECT content FROM submissions WHERE submission_id=$1', [sent['submission_id']]))[0]!['content'].change, why); assert.equal((await ann.call('get_version', { ref: r['ref'] })).rollback_when, '客户投诉')
+  const s = await startTestService(w); try { assert.match(main(await (await readerOf(s, 'zh')('ann')).open(`/do/version/${r['ref']}`)), /夜里加急/) } finally { await s.close() }
 })
 test('the receipt of a corrected price is whole in the language of agents', async () => {
   await fresh(); const ref = await price(), r = await send(ann, change(ref, '加急费 6 元', { stops_base: { why: '涨价了' } })); assert.equal(r['status'], 'in_use')
