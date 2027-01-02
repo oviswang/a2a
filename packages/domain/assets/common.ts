@@ -44,7 +44,7 @@ export const OVER_BACK = (on: string): string => `它写着只到 ${on}，已经
 export function refuseOver(ctx: Ctx, kind: string, details: Obj | null | undefined, then: 'ask' | 'return'): void {
   const on = endedOn(ctx, kind, details), missing = [{ field: 'details.valid_until', rule: 'passed' }]; if (!on) return
   if (then === 'return') fail('PRECONDITION', OVER_BACK(on), { missing })
-  fail('PRECONDITION', `它写着只到 ${on}，已经过去了，所以什么都没有改。新的到什么时候为止？请写上新的日期再准备一次；没有期限，就写明没有期限。`, { missing })
+  fail('PRECONDITION', `它写着只到 ${on}，已经过去了，所以什么都没有改。请问本人，新的到什么时候为止，写上他说的日期再准备一次。没有期限，就写明没有期限。`, { missing })
 }
 export const refOf = (v: Row): string => formatRef(v['asset_id'], v['revision'])
 
