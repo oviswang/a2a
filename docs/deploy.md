@@ -101,7 +101,7 @@ WHERE v.status='verified' AND (v.revision>1 OR v.held_at IS NOT NULL) ORDER BY 1
 ROLLBACK;
 ```
 
-- `ref` 以 `@2` 或更大的数结尾：请维护人对自己的智能体说，停用这个版本，用回 `@1`（`suspend_version`，`go_back_to` 填 `@1`）。整张表就回来了，改动记录也在。
+- `ref` 以 `@2` 或更大的数结尾：请维护人对自己的智能体说，停用这个版本，用回 `@1`（`suspend_version`，`go_back_to` 填 `@1`）。整张表就回来了，改动记录也在。如果 `@1` 一直没有停用，就只停用 `@2`，不填 `go_back_to`。
 - `held_at` 有时间：请维护人处理那条“不对”，然后恢复使用（`resume_held_version`）。
 
 退回期间不要删除账号，等换回新版再做，或者在**新版**的代码目录运行 `delete-account`：旧版的命令不认识改动记录，会留下这个人的编号。
@@ -196,7 +196,7 @@ bash scripts/check-limits.sh
 
 迁移 `060_chat_rules`：连接表（`connections`）加一列 `chat_rules_at`，可以为空；加一张表 `chat_decisions`，记下哪些决定是智能体按本人在对话里的同意办的。不改动已有内容。
 
-迁移 `061_documents`：加两张表，`asset_texts`（整张表和长文现在的样子）和 `asset_text_changes`（每次改动：谁、什么时候、几处、哪几行）；定时清理多一步，改动满 90 天以后忘掉其中的文字。不改动已有内容。还有留下的表或长文时不能退回，会直接报错。
+迁移 `061_documents`：加两张表，`asset_texts`（整张表和长文现在的样子）和 `asset_text_changes`（每次改动：谁、什么时候、几处、哪几行）。每一行有自己的编号，改动和退回都按编号认行；定时清理多一步，改动满 90 天以后忘掉其中的文字。不改动已有内容。还有留下的表或长文时不能退回，会直接报错。
 
 日常工具的列表短了：`get_capability`、`check_workflow` 和 `record_checkpoint` 不再列出，智能体用到时通过 `find_tools` 找到，用法不变。`KEEP_DOCUMENTS` 打开时多列一个 `keep_document`。
 

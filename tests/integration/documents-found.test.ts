@@ -146,3 +146,10 @@ test('tables for other work leave the titles of methods their room', async () =>
   const short = await titles(); assert.ok(short.length >= before.length * 0.7, `${short.length} of ${before.length}`); assert.deepEqual(short, before.slice(0, short.length)); assert.ok(refs(await ask(zhou, 'glue_drying')).length >= 4)
   await clear(); for (let i = 0; i < 5; i++) await keeps(`${'木料和配件的库存对照总表'.repeat(4)}${i}`, [`stock_${i}`], undefined, { about: '每次进货和出货的时候查库存数量和库位用，仓库和客服都要看这一张表' }); const long = await titles(); assert.ok(long.length >= before.length * 0.7, `${long.length} of ${before.length}`)
 })
+
+test('a version that the service before this one put over a table is no table, and only the one that holds it is named', async () => {
+  const ref = await keeps('箱子价目表', ['crate_quote']), id = ref.split('@')[0]!
+  await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; INSERT INTO asset_versions SELECT (jsonb_populate_record(v, '{"revision":2,"submission_id":null}')).* FROM asset_versions v WHERE asset_id='${id}'; INSERT INTO asset_details SELECT (jsonb_populate_record(d, '{"revision":2}')).* FROM asset_details d WHERE asset_id='${id}'; END $$`)
+  assert.deepEqual((await w.sql('SELECT revision, status FROM asset_versions WHERE asset_id=$1 ORDER BY 1', [id])).map((v) => [v['revision'], v['status']]), [[1, 'verified'], [2, 'verified']]); assert.deepEqual(refs(await ask(zhou, 'crate_quote')).filter((r) => r.startsWith(id)), [ref])
+  await clear()
+})
