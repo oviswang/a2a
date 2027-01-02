@@ -16,6 +16,7 @@ CREATE TABLE asset_text_changes (
   org_id text NOT NULL, asset_id text NOT NULL, change integer NOT NULL,
   by_id text NOT NULL, at timestamptz NOT NULL, count integer NOT NULL,
   rows jsonb,                                    -- [{was, now}]
+  undoes integer,                                -- the change that this one took back, so that nobody takes it back a second time
   PRIMARY KEY (org_id, asset_id, change),
   FOREIGN KEY (org_id, asset_id) REFERENCES asset_texts(org_id, asset_id)
 );

@@ -114,7 +114,7 @@ test('one that is held back or not licensed for the purpose is not asked for aga
   const r = await ask(lin, 'price_quote'); assert.deepEqual([refs(r), r['how']], [[], undefined])
   const change = async (from: string, to: string): Promise<string> => (answer(await lin.call('keep_document', { ref, edits: [{ old: `木火车,${from}`, new: `木火车,${to}` }], ...YES })) as Obj)['next']
   // Whatever follows the number of the change is told in English as well.
-  const covers = Object.keys(MESSAGES).find((k) => k.startsWith('另外请告诉本人一次'))!; assert.doesNotMatch(tell(`已经改好。请说出改了哪几格、从什么改成什么。要退回这一次，用 undo，编号是 12。${covers}`)!, /\p{Script=Han}/u)
+  const covers = Object.keys(MESSAGES).find((k) => k.startsWith('另外请告诉本人一次'))!; assert.doesNotMatch(tell(`已经改好。请说出改了什么、从什么改成什么。要退回这一次，用 undo，编号是 12。${covers}`)!, /\p{Script=Han}/u)
   assert.match(await change('68', '70'), /on hold and colleagues cannot use it yet\. Tell the person: a maintainer has to settle that problem with close_issue first/)
   for (const i of (await keeper.call('list_issues', { target: `asset:${ref}` })).issues) await keeper.call('close_issue', { issue_id: i.issue_id, changed: '改了那一格', follow_up_by: 'mei', watch_until: '2027-02-01T00:00:00Z' })
   assert.doesNotMatch(await change('70', '71'), /on hold/); assert.deepEqual(refs(await ask(lin, 'price_quote')), [ref])

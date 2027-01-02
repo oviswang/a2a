@@ -79,6 +79,8 @@ const within = (said: string): boolean => { const line = said.normalize('NFKC').
 }) }
 /** What may not stand in the title or in what it is for: everybody sees both before anything is read. */
 export const namesPassword = (title: string, about: string): boolean => [title, about, `${title} ${about}`].some(within)
+/** What a spreadsheet program would work out, and could send somewhere, when a colleague opens the file. =12, +65 6123 and -5 are none. */
+const FORMULA = /^\s*(?:=.*[A-Za-z][\w.]*\(|[+@-][A-Z]{2,}\(|[=+@-][^|]*\|[^!]*!)/s
 /** The whole as it will be, and each cell. */
 export function checkTable(t: Pick<Table, 'head' | 'rows'>, body: string): Found[] {
   const out: Found[] = [], seen = new Map<string, string[]>(), add = (rule: string, row: number, column?: number): void => { if (!out.some((f) => f.rule === rule && f.row === row && f.column === column)) out.push({ rule, row, ...(column ? { column } : {}) }) }
@@ -88,6 +90,7 @@ export function checkTable(t: Pick<Table, 'head' | 'rows'>, body: string): Found
     for (const [c, x] of cells.entries()) {
       if (!x) continue
       const own = seen.get(x) ?? [...rulesOf(x), ...(within(x) ? ['credential_assignment'] : [])]; seen.set(x, own); for (const rule of own) add(rule, r, c + 1)
+      if (FORMULA.test(x)) add('formula', r, c + 1)
       const beside = pair(before, x, !r) ?? (r && (c || !pins) ? pair(t.head[c]!, x) : undefined) ?? (called && x.normalize('NFKC').split(/[^!-~]+/).some(strange) && !/[!-~]+@[!-~]+\./.test(x) ? 'credential_assignment' : undefined); if (beside) add(beside, r, c + 1)
       const over = heads[c]; if (r && over && over !== 'password' && over !== 'login') add(over, 0, c + 1)
       before = x; called ||= calls(x)
@@ -100,7 +103,7 @@ const isRow = (l: string): boolean => /^\s*\|.*\|\s*$/.test(l)
 export function checkText(body: string): Found[] {
   const lines = body.split('\n'), out: Found[] = [], add = (row: number): void => { if (!out.some((f) => f.row === row)) out.push({ rule: 'credential_assignment', row }) }
   for (let i = 0; i < lines.length; i++) {
-    if (isRow(lines[i]!)) { const from = i; while (i + 1 < lines.length && isRow(lines[i + 1]!)) i++; const t = readTable(lines.slice(from, i + 1).join('\n')); if ('head' in t) out.push(...checkTable(t, '').map((f) => ({ rule: f.rule, row: from + 1 + (f.row ? f.row + 1 : 0) }))); continue }
+    if (isRow(lines[i]!)) { const from = i; while (i + 1 < lines.length && isRow(lines[i + 1]!)) i++; const t = readTable(lines.slice(from, i + 1).join('\n')); if ('head' in t) out.push(...checkTable(t, '').filter((f) => f.rule !== 'formula').map((f) => ({ rule: f.rule, row: from + 1 + (f.row ? f.row + 1 : 0) }))); continue }
     const next = lines.slice(i + 1, i + 3).findIndex((l) => l.trim()), at = i + 1 + next, strip = (s: string): string => s.replace(/^[#>*\s-]+/, ''), cut = /^(.{1,48}?)[:：=]\s*(.+)$/.exec(strip(lines[i]!))
     if (cut && pair(cut[1]!, cut[2]!) || within(lines[i]!)) add(i + 1); else if (next >= 0 && pair(lines[i]!, strip(lines[at]!))) add(at + 1)
   }

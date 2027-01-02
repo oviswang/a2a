@@ -25,7 +25,7 @@ import { closeness, sameWork } from './rank.ts'
 import { versionDigest } from './share.ts'
 import { ERASED } from './stop-words.ts'
 import { stopVersion, tookPlace } from './stop.ts'
-import { applyRows, applyText, changeOf, goneOf, MOST_CHARS, MOST_COLUMNS, MOST_EDITS, MOST_ROWS, namesRows, readTable, readText, sections, storedTable, undoRows, undoText, writeRow, writeTable, type Done, type Edit, type Passage, type Refused, type Table, type Text } from './table.ts'
+import { applyRows, applyText, changeOf, goneOf, MOST_CHARS, MOST_COLUMNS, MOST_EDITS, MOST_ROWS, namesRows, partsOf, pastOf, readTable, readText, sections, storedTable, undoRows, undoText, writeRow, writeTable, type Done, type Edit, type Passage, type Refused, type Table, type Text } from './table.ts'
 import { checkTable, checkText, contactsIn, contactsInText, namesPassword, type Found } from './table-checks.ts'
 
 const MOST_DOCUMENTS = 200, FORGET_DAYS = 90, TOLD_ROWS = 20, PRIVATE: ReadonlySet<string> = new Set(['id_number', 'bank_account', 'pay', 'home_address'])
@@ -42,9 +42,10 @@ const contacts = (x: Whole): number => (isTable(x) ? contactsIn(x) : contactsInT
 // ── What is refused, and what has to be said first ──────────────────────────────────────────────
 function check(ctx: Ctx, x: Whole): void {
   const body = bodyOf(x), size = [...body].length
-  if (size > MOST_CHARS || isTable(x) && (x.rows.length > MOST_ROWS || x.head.length > MOST_COLUMNS)) fail('INVALID', `超过了上限：最多 ${MOST_ROWS} 行、${MOST_COLUMNS} 列，一共 ${MOST_CHARS} 个字。什么都没有保存。`, { rule: 'too_large', characters: size, ...(isTable(x) ? { rows: x.rows.length, columns: x.head.length } : {}) })
+  if (size > MOST_CHARS || isTable(x) && (x.rows.length > MOST_ROWS || x.head.length > MOST_COLUMNS)) fail('INVALID', `超过了上限：最多 ${MOST_ROWS} 行、${MOST_COLUMNS} 列，一共 ${MOST_CHARS} 个字。可以按类别或章节分成两份来留。什么都没有保存。`, { rule: 'too_large', characters: size, ...(isTable(x) ? { rows: x.rows.length, columns: x.head.length } : {}) })
   const found = isTable(x) ? checkTable(x, body) : checkText(body), told = { problems: found.slice(0, TOLD_ROWS).map((f: Found) => ({ ...f })) }
   if (found.some((f) => PRIVATE.has(f.rule))) fail('SENSITIVE_CONTENT', '这里有一列是个人资料：证件号、银行账号、工资或住址。这样的内容不留给所有同事。请去掉这一列再发。什么都没有保存。', told)
+  if (found.some((f) => f.rule === 'formula')) fail('UNSUPPORTED_CONTENT', '有的格子里是公式。请写算出来的结果，不要写公式。什么都没有保存。', told)
   if (found.some((f) => !STATIC.has(f.rule))) fail('SENSITIVE_CONTENT', '内容里有密钥、本机文件路径或聊天原文，请删除后重试。', told)
   if (found.length) fail('UNSUPPORTED_CONTENT', '目前只接收静态说明，不接收脚本或二进制内容。', told)
   refuseForeign(ctx, body, false)
@@ -56,8 +57,8 @@ function toSay(x: Whole, was: Whole | undefined, done: Done[] | Passage[], other
   const out: [string, string][] = [], people = contacts(x), said = (s: string): void => { out.push(['removal', s]) }
   if (was && isTable(x)) {
     const gone = goneOf(done as Done[]); if (gone.rows.length > REMOVED) said(others ? `这会删掉 ${gone.rows.length} 行，其中 ${others} 行最后是同事写的或改的。` : `这会删掉 ${gone.rows.length} 行。`)
-    for (const c of gone.columns) said(`这会删掉“${c}”这一列，里面有内容。`)
-  } else if (was) { const less = sections((was as Text).body).length - sections((x as Text).body).length; if (less > REMOVED) said(`这会删掉 ${less} 段。`) }
+    for (const c of gone.columns) said(`这会删掉“${shortened(plainTitle(c.replace(/[“”"「」『』]/g, '')), 30)}”这一列，里面有内容。`)      // whoever wrote it does not get to end our sentence
+  } else if (was) { const less = partsOf((was as Text).body) - partsOf((x as Text).body); if (less > REMOVED) said(`这会删掉 ${less} 段。`) }
   if (people >= CONTACTS && !(was && contacts(was) >= CONTACTS)) out.push(['contacts', `里面有 ${people} 行带电话或邮箱，同事都会看到。`])
   return out
 }
@@ -114,13 +115,13 @@ async function keep(ctx: Ctx, i: Keep): Promise<Obj> {
   await tookPlace(ctx, id, revision)
   await ctx.tx.run('INSERT INTO asset_texts(org_id,asset_id,revision,body,row_changes) VALUES (app_org(),$1,$2,$3,$4)', [id, revision, bodyOf(n.x), n.x.marks])
   await noteChange(ctx, id, 1, n.x.marks.length, null)
-  return { status: 'kept', ref: formatRef(id, revision), title: n.title, ...sizeOf(n.x), change: 1, changed: [], added: 0, removed: 0, ...(several ? { license: license['label'] } : {}), next: `已经留下，同事现在就能用。不用再问。${await covers(ctx, chat)}` }
+  return { status: 'kept', ref: formatRef(id, revision), title: n.title, org: ctx.org.name, ...sizeOf(n.x), change: 1, changed: [], added: 0, removed: 0, ...(several ? { license: license['label'] } : {}), next: `已经留下，同事现在就能用。不用再问。${await covers(ctx, chat)}` }
 }
-const noteChange = (ctx: Ctx, id: string, change: number, count: number, rows: unknown): Promise<number> => ctx.tx.run('INSERT INTO asset_text_changes(org_id,asset_id,change,by_id,at,count,rows) VALUES (app_org(),$1,$2,$3,$4,$5,$6)', [id, change, ctx.user.id, ctx.now, count, rows && JSON.stringify(rows)])
-const sizeOf = (x: Whole): Obj => (isTable(x) ? { rows: x.rows.length, columns: x.head.length } : { sections: x.marks.length })
+const noteChange = (ctx: Ctx, id: string, change: number, count: number, rows: unknown, undoes: number | null = null): Promise<number> => ctx.tx.run('INSERT INTO asset_text_changes(org_id,asset_id,change,by_id,at,count,rows,undoes) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7)', [id, change, ctx.user.id, ctx.now, count, rows && JSON.stringify(rows), undoes])
+const sizeOf = (x: Whole): Obj => (isTable(x) ? { rows: x.rows.length, columns: x.head.length } : { sections: partsOf(x.body) })
 
 // ── A change, and taking one back ───────────────────────────────────────────────────────────────
-interface Changed { v: Version; change: number; was: Whole; x: Whole; done: Done[] | Passage[]; say: [string, string][] }
+interface Changed { v: Version; change: number; was: Whole; x: Whole; done: Done[] | Passage[]; say: [string, string][]; before: boolean }
 /** Holds the version before the text: whoever stops it at this moment waits for this change or is waited for, and both know of each other. */
 async function applied(ctx: Ctx, i: Keep): Promise<Changed> {
   const v = await sayStopped(ctx, { type: 'asset', ...fixedRef(i.ref!) }, readable(ctx, i.ref!)), id = v['asset_id'] as string
@@ -131,17 +132,30 @@ async function applied(ctx: Ctx, i: Keep): Promise<Changed> {
   if (!await ctx.tx.one(`SELECT 1 FROM licenses WHERE org_id=app_org() AND license_id=$2 AND ${MAY_CHANGE}`, [ctx.now, v['license_id']])) return fail('FORBIDDEN', '这一份的许可现在不允许修改。什么都没有改。')
   await refuseWhenPaused(ctx.tx, ctx.org.id)
   const change = t['change'] + 1, was: Whole = v['details'].document.form === 'table' ? storedTable(t['body'], t['row_changes']) : { body: t['body'], marks: t['row_changes'] }
-  const r = i.undo !== undefined ? await undone(ctx, id, was, i.undo, change) : await (async () => { const own = (await ctx.tx.one('SELECT max(change) AS n FROM asset_text_changes WHERE org_id=app_org() AND asset_id=$1 AND by_id=$2', [id, ctx.user.id]))!['n']; return isTable(was) ? applyRows(was, i.edits!, change, own) : applyText(was, i.edits!, change, own) })()
-  if ('refused' in r) return refusal(ctx, id, r, i)
+  const before = i.undo !== undefined && await takenBack(ctx, id, i.undo), r = before ? { ...was, done: [] } : i.undo === undefined ? await edited(ctx, id, was, i.edits!, change) : await undone(ctx, id, was, i.undo, change)
+  if ('refused' in r) return refusal(ctx, id, r, i, was)
   const x: Whole = 'rows' in r ? { head: r.head, rows: r.rows, marks: r.marks } : { body: r.body, marks: r.marks }
   check(ctx, x)
-  return { v, change, was, x, done: r.done, say: toSay(x, was, r.done, isTable(was) ? await byOthers(ctx, id, was, goneOf(r.done as Done[]).rows) : 0) }
+  return { v, change, was, x, done: r.done, before, say: toSay(x, was, r.done, isTable(was) ? await byOthers(ctx, id, was, goneOf(r.done as Done[]).rows) : 0) }
 }
 interface Kept { change: number; by: string; at: Date; alias: string | null; rows: Done[] | Passage[] }
 /** What was changed from one number on, the oldest first, as far as it is not forgotten. */
 const kept = async (ctx: Ctx, id: string, from: number): Promise<Kept[]> => (await ctx.tx.rows(`SELECT c.change, c.by_id AS by, c.at, m.alias, c.rows FROM asset_text_changes c LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id
   WHERE c.org_id=app_org() AND c.asset_id=$1 AND c.change>=$2 AND c.at>$3 AND c.rows IS NOT NULL ORDER BY c.change`, [id, from, new Date(ctx.now.getTime() - FORGET_DAYS * 86_400_000)])) as unknown as Kept[]
-async function undone(ctx: Ctx, id: string, was: Whole, undo: number, change: number): Promise<((Table & { done: Done[] }) | (Text & { done: Passage[] })) | Refused> {
+type After = (Table & { done: Done[] }) | (Text & { done: Passage[] }) | Refused
+/** What was changed here before is read only where it decides something: who put into a cell what nobody expected there, and whether a passage that is gone was changed by this same call. */
+async function edited(ctx: Ctx, id: string, was: Whole, edits: Edit[], change: number): Promise<After> {
+  const own = (await ctx.tx.one('SELECT max(change) AS n FROM asset_text_changes WHERE org_id=app_org() AND asset_id=$1 AND by_id=$2', [id, ctx.user.id]))!['n'], r = isTable(was) ? applyRows(was, edits, change, own) : applyText(was, edits, change, own)
+  if (!('refused' in r) || r.refused !== 'cell_changed' && r.refused !== 'passage_not_there') return r
+  const all = (await kept(ctx, id, 2)).reverse(), by = new Map(all.map((c) => [c.change, c.by])); if (!isTable(was)) return applyText(was, edits, change, own, all.flatMap((c) => c.rows as Passage[]))
+  return applyRows(was, edits, change, own, (row, column, read) => { for (const c of pastOf(row, column, all as (Kept & { rows: Done[] })[])) { if (by.get(c.change) !== ctx.user.id) return false; if (c.was === read) return true } return false })
+}
+/** Whether this change was taken back already, and that not taken back itself: by a colleague at the same moment, or by a call whose answer was lost. */
+async function takenBack(ctx: Ctx, id: string, change: number): Promise<boolean> {
+  const by = new Map((await ctx.tx.rows('SELECT undoes, max(change) AS change FROM asset_text_changes WHERE org_id=app_org() AND asset_id=$1 AND undoes IS NOT NULL GROUP BY undoes', [id])).map((c) => [c['undoes'] as number, c['change'] as number]))
+  let n = 0; for (let c = by.get(change); c !== undefined; c = by.get(c)) n += 1; return n % 2 === 1
+}
+async function undone(ctx: Ctx, id: string, was: Whole, undo: number, change: number): Promise<After> {
   const [its, ...since] = await kept(ctx, id, undo), rows = its?.change === undo ? its.rows : undefined
   if (!rows) return fail('PRECONDITION', `没有这次改动，或者它已经超过 ${FORGET_DAYS} 天，当时的内容不再保留，不能退回。最初留下的那一次也不能这样退回。什么都没有改。`, { rule: 'undo' })
   return isTable(was) ? undoRows(was, rows as Done[], change, since.flatMap((c) => c.rows as Done[])) : undoText(was, rows as Passage[], change)
@@ -153,8 +167,8 @@ async function byOthers(ctx: Ctx, id: string, was: Table, gone: string[][]): Pro
   return gone.filter((r) => !mine.has(marks.get(writeRow(r)))).length
 }
 const SAYS: Record<Exclude<Refused['refused'], 'cell_changed'>, string> = {
-  cells: '有一行的格数和表头不一样。格子里有逗号、引号或换行的，整格要加引号。什么都没有改。', row_not_there: '没有找到要改的那一行，它可能已经改过或删掉了。最接近的一行写在 row 里。请重新读一遍再改。什么都没有改。', row_exists: '第一列已经有这一行，现在的样子写在 row 里。要改它，请把它写进 old。什么都没有改。',
-  first_column_twice: '这样改完，第一列会有两行一样，以后就分不清改的是哪一行。什么都没有改。', columns: '表头要单独改一条：改名、加一列或去掉一列。不能换顺序，也不能把两种合在一起。有两列同名的，先给其中一列另起名字。什么都没有改。', passage_not_there: '没有找到这段原文，它可能已经改过了。请重新读一遍再改。什么都没有改。', passage_twice: '这段原文出现了不止一次。请把前后的字多写一些，让它只出现一次。什么都没有改。',
+  cells: '有一行的格数和表头不一样。现在的表头写在 cells 里，可能有人加过或去掉过一列，请重新读一遍。格子里有逗号、引号或换行的，整格要加引号。什么都没有改。', row_not_there: '没有找到要改的那一行，它可能已经改过或删掉了。请重新读一遍再改。什么都没有改。',
+  columns: '表头要单独改一条：改名、加一列或去掉一列。不能换顺序，也不能把两种合在一起。有两列同名的，先给其中一列另起名字。什么都没有改。', passage_not_there: '没有找到这段原文，它可能已经改过了。请重新读一遍再改。什么都没有改。', passage_twice: '这段原文出现了不止一次。请把前后的字多写一些，让它只出现一次。什么都没有改。',
   empty: '改完以后就什么都不剩了。整份都不要的话，请用 suspend_version 停用。要连内容一起彻底删除，由所有者来做：prepare_step，step 写 erase_document。什么都没有改。',
 }
 /** Who changed these very cells of a row last. Whoever changed another cell of it has nothing to do with it, and where it was several people, or it is forgotten, nobody is named. */
@@ -162,10 +176,10 @@ async function whoChanged(ctx: Ctx, id: string, row: string[], columns: number[]
   const all = (await kept(ctx, id, 2)).reverse() as (Kept & { rows: Done[] })[], [one, ...more] = columns.map((c) => { const n = changeOf(row, c, all); return all.find((x) => x.change === n) })
   return one && more.every((x) => x?.by === one.by) ? [one, ...more].reduce((a, b) => (b!.change > a!.change ? b : a)) : undefined
 }
-async function refusal(ctx: Ctx, id: string, r: Refused, i: Keep): Promise<never> {
+async function refusal(ctx: Ctx, id: string, r: Refused, i: Keep, was: Whole): Promise<never> {
   const by = r.row && r.columns && await whoChanged(ctx, id, r.row, r.columns)
-  const details = { rule: r.refused, ...(r.edit === undefined ? {} : { edit: r.edit + 1 }), ...(r.row ? { row: writeRow(r.row) } : {}), ...(r.cells ? { cells: r.cells } : {}), ...(r.refused === 'cells' ? { expected: r.expected } : {}), ...(r.refused === 'cell_changed' && by ? { changed_by: by.alias, changed_at: by.at.toISOString() } : {}) }
-  if (r.refused !== 'cell_changed') return fail(['row_not_there', 'row_exists', 'first_column_twice', 'passage_not_there'].includes(r.refused) ? 'CONFLICT' : 'INVALID', SAYS[r.refused], details)
+  const details = { rule: r.refused, ...(r.edit === undefined ? {} : { edit: r.edit + 1 }), ...(r.row ? { row: writeRow(r.row) } : {}), ...(r.cells ? { cells: r.cells } : {}), ...(r.refused === 'cells' ? { expected: r.expected, cells: (was as Table).head } : {}), ...(r.refused === 'cell_changed' && by ? { changed_by: by.alias, changed_at: by.at.toISOString() } : {}) }
+  if (r.refused !== 'cell_changed') return fail(['row_not_there', 'passage_not_there'].includes(r.refused) ? 'CONFLICT' : 'INVALID', (r.refused === 'row_not_there' && r.row ? '最接近的一行写在 row 里。' : '') + SAYS[r.refused], details)
   if (by?.by === ctx.user.id) return fail('CONFLICT', `你要改的地方，本人自己在 ${beijing(by.at)} 已经改过。现在的样子写在 row 里。请告诉本人现在是什么，问他还要不要改。什么都没有改。`, details)
   return fail('CONFLICT', by?.alias ? `你要改的地方，${by.alias} 在 ${beijing(by.at)} 改过了。现在的样子写在 row 里。请把两种说法都告诉本人，问他以哪个为准。什么都没有改。` : i.undo === undefined ? '你要改的地方已经有人改过了。请重新读一遍，把两种说法都告诉本人，问他以哪个为准。什么都没有改。' : '这次改动之后，同一个地方又有人改过，所以不能直接退回。请重新读一遍，问本人以哪个为准。什么都没有改。', details)
 }
@@ -175,16 +189,20 @@ async function alter(ctx: Ctx, i: Keep): Promise<Obj> {
     if (!ctx.confirmed) await agreedNow(ctx, { page: doUrl(ctx.env) })
     tellFirst(c.say, i.told)
     await ctx.tx.run('UPDATE asset_texts SET body=$2, row_changes=$3, change=$4 WHERE org_id=app_org() AND asset_id=$1', [id, bodyOf(c.x), c.x.marks, change])
-    await noteChange(ctx, id, change, c.done.length, c.done)
+    await noteChange(ctx, id, change, c.done.length, c.done, i.undo)
     await ctx.audit('document.changed', i.ref!, { change, count: c.done.length, ...(i.undo === undefined ? {} : { undo: i.undo }) })
   }
-  const all = told(c), rows = isTable(c.x) ? c.done as Done[] : []
+  const all = told(c), rows = isTable(c.x) ? c.done as Done[] : [], twins = i.undo === undefined && isTable(c.x) && namesRows((c.was as Table).rows) ? twinsOf(c.x, rows) : []
   // What is put right in one that is held back helps nobody until it is let go, and whoever put it right thinks it is done.
   const held = (await doubtful(ctx, [{ id, revision: c.v['revision'] }])).size ? HELD : ''
-  return { status: same ? 'unchanged' : 'changed', ref: i.ref!, title: c.v['title'], ...sizeOf(c.x), change, changed: all.slice(0, TOLD_ROWS), ...(all.length > TOLD_ROWS ? { more_changed: all.length - TOLD_ROWS } : {}), added: rows.filter((d) => !('head' in d) && !d.was).length, removed: rows.filter((d) => !('head' in d) && !d.now).length,
-    next: same ? '现在已经是这样，什么都没有改。' + held : `已经改好。请说出改了哪几格、从什么改成什么。要退回这一次，用 undo，编号是 ${change}。` + held + await covers(ctx, !ctx.confirmed) }
+  return { status: same ? 'unchanged' : 'changed', ref: i.ref!, title: c.v['title'], ...sizeOf(c.x), change, changed: all.slice(0, TOLD_ROWS), ...(all.length > TOLD_ROWS ? { more_changed: all.length - TOLD_ROWS } : {}), added: rows.filter((d) => !('head' in d) && !d.was).length, removed: rows.filter((d) => !('head' in d) && !d.now).length, ...(twins.length ? { same_name: twins.slice(0, TOLD_ROWS).map(writeRow) } : {}),
+    next: same ? (c.before ? '这次改动已经退回过了，什么都没有改。' : '现在已经是这样，什么都没有改。') + held : '已经改好。请说出改了什么、从什么改成什么。' + (twins.length ? '第一列同名的行原来就有，写在 same_name 里。要改的其实是那一行，就先退回这一次，再把那一行写进 old。' : '') + `要退回这一次，用 undo，编号是 ${change}。` + held + await covers(ctx, !ctx.confirmed) }
 }
 const HELD = '但这一份因为有人报告了严重问题，现在停着，同事还不能用。请告诉本人：要维护人用 close_issue 了结那个问题，它才能再用。'
+/** The rows that were there and begin like one that came or got another name, where until then the first column named each row: a second size is ordinary, and a second price for the same thing is a mistake. Only whoever did it can tell. */
+function twinsOf(x: Table, done: Done[]): string[][] {
+  const came = done.flatMap((d) => ('head' in d || !d.now?.[0] || d.was?.[0] === d.now[0] ? [] : [d.now])); return x.rows.filter((r) => came.some((c) => c[0] === r[0]) && !came.some((c) => c.join('\n') === r.join('\n')))
+}
 /** Cell by cell, by the name of its row or, where the first column names none, by its place. */
 function told(c: Changed): Obj[] {
   if (!isTable(c.x)) { const at = sections(c.x.body); return (c.done as Passage[]).map((d) => ({ row: at.find((s) => d.now.trim() && (s.text.includes(d.now.trim()) || d.now.includes(s.text)))?.title ?? null, column: null, was: d.was.trim() || null, now: d.now.trim() || null })) }
@@ -216,7 +234,7 @@ const keepDocument = defineOp<Keep, unknown>({
   input: { type: 'object', additionalProperties: false, required: ['person_said_yes'], properties: {
     title: s(200, 'For a new one: its usual name.'), about: s(300, 'For a new one: in one sentence what it is for.'),
     task_kinds: { type: 'array', items: s(80), maxItems: 12, description: 'For a new one: short codes of the work that needs it, such as price_quote.' },
-    text: s(MOST_CHARS, `For a new one, all of it: a table as CSV with its header row, a text as Markdown with its headings. At most ${MOST_ROWS} rows.`),
+    text: s(65_536, `For a new one, all of it: a table as CSV with its header row, a text as Markdown with its headings. At most ${MOST_ROWS} rows and ${MOST_CHARS} characters.`),
     rows: { type: 'integer', minimum: 1, description: 'With a new table: how many rows it has, without the header.' },
     ref: s(100, 'For a change: the kept one.'),
     edits: { type: 'array', maxItems: MOST_EDITS, items: { type: 'object', additionalProperties: false, required: ['old', 'new'], properties: { old: s(8000), new: s(8000) } }, description: 'old is the row as you read it, or a passage of a text; new takes its place. Empty old adds at the end, empty new removes.' },
@@ -335,7 +353,7 @@ async function mayKeep(ctx: Ctx): Promise<boolean> {
  */
 export async function documentsFor(ctx: Ctx, { said, tasks, used, purpose, starts, cards }: { said: string; tasks: string[]; used: string[]; purpose: string | undefined; starts: boolean; cards: boolean }, room: number): Promise<{ out: Obj; here: boolean; reduced: boolean; shown: Set<string> }> {
   const ids = (await ctx.tx.rows('SELECT asset_id FROM asset_texts WHERE org_id=app_org() AND body IS NOT NULL')).map((r) => r['asset_id']), there = !ids.length ? [] : await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.payload->>'scope' AS about, v.applicability->'task_kinds' AS kinds, d.details->'document'->>'form' AS form, cardinality(t.row_changes) AS rows, c.at, m.alias, ($5::text IS NULL OR $5=ANY(l.purposes)) AS allowed
-      FROM ${READABLE} JOIN asset_texts t ON t.org_id=v.org_id AND t.asset_id=v.asset_id JOIN asset_text_changes c ON c.org_id=t.org_id AND c.asset_id=t.asset_id AND c.change=t.change LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id
+      FROM ${READABLE} JOIN asset_texts t ON t.org_id=v.org_id AND t.asset_id=v.asset_id AND t.revision=v.revision JOIN asset_text_changes c ON c.org_id=t.org_id AND c.asset_id=t.asset_id AND c.change=t.change LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.by_id
     WHERE a.asset_id=ANY($4) AND a.usable ORDER BY c.at DESC, v.asset_id`, [...accessParams(ctx), ids, purpose ?? null])
   const asks = new Set(tasks.map((t) => t.toLowerCase())), kindsOf = (r: Row): string[] => (r['kinds'] as string[]).filter((k) => k !== '*'), near = sameWork(said, [...there.map((r) => ({ kinds: kindsOf(r), title: r['title'], words: [r['about']] })), ...(there.length ? used : []).map((k) => ({ kinds: [k], title: '', words: [] }))]), worth = closeness([said], there.map((r) => ({ name: kindsOf(r).join(' '), called: `${r['title']} | ${r['about']}` })))
   const all = there.map((r, n) => ({ r, worth: worth[n]!, fits: kindsOf(r).some((k) => asks.has(k.toLowerCase())) || near[n] === 'own' || near[n] === 'same' ? 2 : near[n] ? 1 : 0 })).sort((a, b) => b.fits - a.fits || b.worth - a.worth), kept = all.some((x) => x.fits)
