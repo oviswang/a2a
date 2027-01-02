@@ -51,7 +51,7 @@ test('they leave as they are now, the sheet says how many there are, and the pac
 
 test('the pages name the number of tables and long texts, and where there is none nobody reads of them', async (t) => {
   const s = await startTestService(w); t.after(() => s.close())
-  for (const [lang, one, other] of [['zh', '共用的表格', '共用的长文'], ['en', 'Shared tables', 'Shared long texts']] as const) { const b = await readerOf(s, lang)('mei'), page = main(await press(b, await b.open('/do/exports'), 'ask')); assert.ok(page.includes(`<dt>${one}</dt><dd>1</dd>`), page); assert.ok(page.includes(`<dt>${other}</dt><dd>1</dd>`)) }
+  for (const [lang, one, other] of [['zh', '1 张共用的表格', '1 份共用的长文'], ['en', '1 shared table', '1 shared long text']] as const) { const b = await readerOf(s, lang)('mei'), page = main(await press(b, await b.open('/do/exports'), 'ask')); assert.ok(page.includes(one), page); assert.ok(page.includes(other)); assert.ok(page.indexOf(other) < page.indexOf('<details'), 'before the details, not among them') }
   const some = await owner.call('request_export', { scope: { kinds: ['skill'] } }); assert.ok(!('tables' in some['preview'].included))
 })
 
