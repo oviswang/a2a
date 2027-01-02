@@ -203,13 +203,13 @@ const HELD = '但这一份因为有人报告了严重问题，现在停着，同
 function twinsOf(x: Table, done: Done[]): string[][] {
   const came = done.flatMap((d) => ('head' in d || !d.now?.[0] || d.was?.[0] === d.now[0] ? [] : [d.now])); return x.rows.filter((r) => came.some((c) => c[0] === r[0]) && !came.some((c) => c.join('\n') === r.join('\n')))
 }
-/** Cell by cell, by the name of its row or, where the first column names none, by its place. */
-function told(c: Changed): Obj[] {
+/** Cell by cell, by the name of its row or, where the first column names none, by its place. `all`: how a whole row is written. */
+function told(c: Changed, all: (row: string[]) => Json = writeRow): Obj[] {
   if (!isTable(c.x)) { const at = sections(c.x.body); return (c.done as Passage[]).map((d) => ({ row: at.find((s) => d.now.trim() && (s.text.includes(d.now.trim()) || d.now.includes(s.text)))?.title ?? null, column: null, was: d.was.trim() || null, now: d.now.trim() || null })) }
   const { rows } = c.x, named = namesRows(rows), name = (r: string[]): string | number | null => (named && r[0] ? r[0] : rows.findIndex((x) => x.join('\n') === r.join('\n')) + 1 || null); let head = (c.was as Table).head
   return (c.done as Done[]).flatMap((d): Obj[] => {
     if ('head' in d) { const { was, from } = d; head = d.now; return [...was.filter((_, j) => !from.includes(j)).map((h) => ({ row: null, column: h, was: h, now: null })), ...d.now.flatMap((n, k) => (n === was[from[k]!] ? [] : [{ row: null, column: n, was: was[from[k]!] ?? null, now: n }]))] }
-    return d.was && d.now ? d.now.flatMap((n, k) => (n === d.was![k] ? [] : [{ row: name(d.now!), column: head[k]!, was: d.was![k]!, now: n }])) : [{ row: d.now ? name(d.now) : d.was![0] || null, column: null, was: d.was && writeRow(d.was), now: d.now && writeRow(d.now) }]
+    return d.was && d.now ? d.now.flatMap((n, k) => (n === d.was![k] ? [] : [{ row: name(d.now!), column: head[k]!, was: d.was![k]!, now: n }])) : [{ row: d.now ? name(d.now) : d.was![0] || null, column: null, was: d.was && all(d.was), now: d.now && all(d.now) }]
   })
 }
 
@@ -218,7 +218,7 @@ async function covers(ctx: Ctx, chat: boolean): Promise<string> {
   const at = `connection:${ctx.connection.id}`
   if (!chat || await ctx.tx.one(`SELECT 1 FROM audit_log WHERE org_id=app_org() AND object_ref=$1 AND (action='document.covers_told' OR action='connection.chat_on' AND detail ? 'documents') LIMIT 1`, [at])) return ''
   await ctx.audit('document.covers_told', at)
-  return '另外请告诉本人一次，他以前同意的“在对话里说好就行”，现在也包括这一条：大家共用的表格和长文，你说清楚要改什么，就马上替大家改好，写上你的名字，能退回去。'
+  return '另外请告诉本人一次，他以前同意的“在对话里说好就行”，现在也包括这一条：大家共用的表格和长文，你说留就留下，说清楚要改什么就马上替大家改好，写上你的名字，能退回去。'
 }
 
 const open = async (ctx: Ctx, i: Keep): Promise<void> => {
@@ -248,12 +248,11 @@ const keepDocument = defineOp<Keep, unknown>({
     if (ctx.connection.chatRulesAt && (i.ref !== undefined || await chatYesLeft(ctx) > 0)) return null
     if (i.ref === undefined) {
       const n = readNew(ctx, i), say = toSay(n.x, undefined, [], 0); i.told = say.map(([, x]) => x); await roomFor(ctx, n.title)
-      return { preview: { 标题: n.title, '作什么用（原文）': i.about!.trim(), ...(isTable(n.x) ? { 行数: n.x.rows.length } : {}), '整张表或长文（原文）': bodyOf(n.x), ...(say.length ? { 注意: say.map(([, x]) => x) } : {}), 说明: SEEN } }
+      return { preview: { 标题: n.title, '作什么用（原文）': i.about!.trim(), ...(isTable(n.x) ? { 行数: n.x.rows.length } : {}), '整张表或长文（原文）': bodyOf(n.x), ...(say.length ? { 注意: say.map(([, x]) => x) } : {}), 说明: await seenBy(ctx) } }
     }
     const c = await applied(ctx, i); if (!c.done.length) return null
     i.told = c.say.map(([, x]) => x)
-    const lines = (c.done as (Done | Passage)[]).map((d): Json => { const at = (x: string | string[] | null): string | null => (x === null ? null : typeof x === 'string' ? x : writeRow(x)), was = at(d.was), now = at(d.now); return was && now ? `${was} → ${now}` : was ? `− ${was}` : `+ ${now}` })
-    return { preview: { 标题: c.v['title'], '改动（原文）': lines, ...(c.say.length ? { 注意: c.say.map(([, x]) => x) } : {}), 说明: SEEN } }
+    return { preview: { 标题: c.v['title'], '改动（原文）': told(c, (r) => r), ...(c.say.length ? { 注意: c.say.map(([, x]) => x) } : {}), 说明: await seenBy(ctx) } }
   },
   handler: async (ctx, i) => { await open(ctx, i); return i.ref === undefined ? keep(ctx, i) : alter(ctx, i) },
 })
@@ -313,7 +312,8 @@ export async function changesOf(ctx: Ctx, v: Version, most: number | null): Prom
   return all.map((c) => { const rows = (c['rows'] as (Done | Passage)[]).flatMap((d) => ('head' in d ? [] : [{ was: d.was?.length ? d.was : null, now: d.now?.length ? d.now : null }])), of = (some: typeof rows) => some.map((d) => named((d.now ?? d.was)!))
     return { by: c['alias'] ?? null, at: c['at'], altered: of(rows.filter((d) => d.was && d.now)), added: of(rows.filter((d) => !d.was)), removed: of(rows.filter((d) => !d.now)), head: rows.length < c['rows'].length } })
 }
-const SEEN = '同事马上能看到，也看得到是你留下或改的。每位同事都可以改其中的行，写上自己的名字，能退回去。'
+const SEEN = '同事马上能看到，也看得到是你留下或改的。每位同事都可以改其中的内容，写上自己的名字，能退回去。', SEEN_ONLY = '同事马上能看到，也看得到是你留下或改的。以后由维护人和所有者来改，改错了能退回去。'
+const seenBy = async (ctx: Ctx): Promise<string> => ((await ctx.tx.one('SELECT use_first FROM orgs WHERE id=$1', [ctx.org.id]))!['use_first'] ? SEEN : SEEN_ONLY)
 export const documentOps: Op[] = [keepDocument, eraseDocument]
 
 // ── Reading ─────────────────────────────────────────────────────────────────────────────────────

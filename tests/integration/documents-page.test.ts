@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { CSS } from '#service/html.ts'
 import { startTestService } from '#service/testing.ts'
 import { main, press, read, readerOf } from './every-page.kit.ts'
-import { ann, fresh, kim, lin, type Obj, use, w, zhou } from './yes.kit.ts'
+import { ann, fresh, kim, lin, mei, not, type Obj, use, w, zhou } from './yes.kit.ts'
 w.env.keepDocuments = true
 
 const YES = { person_said_yes: true }, GREEN = /<button(?! class="plain")|class="button"/
@@ -37,7 +37,7 @@ test('a long one shows 200 rows, and all of them when asked', async () => {
 
 test('a long text stands as it was written, and a section that was changed is named', async () => {
   const ref = await keep({ title: '交接说明', about: '交接时照着做', text: '# 开门\n\n先开灯。\n\n## 关门\n\n- 关灯\n  - 先关里间\n', rows: undefined }); await change(ref, [{ old: '先开灯。', new: '先开窗。' }])
-  const page = main(await (await readerOf(s, 'zh')('ann')).open(`/do/version/${ref}`)); assert.match(page, /<pre># 开门\n\n先开窗。\n\n## 关门\n\n- 关灯\n {2}- 先关里间\n?<\/pre>/); assert.match(plain(page), /zhou · [^（]*改了 1 处（开门）/); assert.doesNotMatch(page, /<table|表格/)
+  const page = main(await (await readerOf(s, 'zh')('ann')).open(`/do/version/${ref}`)); assert.match(page, /<pre><strong>开门<\/strong>\n\n先开窗。\n\n<strong>关门<\/strong>\n\n- 关灯\n {2}- 先关里间<\/pre>/); assert.match(plain(page), /zhou · [^（]*改了 1 处（开门）/); assert.doesNotMatch(page, /<table|表格/)
 })
 
 test('on a small screen the table stays one and only its own frame moves', () => {
@@ -90,4 +90,53 @@ test('what an agent kept lately is listed as a table or long text and leads to i
   assert.match(item, /留下了表格或长文/); assert.ok(item.includes(`/do/version/${ref}`))
   // An address from before leads there as well.
   const [sub] = await w.sql(`SELECT submission_id FROM submissions WHERE asset_id||'@1'=$1`, [ref]); assert.match(main(await b.open(`/do/proposal/${sub!['submission_id']}`)), /<table>/)
+})
+
+/* The page that somebody without the one agreement says yes on: it asks by name for exactly what will happen. */
+const asks = async (who: typeof lin, input: Obj): Promise<Obj> => { const r = await who.call('keep_document', { ...input, ...YES }); assert.equal(r.status, 'confirmation_required', JSON.stringify(r)); return r }
+const yesPage = async (who: 'lin' | 'zhou' | 'kim', id: string, lang: 'zh' | 'en' = 'zh'): Promise<string> => main(await (await readerOf(s, lang)(who)).open(`/confirm/${id}`))
+const lines = (page: string): string[] => (/<ul class="changes">([^]*?)<\/ul>/.exec(page)?.[1]?.match(/<li>[^]*?<\/li>/g) ?? []).map((x) => plain(x.replace('<br>', ' ')).trim())
+
+test('the page that asks for a yes names the table and shows it as one, and the list tells two of them apart', async () => {
+  await fresh(); await not(); const one = await asks(lin, { title: '瓷器价目', about: '报价时查单价', task_kinds: ['price_quote'], text: '品名,单价\n"杯,大",1\n碟,2\n', rows: 2 }), two = await asks(lin, { title: '打烊说明', about: '打烊时照着做', task_kinds: ['closing'], text: '# 打烊说明\n\n## 关灯\n\n先关里间。\n' })
+  const page = await yesPage('lin', one.intent_id); assert.match(plain(page), /把“瓷器价目”留给大家吗？/); assert.match(page, /<div class="sheet"/); assert.match(page, /杯,大/); assert.doesNotMatch(page, /&#34;杯|留下整张表或长文/); assert.match(page, /留给大家<\/button>/); assert.match(plain(page), /每位同事都可以改其中的内容/)
+  const text = await yesPage('lin', two.intent_id, 'en'); assert.match(plain(text), /Keep “打烊说明” for everybody\?/); assert.match(text, /<pre><strong>关灯<\/strong>\n\n先关里间。<\/pre>/); assert.match(text, /Keep it for everybody<\/button>/)
+  const b = await readerOf(s, 'zh')('lin'); for (const at of ['/confirm', '/do']) { const all = plain(main(await b.open(at))); assert.match(all, /瓷器价目/, at); assert.match(all, /打烊说明/, at) }
+  // Where approval comes first, nobody is told that every colleague may change it.
+  const before = (await w.sql(`SELECT use_first FROM orgs WHERE id='studio'`))[0]!['use_first']; await w.sql(`UPDATE orgs SET use_first=false WHERE id='studio'`)
+  try { const own = await asks(ann, { title: '漆器价目', about: '报价时查单价', task_kinds: ['price_quote'], text: '品名,单价\n盒,1\n', rows: 1 }); assert.match(JSON.stringify(own.preview), /以后由维护人和所有者来改/); assert.doesNotMatch(JSON.stringify(own.preview), /每位同事都可以/) } finally { await w.sql(`UPDATE orgs SET use_first=$1 WHERE id='studio'`, [before]) }
+})
+
+test('a change is shown as the cell that differs, whole rows only where they come or go, and columns by their headings', async () => {
+  const ref = await keep({ title: '茶具价目', text: '品名,单价,说明\n壶,10,\n盏,30,旧\n', rows: 2 }); await not()
+  const q = await asks(zhou, { ref, edits: [{ old: '壶,10,', new: '壶,12,' }, { old: '', new: '勺,5,"长,细"' }, { old: '盏,30,旧', new: '' }] }), zh = await yesPage('zhou', q.intent_id)
+  assert.match(plain(zh), /改“茶具价目”吗？/); assert.deepEqual(lines(zh), ['壶 · 单价 10 改为 12', '加上：勺 · 5 · 长,细', '删掉：盏 · 30 · 旧']); assert.match(zh, /就这样改<\/button>/); assert.doesNotMatch(zh, /→|壶,1|null|undefined/)
+  const en = await yesPage('zhou', q.intent_id, 'en'); assert.match(plain(en), /Change “茶具价目”\?/); assert.deepEqual(lines(en), ['壶 · 单价 10 becomes 12', 'Added: 勺 · 5 · 长,细', 'Removed: 盏 · 30 · 旧'])
+  const r = await asks(kim, { ref, edits: [{ old: '品名,单价,说明', new: '品名,售价,说明' }] }); assert.deepEqual(lines(await yesPage('kim', r.intent_id)), ['一列改名：单价 改为 售价'])
+  const more = await asks(kim, { ref, edits: [{ old: '品名,单价,说明', new: '品名,单价,说明,库位' }] }); assert.deepEqual(lines(await yesPage('kim', more.intent_id)), ['加一列：库位'])
+  const x = await asks(kim, { ref, edits: [{ old: '壶,10,', new: '壶,10,新到' }] }); assert.deepEqual(lines(await yesPage('kim', x.intent_id)), ['壶 · 说明 空着 改为 新到'])
+})
+
+test('before a stop the page says that it is for good, and an erased one is headed by what happened', async () => {
+  const ref = await keep({ title: '停了就停了', text: '品名,单价\n杯,1\n', rows: 1 }), b = await readerOf(s, 'zh')('mei'), page = await b.open(`/do/version/${ref}`); assert.match(main(page), /不能再恢复使用/)
+  await press(b, page, 'stop'); await press(b, await b.open(`/do/version/${ref}`), 'erase')
+  const gone = main(await (await readerOf(s, 'zh')('kim')).open(`/do/version/${ref}`)); assert.match(gone, /<h1>内容已经删除<\/h1>/); assert.doesNotMatch(gone, /查看一个版本/)
+})
+
+test('a wide table says that it goes on, keeps the name of each row in sight, and uses a wide screen', () => {
+  const sheet = CSS.match(/^\.sheet\{.*$/m)![0]; assert.match(sheet, /no-repeat local/); assert.match(sheet, /tr>:first-child\{position:sticky;inset-inline-start:0/); assert.match(sheet, /@media\(min-width:1000px\)\{\.sheet\{width:max-content/)
+})
+
+test('before an export the first sentence says how many whole tables and long texts leave with it, on the sheet and on the page', async () => {
+  await w.sql(`UPDATE licenses SET can_export=true WHERE org_id='studio'`); const b = await readerOf(s, 'zh')('mei'), says = /<strong>会导出 \d+ 个版本。其中有 (<bdi>)?\d+ 张共用的表格.*\d+ 份共用的长文.*带着里面的全部内容。<\/strong>/
+  await keep({ title: '带走的表', text: '品名,单价\n杯,1\n', rows: 1 }); await keep({ title: '带走的说明', text: '# 带走\n\n先装箱。\n' })
+  const sheet = main(await b.open(new URL((await mei.call('prepare_step', { step: 'request_export' })).confirm_url).pathname)), own = main(await press(b, await b.open('/do/exports/studio'), 'ask'))
+  for (const page of [sheet, own]) { assert.match(page, says); assert.doesNotMatch(page.slice(page.indexOf('<details')), /共用的表格|共用的长文/); assert.match(page, /<summary>看明细/) }
+  assert.match(main(await (await readerOf(s, 'en')('mei')).open(new URL((await mei.call('prepare_step', { step: 'request_export' })).confirm_url).pathname)), /versions will be exported\. Among them: \d+ shared tables?, \d+ shared long texts?, with everything that stands in them\./)
+})
+
+test('the owner who wants approval first reads that it covers shared tables as well, and only while there are any', async () => {
+  const b = await readerOf(s, 'zh')('mei'), says = /改为先批准以后，共用的表格和长文也只有维护人和所有者能留下和修改。/; assert.match(main(await b.open('/connections')), says)
+  await w.sql(`UPDATE orgs SET use_first=false WHERE id='studio'`); try { assert.match(main(await b.open('/connections')), /先由维护人批准，同事才能用。 共用的表格和长文，只有维护人和所有者能留下和修改。/) } finally { await w.sql(`UPDATE orgs SET use_first=true WHERE id='studio'`) }
+  w.env.keepDocuments = false; try { assert.doesNotMatch(main(await b.open('/connections')), /只有维护人和所有者/) } finally { w.env.keepDocuments = true }
 })

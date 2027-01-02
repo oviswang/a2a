@@ -173,8 +173,6 @@ const muted = (s: string | Html): Html => html`<span class="muted">${s}</span>`
 export function forPage(action: string, preview: Record<string, unknown> | null, lang: Tag = 'zh'): unknown {
   if (!preview) return preview
   if (APART in preview) { const { [APART]: _, ...rest } = preview; preview = rest }      // for the agent, and all of it is in the rest
-  // What the service filled in stands with its value, so that nobody has to look for it.
-  if (action === 'commit_share' && Array.isArray(preview['filled_in'])) preview = { ...preview, filled_in: Object.fromEntries((preview['filled_in'] as string[]).map((f) => f.split('.')).map((path) => [path.at(-1)!, path.reduce((o: any, k) => o?.[k], preview)])) }
   if ('replaces' in preview && ['commit_share', 'leave_question'].includes(action)) { const { replaces: _, ...rest } = preview; preview = rest }      // said in words above it, see pages/confirm.ts
   if (action === 'ask_colleague') { const { 组织: _, ...rest } = preview; preview = rest }      // stands above it already
   if (action === 'commit_share' && preview['base_ref'] === null) return { ...preview, diff: pick(lang, '全部是新增内容，列在下面。', 'All of it is new. It is listed below.') }
@@ -260,6 +258,8 @@ export function describe(v: unknown, key = '', lang: Tag = 'zh', whose: Whose = 
   const t = (zh: string, en: string) => pick(lang, zh, en), ours = (zh: string) => pick(lang, zh, saying(zh)), name = (path: string, names?: Record<string, string>) => (lang === 'zh' ? whose === 'theirs' ? path : label(path, names) : labelIn(lang, path, whose, names))
   if (v === null || v === undefined) return muted(ours(own(NOTHING, key) ?? '未提供'))
   if (typeof v === 'boolean') return html`${whose === 'theirs' && lang !== 'zh' ? String(v) : v ? t('是', 'Yes') : t('否', 'No')}`
+  // Each stands with its value where it belongs, so here are only their names, in one line.
+  if (whose === 'ours' && key === 'filled_in' && Array.isArray(v)) return html`${(v as string[]).map((f, n) => html`${n > 0 && ' · '}${name(f.split('.').at(-1)!)}`)}`
   // A data format is read as one piece, by people who know the notation.
   if (['input_schema', 'output_schema'].includes(key) && typeof v === 'object') return html`<code>${JSON.stringify(v)}</code>`
   if (Array.isArray(v)) {
@@ -399,7 +399,7 @@ p.copy{white-space:pre-line}.copy{border:1px solid var(--edge);border-radius:12p
 [dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,pre,.said,.copy){text-align:-webkit-match-parent;text-align:match-parent}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
 @media (max-width:520px){header{column-gap:8px}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}td[data-head]::before{content:attr(data-head)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
 /* A table that colleagues keep stays one on a small screen too. What does not fit is pushed sideways inside its own frame, so that the page itself never moves. */
-.sheet{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin:0 0 18px}.sheet table{width:max-content;min-width:100%;margin:0}.sheet thead{display:table-header-group}.sheet tr{display:table-row}.sheet :is(th,td){display:table-cell;max-width:18em;padding:9px 14px;border-top:1px solid var(--line);color:inherit;white-space:pre-line;overflow-wrap:break-word}.sheet thead th{border:0;color:var(--soft)}
+.sheet{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin:0 0 18px;background:linear-gradient(to right,var(--ink) 40%,transparent) 0 0/48px 100% no-repeat local,linear-gradient(to left,var(--ink) 40%,transparent) 100% 0/48px 100% no-repeat local,linear-gradient(to right,var(--edge),transparent) 0 0/20px 100% no-repeat,linear-gradient(to left,var(--edge),transparent) 100% 0/20px 100% no-repeat}.sheet table{width:max-content;min-width:100%;margin:0;border-collapse:separate;border-spacing:0}.sheet thead{display:table-header-group}.sheet tr{display:table-row}.sheet :is(th,td){display:table-cell;max-width:18em;padding:9px 14px;border-top:1px solid var(--line);color:inherit;white-space:pre-line;overflow-wrap:break-word}.sheet thead th{border:0;color:var(--soft)}.sheet tr>:first-child{position:sticky;inset-inline-start:0;max-width:9em;background:var(--ink)}@media(min-width:1000px){.sheet{width:max-content;min-width:100%;max-width:calc(50% + 50vw - 32px)}.sheet tr>:first-child{max-width:18em}}.changes li{margin:0 0 12px;overflow-wrap:anywhere}
 /* What people told the team, and the buttons under a list of them: at the lower edge as soon as one is ticked. After the rules for small screens, which would make them wrap. */
 .report{border-inline-start:3px solid var(--edge);padding-inline-start:12px;margin:0 0 18px;-webkit-user-select:none;user-select:none}
 /* Answers of equal weight, each with what it leads to: none of them is green, see team.ts and platform.ts. */

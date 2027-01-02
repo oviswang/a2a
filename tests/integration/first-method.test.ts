@@ -49,7 +49,7 @@ test('one SKILL.md, two people, no Companion: from an empty organization to an a
   assert.deepEqual([asked.preview.license_id, asked.preview.details.template_rev, asked.preview.title, asked.preview.details.goal], [license, '1', 'subtitle-overlap', '找出时间重叠的字幕'])
   assert.doesNotMatch(JSON.stringify(asked.preview), /curl|allowed-tools|Bash|someone/); assert.match(asked.preview.payload.steps, /"start": 0/); assert.match(asked.next, /confirm_url/)
   // Page 1, the author: what was filled in is named, and the notation is folded.
-  let page = await eve.hand.open(`/confirm/${asked.intent_id}`); assert.match(main(page), /自动补上的<\/dt><dd><dl><dt>许可编号|自动补上的<\/dt><dd><dl><dt>模板版本/)
+  let page = await eve.hand.open(`/confirm/${asked.intent_id}`); assert.match(main(page), /自动补上的<\/dt><dd>模板版本 · 许可编号<\/dd>/)
   assert.match(main(page), /<details><summary>技术信息<\/summary>[^]*输入格式[^]*输出格式/); page = await eve.hand.press(page, 'decision', 'approve')
   const sent = await eve.agent.call('commit_share', { intent_id: asked.intent_id }); assert.ok(sent.next.includes(`/do/proposal/${sent.submission_id}`)); assert.match(sent.next, /维护人决定是否接受/)
   // The maintainer: one page to accept, one to check and approve.

@@ -36,7 +36,7 @@ test('without the agreement they see all of it on a page, and their press there 
   await not(); const input = table(), p = await lin.call('keep_document', input)
   assert.equal(p.status, 'confirmation_required'); assert.match(JSON.stringify(p.preview), /气泡膜/)
   await lin.approve(p.intent_id); const r = await lin.call('keep_document', input, { intentId: p.intent_id }); assert.equal(r.status, 'kept')
-  const edit = { ref: r.ref, edits: [{ old: '纸箱,个,6,大号', new: '纸箱,个,7,大号' }], ...YES }, q = await zhou.call('keep_document', edit); assert.match(JSON.stringify(q.preview), /纸箱,个,6,大号 → 纸箱,个,7,大号/)
+  const edit = { ref: r.ref, edits: [{ old: '纸箱,个,6,大号', new: '纸箱,个,7,大号' }], ...YES }, q = await zhou.call('keep_document', edit); assert.deepEqual(q.preview['改动（原文）'], [{ row: '纸箱', column: '单价', was: '6', now: '7' }])
   assert.match((await read(zhou, r.ref))['text'], /纸箱,个,6/)
   await zhou.approve(q.intent_id); assert.equal((await zhou.call('keep_document', edit, { intentId: q.intent_id })).status, 'changed'); assert.match((await read(lin, r.ref))['text'], /纸箱,个,7/)
 })

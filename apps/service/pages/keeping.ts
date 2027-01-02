@@ -15,6 +15,7 @@ import type { WebSession } from '../login.ts'
 import { e, z } from '../texts.ts'
 import { headline, nothingMore } from './confirm.ts'
 import { pieces, type PageKit, type Tried, type Wrong } from './act.ts'
+import { exported } from './filled.ts'
 import { apart, inARow, ofOurs } from './row.ts'
 
 type Obj = Record<string, any>
@@ -54,7 +55,7 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
   async function lookOver(req: Request, res: Response, me: WebSession, o: { org: string; name: Step; input: Obj; action: string; yes: Two; keep: (n: string) => boolean; set?: Obj; after?: Html; /** Where the name of the operation says too little. */ title?: Two; removes?: boolean }): Promise<void> {
     const { preview, digest } = await previewStep(env, me.userId, o.org, o.name, o.input), t = inLang(res)
     if (Array.isArray(preview['变化']) && !preview['变化'].length) return fail('INVALID', '没有改动。')
-    check(res, me, { title: o.title ? t(...o.title) : checking(res, o.name), removes: o.removes, action: o.action, yes: t(...o.yes), digest, fields: [...kept(req, (n) => o.keep(n) && !(o.set && n in o.set)), ...Object.entries(o.set ?? {}) as [string, string][]], body: html`${shown(res, forPage(o.name, preview, tagOf(res)) as Obj)}${o.after}` })
+    check(res, me, { title: o.title ? t(...o.title) : checking(res, o.name), removes: o.removes, action: o.action, yes: t(...o.yes), digest, fields: [...kept(req, (n) => o.keep(n) && !(o.set && n in o.set)), ...Object.entries(o.set ?? {}) as [string, string][]], body: html`${o.name === 'request_export' ? exported(res, preview, { shown, more }) : shown(res, forPage(o.name, preview, tagOf(res)) as Obj)}${o.after}` })
   }
 
   // ── Exports ───────────────────────────────────────────────────────────────────────────────

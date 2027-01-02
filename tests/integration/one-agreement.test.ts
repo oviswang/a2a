@@ -48,7 +48,7 @@ test('the page that connects asks once, with a box that is ticked and says what 
 })
 
 test('where whole tables can be kept, the agreement says so in one sentence and the ledger notes that it did', async () => {
-  const MORE = /说错了可以改回去。<br>大家共用的表格和长文，你说清楚要改什么，就马上替大家改好，写上你的名字，能退回去。<br>合同、/, noted = async (id: string) => (await w.sql(`SELECT detail FROM audit_log WHERE object_ref=$1 AND action='connection.chat_on' ORDER BY id DESC LIMIT 1`, [`connection:${id}`]))[0]!['detail']?.documents
+  const MORE = /说错了可以改回去。<br>大家共用的表格和长文，你说留就留下，说清楚要改什么就马上替大家改好，写上你的名字，能退回去。<br>合同、邀请成员、权限、导出和彻底删除，仍然在网页上确认。/, noted = async (id: string) => (await w.sql(`SELECT detail FROM audit_log WHERE object_ref=$1 AND action='connection.chat_on' ORDER BY id DESC LIMIT 1`, [`connection:${id}`]))[0]!['detail']?.documents
   const b = await signed('zhou'), before = await asks(b, 'zhou', await s.register('Some Agent', REDIRECT)); assert.doesNotMatch(box(before.page), /大家共用的表格/); assert.equal(await noted((await before.answer({ choice: 'org:studio', chat: 'yes' })).id), undefined)
   w.env.keepDocuments = true
   try { const now = await asks(b, 'zhou', await s.register('Some Agent', REDIRECT)); assert.match(box(now.page), MORE); assert.equal(await noted((await now.answer({ choice: 'org:studio', chat: 'yes' })).id), true) } finally { delete w.env.keepDocuments }

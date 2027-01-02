@@ -6,9 +6,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { newId } from '#core/util.ts'
 import { tell } from '#service/answers.ts'
+import { startTestService } from '#service/testing.ts'
 import { traces } from './assets-fixtures.ts'
+import { main, readerOf } from './every-page.kit.ts'
 import { rejects, type Session } from '../harness.ts'
-import { ann, changed, fact, fresh, keep, kim, lin, mei, use, w, way, zhou, type Obj } from './yes.kit.ts'
+import { ann, changed, fact, fresh, keep, kim, lin, mei, not, use, w, way, zhou, type Obj } from './yes.kit.ts'
 
 let n = 0
 const said = (kind: 'skill' | 'knowledge', text: string, more: Obj = {}): Obj => { n += 1; return { kind, title: `一份话${n}`, text, applicability: { task_kinds: [`limit_${n}`] }, person_said_yes: true, ...more } }
@@ -129,3 +131,15 @@ test('the receipt of one that was marked as a rule says how to take that back, a
   const { person_said_yes: _, ...plain } = said('skill', `每次都先看 ${newId('b')}`, { review_first: 'rule' }); assert.match((await send(lin, plain))['notice'], /去掉 review_first 重新预览/)
 })
 test('without their yes none of this is assumed', async () => { await fresh(); const ref = await price(); await ann.call('prepare_share', change(ref, '加急费 60 元')); await rejects(ann.call('prepare_share', { ...on(ref), kind: 'knowledge', text: '加急费 60 元' }), 'BASELINE_CONFLICT') })
+test('the pages know it too: whoever sent the correction on one, whoever decides, and whoever opens the one in force', async () => {
+  const s = await startTestService(w)
+  try {
+    await fresh(); const ref = await price(); await not(); const p = await zhou.call('prepare_share', change(ref, '加急费 77 元')); assert.equal(p['status'], 'confirmation_required', JSON.stringify(p))
+    const hers = await readerOf(s, 'zh')('zhou'), done = main(await hers.submit(await hers.open(`/confirm/${p['intent_id']}`), { decision: 'approve' })); assert.match(done, /负责人确认以前，同事会同时看到原来的和你的改法，标着还没确认。/); assert.doesNotMatch(done, /检查并批准以后/)
+    const id = (await zhou.call('commit_share', { intent_id: p['intent_id'] }))['submission_id'], see = async (who: string, at: string, lang: 'zh' | 'en' = 'zh'): Promise<string> => main(await (await readerOf(s, lang)(who)).open(at))
+    assert.match(await see('ann', `/do/proposal/${id}`), /同事已经看得到这条改法，标着还没确认。/); assert.doesNotMatch(await see('zhou', `/do/proposal/${id}`), /同事已经看得到这条改法/)
+    for (const who of ['kim', 'ann']) assert.match(await see(who, `/do/version/${ref}`), /同事交来一条改法，还没确认：.*加急费 77 元/); assert.match(await see('kim', `/do/version/${ref}`, 'en'), /A colleague handed in a correction, not confirmed yet: .*加急费 77 元/)
+    await w.sql(`UPDATE orgs SET use_first=false WHERE id='studio'`)
+    try { assert.doesNotMatch(await see('ann', `/do/proposal/${id}`) + await see('kim', `/do/version/${ref}`), /还没确认/) } finally { await w.sql(`UPDATE orgs SET use_first=true WHERE id='studio'`) }
+  } finally { await s.close() }
+})

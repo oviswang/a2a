@@ -10,11 +10,17 @@ import type { WebSession } from '../login.ts'
 import { e, many, z } from '../texts.ts'
 import type { PageKit, pieces, Tried } from './act.ts'
 import { chatOffer, nothingMore } from './confirm.ts'
+import { inARow } from './row.ts'
 
 type Obj = Record<string, any>
 type Pieces = ReturnType<typeof pieces>
 interface Own { /** The preview of one or several invitations on one sheet. */ sheet: (res: Response, previews: Obj[], hours: number) => Obj; /** After inviting: the texts to pass on. */ invited: (res: Response, me: WebSession, org: string, done: Obj[]) => Promise<void>; /** What the highest of these rights allows, in words. */ means: (res: Response, permissions: string[]) => Html }
 
+/** What leaves with an export, first in one sentence: a yes to it is the only one that whole tables and long texts get. */
+export const exported = (res: Response, p: Obj, { shown, more }: Pick<Pieces, 'shown' | 'more'>): Html => {
+  const t = inLang(res), { tables = 0, long_texts: texts = 0, ...counted } = (p['included'] ?? {}) as Record<string, any>, n = Number(counted['versions'] ?? 0), out = Object.values((p['excluded'] ?? {}) as Record<string, number>).reduce((x, y) => x + Number(y), 0), { 注意: warnings, ...rest } = { ...p, included: counted } as Obj, whole = [tables && t(z`${tables} 张共用的表格`, many(tables, e`1 shared table`, e`${tables} shared tables`)), texts && t(z`${texts} 份共用的长文`, many(texts, e`1 shared long text`, e`${texts} shared long texts`))].filter(Boolean) as Html[]
+  return html`<p><strong>${t(z`会导出 ${n} 个版本。`, many(n, e`1 version will be exported.`, e`${n} versions will be exported.`))}${!!whole.length && html`${tagOf(res) !== 'zh' && ' '}${t(z`其中有 ${inARow(whole, tagOf(res))}，带着里面的全部内容。`, e`Among them: ${inARow(whole, tagOf(res))}, with everything that stands in them.`)}`}</strong> ${!!out && t(z`另有 ${out} 个不能导出，不在文件里。`, many(out, e`1 more may not be exported and is not in the file.`, e`${out} more may not be exported and are not in the file.`))}</p>${p['scope'] !== 'all' && shown(res, forPage('request_export', { scope: p['scope'] }, tagOf(res)) as Obj)}${!!warnings && shown(res, { 注意: warnings })}${more(t('看明细', 'See the details'), shown(res, forPage('request_export', rest, tagOf(res)) as Obj))}`
+}
 /** After an owner erased what a table or long text holds, from a sheet or from its page. */
 export const isErased = (res: Response): [string, Html] => { const t = inLang(res); return [t('已删掉', 'Erased'), html`<p>${t('里面的内容已经删掉，找不回来。只留下名字、用途，还有谁在什么时候留过、改过。', 'What stood in it is gone for good. Only its name, what it was for, and who kept or changed it when are left.')}</p>${nothingMore(tagOf(res))}`] }
 export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inOrg, ours, shown, said, orAgain, go, more }: Pieces, own: Own) {
@@ -49,15 +55,11 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
     // What the heading and the line below it say already is not said again.
     const { 组织: _, 邀请对象: _w, 成员: _m, 移除成员: _r, 注销的组织: _c, 由其维护: keeps, ...p } = v.previews[0]!, gives = (inputs[0]!['permissions'] ?? ['member']) as string[]
     const sheet = (): Obj => { const { 组织: _o, 邀请对象: all, ...rest } = own.sheet(res, v.previews, inputs[0]!['expires_in_hours'] ?? 72); return inputs.length > 1 ? { 邀请对象: all, ...rest } : rest }
-    const exported = (): Html => {
-      const n = Number(p['included']?.versions ?? 0), out = Object.values((p['excluded'] ?? {}) as Record<string, number>).reduce((x, y) => x + Number(y), 0), { 注意: warnings, ...rest } = p
-      return html`<p><strong>${t(z`会导出 ${n} 个版本。`, many(n, e`1 version will be exported.`, e`${n} versions will be exported.`))}</strong> ${!!out && t(z`另有 ${out} 个不能导出，不在文件里。`, many(out, e`1 more may not be exported and is not in the file.`, e`${out} more may not be exported and are not in the file.`))}</p>${p['scope'] !== 'all' && shown(res, forPage(step, { scope: p['scope'] }, tagOf(res)) as Obj)}${!!warnings && shown(res, { 注意: warnings })}${more(t('看明细', 'See the details'), shown(res, forPage(step, rest, tagOf(res)) as Obj))}`
-    }
     const erased = (): Html => { const { 标题: _t, 说明: says, ...rest } = p; return html`<p>${ours(res, String(says))}</p>${shown(res, rest)}` }
     const body = step === 'invite_member' ? html`${shown(res, sheet())}<p class="note">${own.means(res, gives)}</p>`
       : step === 'set_member_permissions' ? html`${shown(res, p)}<p class="note">${own.means(res, gives)}</p>`
       : step === 'assign_maintainer' ? html`${shown(res, { 现在的维护人: p['before'] ?? null, 以后的维护人: p['after'] })}<p>${t('新的维护人以后批准新版本、处理修改建议。已有的版本和历史不变。新的维护人也能给自己和别人开通所接手内容的受限版本，包括你看不到的版本。', 'From then on the new maintainer approves new versions and decides on suggested changes. Versions and history stay as they are. The new maintainer can also give themselves and others access to the restricted versions of what they take over, including those you cannot see.')}</p>`
-      : step === 'request_export' ? html`${exported()}<p>${t('文件离开这里以后，里面的内容谁也无法收回。请只交给应该看到的人。', 'Once the file has left this place, nobody can take back what is in it. Give it only to people who should see it.')}</p>`
+      : step === 'request_export' ? html`${exported(res, p, { shown, more })}<p>${t('文件离开这里以后，里面的内容谁也无法收回。请只交给应该看到的人。', 'Once the file has left this place, nobody can take back what is in it. Give it only to people who should see it.')}</p>`
       : step === 'revoke_invite' ? html`${shown(res, p)}<p>${t('撤回后，对方不能再用这份邀请加入。以后可以重新邀请。', 'After that they cannot join with this invitation any more. You can invite them again later.')}</p>`
       : step === 'erase_document' ? erased()
       : shown(res, { ...(keeps ? { 由其维护: keeps } : {}), ...p })

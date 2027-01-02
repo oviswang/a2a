@@ -54,7 +54,7 @@ export const MESSAGES: Record<string, string> = {
   '第一列同名的行原来就有，写在 same_name 里。要改的其实是那一行，就先退回这一次，再把那一行写进 old。': 'A row with the same first cell was there before; same_name has it. If that was the row to change, take this back first and then put that row into old.',
   '这次改动已经退回过了，什么都没有改。': 'This change was taken back already. Nothing was changed.',
   '现在已经是这样，什么都没有改。': 'It stands like this already. Nothing was changed.',
-  '另外请告诉本人一次，他以前同意的“在对话里说好就行”，现在也包括这一条：大家共用的表格和长文，你说清楚要改什么，就马上替大家改好，写上你的名字，能退回去。': 'Also tell the person once that the yes in the conversation they agreed to earlier now covers this too: in tables and long texts that colleagues share, say clearly what to change and it is changed for everybody at once, under your name, and can be taken back.',
+  '另外请告诉本人一次，他以前同意的“在对话里说好就行”，现在也包括这一条：大家共用的表格和长文，你说留就留下，说清楚要改什么就马上替大家改好，写上你的名字，能退回去。': 'Also tell the person once that the yes in the conversation they agreed to earlier now covers this too: tables and long texts for everybody are kept when you say so. Say clearly what to change, and it is changed for everybody at once, under your name, and can be taken back.',
   '这一份大家一起在用和修改，由维护人或所有者来停用，见 who。只是哪一行不对，就直接改那一行。什么都没有停用。': 'Colleagues use and change this one together, so a maintainer or an owner stops it, see who. If only a row is wrong, change that row. Nothing was stopped.',
   '同事已经改过它，所以只有维护人或所有者可以停用。什么都没有改。': 'Colleagues have changed it since, so only a maintainer or an owner can stop it. Nothing was changed.',
   '已经记下。大家共用的表格和长文不会因为一句话就停用。哪里不对，可以直接改那几行：问清楚该改成什么，再用 keep_document。': 'It is noted. What colleagues share is not held back by one word. What is wrong can be put right at once: ask what it should say, then use keep_document.',

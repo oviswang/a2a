@@ -631,10 +631,12 @@ export const NOBODY = '现在还没有人能接受它。请由智能体撤回这
 const submitted = (s: Obj) => ({ submission_id: s['submission_id'], kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString() })
 /** Settled in the conversation by somebody who agreed to that: then no address is put before them. Their own list on the page has it all the same. */
 const noAddress = (ctx: Ctx, s: Obj): boolean => !!s['by_chat'] && !!ctx.connection.chatRulesAt
+/** How the receipt of a correction begins that colleagues are shown while it waits. */
+export const EARLY = '同事查到原来那一条时，也会看到这条改法，标着还没确认。'
 const receipt = async (ctx: Ctx, s: Obj) => {
   const against = await theirsToSettle(ctx, s['submission_id']); if (against) return { ...submitted(s), status: 'submitted', notice: '已提交，还没有成为组织版本。', next: `它和本人维护的“${against}”说法不同，只能留一份。请本人在这里决定：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` }
   const alone = await aloneHere(ctx), unfinished = s['flags'].includes('incomplete'), nobody = !alone && !unfinished && !await awaited(ctx, s)
-  const beside = await seenWaiting(ctx, s) ? '同事查到原来那一条时，也会看到这条改法，标着还没确认。' : ''
+  const beside = await seenWaiting(ctx, s) ? EARLY : ''
   return { ...submitted(s), status: 'submitted',
     ...(alone ? { notice: `已提交，还没有成为组织版本。${alone}`, ...(unfinished ? { next: UNFINISHED } : {}) } : { notice: nobody ? '已提交，还没有成为组织版本。' : '已提交给审核人，还没有成为组织版本。',
       next: unfinished ? UNFINISHED : nobody ? NOBODY : `${beside}现在等${s['reviewer_id'] ? '指定的检查人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。${noAddress(ctx, s) ? '' : `想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}`}` }) }
